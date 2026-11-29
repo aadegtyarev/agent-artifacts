@@ -98,7 +98,7 @@
     // the sheet's height on a phone: strip, m (content), f (full)
     pos: "strip",
     sel: null,
-    // the new draft: {anchor, retained}; its text is in `fields.compose`
+    // the new draft: {anchor, version, retained}; its text is in `fields.compose`
     compose: null,
     // the id of the draft being edited
     edit: null,
@@ -116,6 +116,9 @@
     // drafts: the server's, with `gone` while a Delete waits for its Undo
     drafts: [],
   };
+  // The displayed version is ready to accept a new pin, except during the
+  // content reload after Show. A spot reports the version at placement.
+  let pinVersion = sheet.dataset.version || null;
   // Every change bumps it, so an older GET cannot overwrite a newer state.
   let generation = 0;
   // Drafts deleted but not yet sent: id -> timer.
@@ -196,7 +199,9 @@
   // The one way the comments are fetched: by load() and by poll(). The
   // header tells when the file was last uploaded.
   async function fetchComments() {
-    const { data, headers } = await exchange("GET", "/comments");
+    const version = sheet.dataset.version;
+    const path = version ? `/comments?version=${encodeURIComponent(version)}` : "/comments";
+    const { data, headers } = await exchange("GET", path);
     noteFile(headers.get("X-Artifact-Updated"), headers.get("X-Artifact-Version"));
     return { comments: data, reviewState: headers.get("X-Review-State") };
   }
@@ -866,8 +871,10 @@
     who.append(el("span", "when", when(c.created_at)));
     bd.append(who, publishedText(c.text, c.n));
     const notes = [];
+    const history = pinMarks.historyText(c.pin_history);
+    if (history) notes.push(history);
     // With the agent, the replaced file is its answer, not news.
-    if (c.before_replace && !c.agent) notes.push("written before the file was replaced");
+    else if (c.before_replace && !c.agent) notes.push("written before the file was replaced");
     if (lost(it)) notes.push(page.off ? `on ${where(it)}` : `${lostText(it)} · ${where(it)}`);
     if (notes.length) bd.append(el("span", `st${lostClass(it)}`, notes.join(" · ")));
     if (c.approved_by) bd.append(el("span", "ref", `✓ Approved by ${c.approved_by}`));
@@ -955,6 +962,8 @@
     const [lead, rest] = Array.isArray(line) ? line : [null, line];
     if (lead) st.append(lead[0] ? el("b", lead[0], lead[1]) : lead[1], " · ");
     st.append(rest);
+    const history = pinMarks.historyText(it.c?.pin_history);
+    if (history) st.append(" · ", history);
     tx.append(st);
     r.append(miniPin(it), tx);
     r.addEventListener("click", () => openItem(it.key));
@@ -1013,6 +1022,7 @@
   function pinList() {
     const shown = items().filter((it) => pinnable(it.anchor)).map((it) => ({
       key: it.key, label: it.label, anchor: it.anchor, tone: it.tone, fill: it.fill, badge: it.badge,
+      history: it.c?.pin_history,
       lit: S.sel === it.key && (S.view === "item"
         || (S.view === "list" && (desk.matches || S.pos !== "strip"))),
     }));
@@ -1368,9 +1378,11 @@
   // --- A new draft -----------------------------------------------------------------
   function place(anchor) {
     if (!S.mode) return;
+    if (sheet.dataset.version && !pinVersion) return; // The previous file may still be visible during Show.
     if (S.compose && S.compose.anchor) {
       // Moving the spot keeps what is typed.
       S.compose.anchor = anchor;
+      S.compose.version = pinVersion;
       if (S.view !== "compose" || S.pos === "strip") go("compose", "m");
       else drawPins();
     } else {
@@ -1380,7 +1392,7 @@
         return;
       }
       if (S.compose) dropCompose(true);
-      S.compose = { anchor };
+      S.compose = { anchor, version: pinVersion };
       S.sel = null;
       go("compose", "m");
     }
@@ -1442,7 +1454,9 @@
     savingDraft = true;
     sendButton.disabled = true;
     try {
-      const draft = await call("POST", "/drafts", { author: name, text, anchor: c.anchor });
+      const data = { author: name, text, anchor: c.anchor };
+      if (c.anchor && c.version) data.version = c.version;
+      const draft = await call("POST", "/drafts", data);
       changed();
       S.drafts.push(draft);
       if (S.compose === c && fields.compose.value !== text) {
@@ -2106,6 +2120,13 @@
     fileAt = null;
     if (nextRaw) {
       sheet.dataset.version = nextVersion;
+      pinVersion = null;
+      (content || img).addEventListener("load", () => {
+        if (sheet.dataset.version === nextVersion) pinVersion = nextVersion;
+      }, { once: true });
+      for (const comment of S.comments) delete comment.pin_history;
+      const versionLink = document.querySelector("[data-versions-link]");
+      if (versionLink) versionLink.href = `/a/${artifact}/versions/${nextVersion}`;
       const download = $("share-download");
       if (download) download.href = `/a/${artifact}/versions/${nextVersion}/download`;
       const link = $("image-link");

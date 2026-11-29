@@ -80,6 +80,7 @@ from .store import (
     Store,
     TooMany,
 )
+from .version_history import read_version_history
 from .workspace_auth import ACCOUNT_ENTRY_PATHS, WorkspaceAuth, WorkspaceAuthStore, same_origin
 from .workspace_drive import DriveGrantRequired, WorkspaceDrive
 
@@ -672,6 +673,13 @@ def create_app(
         except DriveError as exc:
             return drive_failure(request, exc)
         temp.cleanup()
+        if delegated is not None:
+            history = await run_in_threadpool(
+                read_version_history, store, a.id, authorized_file_id=revision.file_id,
+                selected_version_id=request.path_params["version"],
+            )
+            if history is not None:
+                return pages.version_history_page(a, history)
         path = f"/a/{a.id}/versions/{request.path_params['version']}"
         name = html.escape(a.name)
         kind = kinds.get(a.kind)

@@ -630,6 +630,33 @@ cancelled.
 Opening the link does not use it up, because chat apps and link checkers fetch
 links themselves (GET or HEAD) to build a preview. Only the POST does.
 
+## Read-only version history
+
+In a Workspace Drive viewer, **Versions** opens the exact version shown in
+another tab so work on the current page is not discarded. The history view
+links to the versions of the same live file. The file and download are the
+selected revision; if that revision is unavailable, do not serve latest
+bytes. **Open latest** goes to the normal viewer.
+
+The history view shows visible published threads recorded in rounds on the
+selected version, through their known reply boundaries. It does not load
+live replies, include drafts or change a review. Saved anchors are located
+in the selected content; a missing spot leaves the comment visible. A round
+can refer to a pin from earlier work, so the capture is not proof of the
+pin's origin. The current viewer still shows its live open comments after a
+replacement, with the same thread and saved pin position.
+
+A Workspace Drive browser saving a new anchored draft can supply `version`,
+the exact version where the spot was placed. The server checks it against the
+same file and the version's supported pin type. Publication keeps this
+association; older drafts and replies do not establish an origin. For an
+open pin with a known origin, `v1 +6` counts distinct later versions whose
+captured rounds include the thread, up to the displayed version. Other
+rounds on the same version, later versions, and threads listed only in
+aggregate closure evidence do not increase the count. No count is inferred
+for a legacy pin. The normal Drive viewer can request this metadata with
+`GET /a/{id}/comments?version={version_id}`; it does not change review rights.
+
 ## Comments
 
 Anyone with the link can read the published comments and write their own,
