@@ -8,9 +8,10 @@ import codecs
 import hashlib
 import json
 from collections.abc import Iterable, Iterator
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import BinaryIO
+from typing import TYPE_CHECKING, BinaryIO
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup, escape
@@ -19,6 +20,9 @@ from starlette.responses import HTMLResponse
 from . import kinds
 from .api import iso
 from .store import Artifact, Invite, Project
+
+if TYPE_CHECKING:
+    from .version_history import VersionHistory
 
 HERE = Path(__file__).parent
 STATIC_DIR = HERE / "static"
@@ -44,7 +48,7 @@ _env.globals["static"] = {
     for n in (
         "pin.css", "site.css", "theme.js", "copy.js",
         "pin-marks.js", "comments-model.js", "sheet-drag.js", "links.js", "zoom.js", "review-keys.js",
-        "comments-pins.js", "marked.umd.js", "comment-markdown.js", "comments.js",
+        "comments-pins.js", "marked.umd.js", "comment-markdown.js", "comments.js", "history-view.js",
         "float-tip.js", "viewer.js", "menu-dialogs.js",
         "project.js", "local-dates.js", "account-notices.js", "account-dashboard.js", "account-setup.js",
     )
@@ -167,6 +171,25 @@ def viewer_page(
     )
     # Cuts window.opener for pages a sandboxed artifact opens, so they cannot
     # navigate this tab away.
+    page.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    return page
+
+
+def version_history_page(a: Artifact, history: VersionHistory) -> HTMLResponse:
+    # Later captures of the same thread replace earlier prefixes in this
+    # version's list. A thread and its anchor are not copied or recreated.
+    latest = {t.n: t for r in history.captured_rounds for t in r.threads}
+    threads = [latest[n] for n in sorted(latest)]
+    pins = [{"n": t.n, "author": t.author, "anchor": t.anchor,
+             "by_agent": t.by_agent, "decision": t.decision,
+             "history": asdict(history.marks[t.n]) if t.n in history.marks else None}
+            for t in threads if t.anchor is not None]
+    index = next(i for i, row in enumerate(history.versions) if row.version_id == history.selected_version_id)
+    content = f"/a/{a.id}/versions/{history.selected_version_id}"
+    page = _page("version-history.html", VIEWER_CSP, title=a.name, history_view=True,
+                 a=a, kind=kinds.get(a.kind), sandbox=SANDBOX, raw=content + "/raw",
+                 download=content + "/download", history=history, threads=threads,
+                 number=len(history.versions) - index, pins=pins)
     page.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     return page
 

@@ -342,6 +342,13 @@ def _migrate_to_v19(db: sqlite3.Connection) -> None:
         db.execute(statement)
 
 
+def _migrate_to_v20(db: sqlite3.Connection) -> None:
+    from .pin_history import SCHEMA
+
+    for statement in _statements(SCHEMA):
+        db.execute(statement)
+
+
 def _repair_comment_seq(db: sqlite3.Connection) -> None:
     """A counter behind its comments (added to a database that had comments,
     or comments written by an older version after a rollback) would hand out
@@ -376,6 +383,7 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v17,
     _migrate_to_v18,
     _migrate_to_v19,
+    _migrate_to_v20,
 )
 
 
@@ -1683,6 +1691,7 @@ class Store:
         anchor: str | None,
         kind: str = "comment",
         of_n: int | None = None,
+        pin_version: str | None = None,
     ) -> Draft | None:
         """A new draft; None if the artifact is gone. A reply or a decision
         is about the open comment ``of_n``; a decision replaces the key's
@@ -1692,7 +1701,17 @@ class Store:
         with self._conn(write=True) as db:
             if self._artifact(db, artifact_id) is None:
                 return None
-            return self._add_draft(db, artifact_id, key_hash, author, text, anchor, kind, of_n)
+            if pin_version is not None:
+                from .pin_history import origin_kind
+
+                file_kind = origin_kind(db, artifact_id, pin_version)
+                if kind != "comment" or file_kind is None or not _anchor_fits(anchor, kinds.get(file_kind).pin):
+                    raise DraftRefused("the displayed version cannot be used for this pin")
+            draft = self._add_draft(db, artifact_id, key_hash, author, text, anchor, kind, of_n)
+            if pin_version is not None:
+                db.execute("INSERT INTO draft_pin_origins (artifact_id,draft_id,version_id) VALUES (?,?,?)",
+                           (artifact_id, draft.id, pin_version))
+            return draft
 
     def add_decisions(
         self, artifact_id: str, key_hash: str, *, author: str, decisions: list[tuple[str, int]]
@@ -1848,8 +1867,9 @@ class Store:
             # viewer still uses the live type, as it always did.
             pin = kinds.get(kind).pin
             drafts = db.execute(
-                "SELECT d.rowid, d.author, d.text, d.anchor, d.created_at, d.kind, d.of_n "
-                "FROM drafts d WHERE d.artifact_id = :id AND d.author_key_hash = :key "
+                "SELECT d.rowid, d.author, d.text, d.anchor, d.created_at, d.kind, d.of_n, p.version_id "
+                "FROM drafts d LEFT JOIN draft_pin_origins p ON p.artifact_id=d.artifact_id AND p.draft_id=d.id "
+                "WHERE d.artifact_id = :id AND d.author_key_hash = :key "
                 "AND d.updated_at > :stale ORDER BY d.created_at, d.rowid",
                 args,
             ).fetchall()
@@ -1861,12 +1881,13 @@ class Store:
                     d_text,
                     d_anchor if _anchor_fits(d_anchor, pin) else None,
                     written,
+                    version,
                 )
-                for _, d_author, d_text, d_anchor, written, kind, _ in drafts
+                for _, d_author, d_text, d_anchor, written, kind, _, version in drafts
                 if kind == "comment"
             ]
             if text is not None:
-                items.append((author, text, None, args["now"]))
+                items.append((author, text, None, args["now"], None))
             if artifact.comments + len(items) > MAX_COMMENTS:
                 raise TooManyComments
             open_comments = dict(
@@ -1878,7 +1899,7 @@ class Store:
             )
             about = [
                 (kind, of_n, d_author or author, d_text)
-                for _, d_author, d_text, _, _, kind, of_n in drafts
+                for _, d_author, d_text, _, _, kind, of_n, _ in drafts
                 if kind != "comment" and of_n in open_comments
             ]
             replies = [(of_n, a, t) for kind, of_n, a, t in about if kind == "reply"]
@@ -1898,8 +1919,13 @@ class Store:
                     [
                         (artifact_id, first + i, a, t, anchor, key_hash, args["now"], written)
                         + ("waiting" if for_agent else None,)
-                        for i, (a, t, anchor, written) in enumerate(items)
+                        for i, (a, t, anchor, written, _) in enumerate(items)
                     ],
+                )
+                db.executemany(
+                    "INSERT INTO comment_pin_origins (artifact_id,n,version_id) VALUES (?,?,?)",
+                    [(artifact_id, first + i, version) for i, (_, _, anchor, _, version) in enumerate(items)
+                     if anchor is not None and version is not None],
                 )
                 touched.update(range(first, last + 1))
             db.executemany(

@@ -339,6 +339,22 @@ While typing the general comment the recipient control is out of the way.
 The name dialog appears at the first publication, not when starting placement
 or saving drafts. Dismissing it publishes nothing.
 
+### Read-only history
+
+In a Drive file, **Versions** in the viewer menu opens the displayed exact
+version in a new tab, leaving the current discussion and drafts in place.
+The history view reuses the file frame and the comments panel on desktop
+and sheet on phones. **Versions** is expanded. **Comments** is also expanded
+when the selected version has recorded discussion; selecting a pin opens
+that group again if it was folded. The selected row and latest version are
+marked separately. A long version list scrolls within its own focusable
+region so the selected version's discussion does not start below it. **Open latest** and **Show on file** use the compact
+sheet `.btn` (32 px before Text scaling, with its larger touch target), not
+the review footer size. The comments and their pins are read-only and tied
+to the displayed file. Stack the comment and its captured replies as
+separate `.msg` rows, including in the phone sheet. The history view has no
+draft, reply or send control.
+
 ## Project page
 
 The project's files in its order, on `--bg`, zoomed by text size.
