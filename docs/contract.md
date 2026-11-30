@@ -574,7 +574,7 @@ starts the Google flow; opening the page itself does not. After verification,
 return to the original file or project; a sign-in from `/` shows the verified
 email and **Sign out** instead. A failed or cancelled sign-in offers a retry
 and keeps the original destination when it can verify the login attempt.
-A newly issued Workspace session lasts 48 hours from sign-in. Existing
+A newly issued Workspace session lasts 72 hours from sign-in. Existing
 sessions keep the expiry set at sign-in.
 No file contents or project details appear before sign-in. On the main origin,
 unauthenticated raw, download and comment requests still return `401` instead
