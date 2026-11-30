@@ -175,7 +175,8 @@ What happened, then what to do; a full stop after each sentence.
 | Name refused | That name cannot be used. Give another one. |
 | Empty edit | Write something, or delete the draft. |
 | Leaving unsaved text | Send or clear the reply first / Save or cancel the edit first |
-| New file did not load | Could not load the new file. Try again. |
+| New file did not load after a terminal refusal | Could not load the new file. Try again. |
+| Temporary failure opening an update | Continue showing the file while the viewer retries silently. |
 | Copy failed | Could not copy: select the link above and copy it. |
 | Expired link (page) | This link has expired or never existed. |
 | Used invite (page) | This invite was used, has expired or never existed. Ask for a new one. |
