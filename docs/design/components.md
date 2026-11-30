@@ -189,8 +189,8 @@ On a phone every title line ends with the fold button (⌄).
 | View | Holds | Footer (phone) |
 | --- | --- | --- |
 | strip | one line, see below | — |
-| list | title "Comments · N" (or "No comments yet"), groups, "+ About the whole file" in comment mode; Workspace review notes status and verified link | Finish review… where eligible; Review drafts · N with drafts |
-| item | navigation, one comment as a chat or one draft, then "Others" with the rest when pulled to full | reply field; Review drafts · N with drafts |
+| list | title "Comments · N" (or "No comments yet"), groups, "+ About the whole file" in comment mode outside Workspace reviews; Workspace review notes status and verified link | Finish review… where eligible; Review drafts · N with drafts |
+| item | navigation, one comment as a chat or one draft, then "Others" with the rest when pulled to full | reply field where available; Finish review… where eligible; Review drafts · N with drafts |
 | compose | caption "New draft" (or "New draft · about the whole file"), field with send | the field itself, so it stays above the keyboard |
 | draft preview | title "Review drafts · N", Not decided yet, In this review, general comment field | Send to agent / Only publish, Back, Send comments / Publish comments |
 | finish | title "Finish review", open comments, drafts to publish, optional final note | Back, Finish review |
@@ -283,6 +283,12 @@ last).
 | Own draft | `--tint`, "Your draft" + time, text, Edit / Delete; editing: field, Save (primary), Cancel |
 | Reply field | pill field in the footer: "Reply to the agent…", "Add a reply…" or "Reply to {name}…"; not shown on a rejected comment or with an accept draft |
 
+On a phone, editing a saved comment draft puts the editor across the sheet,
+below its author line. The middle sheet caps the field and scrolls long text
+inside it. Pull the sheet fully open to give the field the remaining height,
+with **Save** and **Cancel** below it. The same field keeps its text and
+selection when the sheet changes height.
+
 Published comments and replies render basic Markdown in the item view.
 Links use the message's size and wrap with the text; underline them in
 `--blue`, reuse the sheet's focus outline and open them in a new tab to
@@ -293,10 +299,17 @@ An agent-authored proposal says "Awaiting approval" and offers only **✓ Accept
 when it can be approved. Approval keeps the thread and its pin. It does not
 send work to the agent unless the same review sends a reply.
 
+The phone grip expands the active new draft, saved draft edit, general
+comment, or final note. The field uses the available width and height,
+and actions remain reachable above the keyboard. Resizing keeps focus,
+selection, and text.
+
 ### Compose
 
 On a narrow screen the 16 px field is a pill (radius 20) with the round send
-arrow inside. In the open sheet it grows up to 15% of the available viewport
+arrow inside. For Workspace reviews, write about the whole file on the
+review screen. **Review drafts** is available with zero drafts for a note
+by itself. In the open sheet it grows up to 15% of the available viewport
 height, but is at least 40 px before Text scaling. With a hardware keyboard,
 Enter sends and Shift+Enter inserts a newline; on touch, Enter inserts a newline
 and the arrow sends.
@@ -325,8 +338,10 @@ field disables send. Focus matches the [plain field](#text-fields).
 | Footer | Send to agent / Only publish; Back and primary Send comments / Publish comments, disabled with nothing to send |
 
 The linked owner of an eligible open Workspace review has a separate
-**Finish review…** action even without drafts. It opens a confirmation in
-this panel, with an optional final note and counts for open comments and
+**Finish review…** action even without drafts. In the list and the selected
+comment or draft, it uses the left slot of the footer action row. **Review
+drafts** uses the right slot. Finish review opens in the same panel with an
+optional final note and counts for open comments and
 unpublished drafts. **Finish review** publishes those drafts without
 requesting edits. Back restores the opener, note and recipient choice.
 The discussion shows **Read review notes** after the first verified write;

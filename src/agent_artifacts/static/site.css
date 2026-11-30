@@ -297,6 +297,17 @@ html:has(> body > .stage.zooms) { touch-action: pan-x pan-y; }
 .sheet .review-actions .btn { min-width: 0; height: calc(48px / var(--ts)); padding: 0 6px;
   text-align: center; white-space: normal; line-height: 1.12; }
 .review-actions .btn::before { inset: 0; }
+.sheet .review-actions .btn[aria-busy="true"] { opacity: 1; cursor: progress; }
+.review-actions .btn[aria-busy="true"]::after {
+  content: ""; flex: none; width: .75em; height: .75em;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: review-wait .8s linear infinite;
+}
+@keyframes review-wait { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .review-actions .btn[aria-busy="true"]::after { animation: none; }
+}
+
 .review-actions [data-review-slot="first"] { grid-column: 1; grid-row: 1; }
 .review-actions [data-review-slot="second"] { grid-column: 2; grid-row: 1; }
 .review-summary-link { color: var(--blue); }
@@ -425,6 +436,30 @@ body.account-dashboard { height: auto; min-height: var(--viewport-height); }
   /* A row scrolled into view clears the sticky title line. */
   .sbody { scroll-padding-top: 40px; }
   .sheet[data-pos="f"] { height: 100%; border-radius: 0; box-shadow: none; }
+  .msg.editing-draft { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .msg.editing-draft .bd { display: contents; }
+  .msg.editing-draft textarea, .msg.editing-draft .acts { grid-column: 1 / -1; margin-top: 0; }
+  .msg.editing-draft textarea { field-sizing: content; align-self: stretch;
+    max-height: max(60px, calc(var(--visual-height, var(--viewport-height)) * .28 / var(--ts)));
+    overflow-y: auto; overscroll-behavior: contain; }
+  .sheet[data-pos="f"] .sbody:has(> .editing-draft) { display: flex; flex-direction: column; }
+  .sheet[data-pos="f"] .sbody:has(> .editing-draft) .nav { flex: none; }
+  .sheet[data-pos="f"] .editing-draft { flex: 1; grid-template-rows: auto minmax(40px, 1fr) auto; }
+  .sheet[data-pos="f"] .editing-draft textarea { field-sizing: fixed; max-height: none; }
+  .sheet[data-full-editor="compose"] .sbody { flex: none; min-height: 0; }
+  .sheet[data-full-editor="compose"] .sfoot,
+  .sheet[data-full-editor="compose"] .pill,
+  .sheet[data-full-editor="review"] :is(.sbody, .general) {
+    display: flex; flex: 1; flex-direction: column; min-height: 0; max-height: none;
+  }
+  .sheet[data-full-editor="compose"] .sfoot,
+  .sheet[data-full-editor="review"] .sbody { padding-inline: 8px; }
+  .sheet[data-full-editor="review"] .sbody > :not(.handle, .general) { display: none; }
+  .sheet[data-full-editor="review"] .general { margin: 4px 0 0; }
+  .sheet[data-full-editor] :is(.pill, .general) textarea {
+    flex: 1 1 0; height: auto; min-height: 40px; max-height: none;
+    overflow-y: auto; overscroll-behavior: contain;
+  }
   .sheet.dragging { max-height: none; }
 }
 @media (max-width: 899px) and (max-height: 400px) {
