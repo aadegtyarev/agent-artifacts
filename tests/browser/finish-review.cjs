@@ -155,7 +155,12 @@ function same(a, b) {
         const addInHeader = panel.locator('.head').getByRole('button', {name: 'Add comment', exact: true});
         const heading = panel.getByText('Comments', {exact: true}).first();
         assert(await addInHeader.evaluate(el => !el.classList.contains('pri')));
-        assert((await heading.boundingBox()).x < (await addInHeader.boundingBox()).x);
+        const textRight = await heading.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getBoundingClientRect().right;
+        });
+        assert((await addInHeader.boundingBox()).x - textRight >= 4);
         assert.equal(await preview.count(), 0);
         const emptyReview = foot.getByRole('button', {name: 'Review drafts', exact: true});
         await emptyReview.click();
