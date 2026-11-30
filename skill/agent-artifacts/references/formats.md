@@ -9,7 +9,7 @@ structure and visual style consistent with what the reader already uses.
 | Presentation | Follow the existing deck and theme. For a new deck, organize slides around the audience's decision or takeaway. Give each slide a clear job. | Render every touched slide and adjacent slides. Check titles, alignment, legibility, overflow, order, and any speaker notes or animation the change touches. Preserve the editable deck when a review copy uses a different format. |
 | Document, guide, or process | Use a clear reading order, stable headings, real step names, and code or examples where the reader needs them. Keep agreed workflows, decisions, and open points in the project source. | Check affected steps in order, and follow referenced links, headings, and examples. Inspect the exported document where the format matters. |
 | Spreadsheet or data file | Use the existing sheets and data model. For new work, name sheets and columns, and distinguish inputs, formulas, and results so the reader can trace them. | Recalculate affected formulas and verify dependent totals, references, units, filters, and charts. Inspect the delivered sheet or export with a compatible reader. |
-| Screenshot, image, or diagram | Use a screenshot for an existing interface. Frame the part under review with enough surrounding context. Keep the layered or vector source when one exists. | Inspect the changed area at its intended display size. Check crop, readability, legends, and the position of existing annotations. |
+| Screenshot, image, or diagram | For visual feedback on a shipped screen, capture the real interface and frame the area under review with enough context. Keep the layered or vector source when one exists. | Inspect the changed area at its intended display size. Check crop, readability, legends, and the position of existing annotations. |
 | Interface or interactive prototype | Follow the interface workflow below. | Test the affected user path in the intended viewer with its real controls and inputs. |
 
 Use the lightest supported review format that preserves the requested outcome.
@@ -48,7 +48,7 @@ views and stable page or screen anchors.
    and a running-product preview accurately. Cover realistic content,
    including long input and waiting, failure, retry, Undo, or recovery states
    when the flow provides them. Keep the review page focused on what the
-   reviewer should try. Put revision notes in the review thread.
+   reviewer should try.
 4. **Verify the affected scenario from entry to result.** Run it at a narrow
    and desktop width, in light and dark themes where supported, and with
    default and enlarged text where the product offers that setting. Check
@@ -79,9 +79,8 @@ views and stable page or screen anchors.
   and IndexedDB). Keep interactive state in JavaScript memory.
 - Use stable, readable IDs for sections, controls, and likely pin targets.
   Pins use the ID where possible, or tag/class selectors and positions from
-  a nearby ID, plus saved text. Keep existing IDs, hashes, classes and DOM
-  placement through revisions where possible. If an intentional change
-  detaches a pin, explain it in the thread.
+  a nearby ID, plus saved text. Preserve these anchors through revisions.
+  If an intentional change detaches a pin, explain it in the thread.
 - Give separate screens stable hashes such as `#list` and `#note`. Use a
   `section` with a heading or accessible name for each screen so comments
   can retain the screen context.
