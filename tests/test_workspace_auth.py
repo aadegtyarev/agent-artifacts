@@ -116,7 +116,7 @@ def test_login_callback_cookie_pkce_and_session(harness):
     cookie = cookie_header(response, SESSION_COOKIE)
     assert cookie["secure"] and cookie["httponly"] and cookie["samesite"] == "lax"
     assert cookie["path"] == "/" and not cookie["domain"]
-    assert cookie["max-age"] == str(48 * 3600)
+    assert cookie["max-age"] == str(72 * 3600)
     assert cookie_header(response, LOGIN_COOKIE)["max-age"] == "0"
     exchange, on_event_loop = harness.google.exchanges[-1]
     assert not on_event_loop
