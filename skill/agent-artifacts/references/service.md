@@ -12,9 +12,8 @@ If a key is missing, use the two lines from the person's invite page and
 pipe them privately into `artifacts_cli.py setup`. Use
 `AGENT_ARTIFACTS_URL=<url>` and `AGENT_ARTIFACTS_KEY=<key>` on separate
 lines. Report the backup location if setup saves an earlier configuration
-as `env.bak-*`. Storing or transmitting secrets in a shareable artifact,
-thread, or log is outside scope. Use `account-claim` only for an explicitly
-requested account link. Give its one-time code and claim page privately to
+as `env.bak-*`. Keep credential values out of logs. Use `account-claim` only
+for an explicitly requested account link. Give its one-time code and claim page privately to
 the intended account owner. If a key has leaked, use `new-key` to rotate it
 while retaining files. If the prior key came from the environment or settings
 are read-only, give the returned replacement key privately to the operator.
@@ -23,38 +22,19 @@ See [Agent setup and updates](https://github.com/aadegtyarev/agent-artifacts/blo
 for installation and updates. If `me` reports `"admin": true`, see
 [admin operations](../admin.md) for invites, limits, and people.
 
-## Common operations
+## Pinned proposals
 
-```bash
-artifacts_cli.py list
-artifacts_cli.py projects
-artifacts_cli.py upload report.html --title "Q3 report"
-artifacts_cli.py download <id> --output report.html
-artifacts_cli.py replace <id> report.html --if-revision <revision>
-artifacts_cli.py set <id> --title "Q3 report"
-artifacts_cli.py project-new "Launch review"
-artifacts_cli.py upload mockup.html --project <pid> --section "Mockups" --title "Checkout"
-artifacts_cli.py comments <id>
-artifacts_cli.py comment <id> "Could we use this wording?"
-artifacts_cli.py take <id>
-artifacts_cli.py reply <id> <n> "I updated the label."
-artifacts_cli.py wait <id>
-```
-
-For a pinned proposal where supported, pass `comment --anchor` a JSON
-anchor such as
+For a pinned proposal where supported, pass `comment <id> <text> --anchor`
+a JSON anchor such as
 `{"type":"element","selector":"#pricing","text":"Pricing","x":0.5,"y":0.5,"width":1280}`.
-Use the reviewed screen and coordinates or element, and keep the anchor
-stable when the artifact changes.
+Use the reviewed screen and coordinates or element.
 
 ## Recover the published file
 
 For the agent's own artifact, use `download <id> --output <path>` with a
 new local path. It saves the original bytes and returns JSON with the
-`revision`, path, and size. Keep the revision with the baseline. Installation
-with Workspace Drive uses the linked Google account's Drive access. If the
-server reports `revision_conflict` on replacement, download the current
-file and reconcile the edit before trying again.
+`revision`, path, and size. Workspace Drive uses the linked Google account's
+Drive access. Use the returned revision for a guarded replacement.
 
 For browser review, use **Download file** or `GET /a/{id}/download` for the
 latest file. When exact versions are available, use
@@ -63,24 +43,29 @@ browser downloads require a signed-in Google session and the file's Drive
 access where applicable. Use the attachment for editing. The viewer and
 `/raw` can add rendering or pin code to HTML, Markdown, and text.
 
-An HTML or Markdown file uploaded directly can serve as the recovered
-editable source. If the upload was a PDF export or a generated bundle,
-the download recovers that export's bytes. Use the saved original and its
-build inputs for changes to the underlying source.
+An HTML or Markdown file uploaded directly can serve as the editable
+baseline. For an export, use the download to compare published output and
+recover its editable source and build inputs from the recorded path or
+project history. If the necessary source or access is unavailable, report
+the specific blocker before reconstructing or publishing.
 
-## Access, expiry, and projects
+## Access and expiry
 
 The public disk service permits anyone with the link to open and comment.
 Workspace requires Google sign-in where configured. Drive-backed content
 requires its own Drive access and the shared artifact URL does not grant
-it. Verify intended recipients and avoid including confidential material
-when sharing publicly.
+it.
 
-A standalone file's `expires_at` is set by the service from its last
-upload. Files in projects stay until deleted. Use one project per job with
-several files. Each file has a title and section. Share the project URL
-for the whole job and a file URL for a specific review. The file header
-links to the project, subject to access checks.
+The service calculates a standalone file's `expires_at` from its last
+upload or replacement. Project files stay until deleted.
+
+## Projects
+
+Reuse the job's existing project, or create it with `project-new <title>`.
+Upload each distinct deliverable or requested comparison variant with
+`--project <pid> --section <section> --title <title>`. Use sections to group
+related prototypes or files. The file header links to its project, subject
+to access checks.
 
 `replace` preserves project, section, and title. Use `set <id> --project
 <pid>` for an authorized move, or `set <id> --project none` to make the file
