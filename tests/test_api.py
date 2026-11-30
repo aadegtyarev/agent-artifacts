@@ -43,6 +43,39 @@ def upload(client, key, filename, data, artifact_id=None, **fields):
     return method(url, headers=auth(key), files={"file": (filename, data)}, data=fields)
 
 
+def test_agent_download_and_guarded_replace_keep_the_same_snapshot(env):
+    client, store, keys = env
+    # The revision changes even for distinct writes with the same timestamp.
+    store.clock = lambda: 1000.0
+    alice = auth(keys["alice"])
+    original = upload(client, keys["alice"], "report.txt", b"first").json()
+    path = f"/api/v1/artifacts/{original['id']}/content"
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=auth(keys["bob"])).status_code == 404
+    response = client.get(path, headers=alice)
+    assert response.content == b"first"
+    assert response.headers["x-artifact-revision"] == original["revision"]
+    assert client.head(path, headers=alice).content == b""
+    files = {"file": ("report.txt", b"second")}
+    assert client.put(path, headers=alice, files=files).status_code == 428
+    assert client.put(path, headers=alice | {"If-Match": "*"}, files=files).status_code == 400
+    assert client.patch(path.removesuffix("/content"), headers=alice,
+                        json={"title": "Annual report"}).json()["revision"] == original["revision"]
+    snapshot, opened = store.open_owned_content(original["id"], owner="alice")
+    headers = alice | {"If-Match": '"' + snapshot.revision + '"'}
+    with opened:
+        replaced = client.put(path, headers=headers, files=files)
+        assert replaced.status_code == 200 and replaced.json()["revision"] != snapshot.revision
+        assert replaced.json()["url"] == original["url"]
+        assert replaced.json()["title"] == "Annual report"
+        assert opened.read() == b"first"
+    conflict = client.put(path, headers=headers, files={"file": ("report.txt", b"stale edit")})
+    assert conflict.status_code == 412 and conflict.json()["error"] == "revision_conflict"
+    current = client.get(path, headers=alice)
+    assert current.content == b"second"
+    assert current.headers["x-artifact-revision"] == replaced.json()["revision"]
+
+
 def test_upload_view_download(env):
     client, _, keys = env
     r = upload(client, keys["alice"], "report.html", b"<h1 id=x>Hi</h1>")

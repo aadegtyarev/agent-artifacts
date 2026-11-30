@@ -87,8 +87,11 @@ commands, limits, and version retrieval.
 5. **Replace in place.** Before publishing, verify that the artifact still
    points at the baseline you patched. If someone has since updated it,
    reconcile the change with the latest source and repeat the relevant
-   checks. Use `replace <id> <file>` on the same artifact. A separate upload
-   is for a new deliverable or an explicitly requested side-by-side variant.
+   checks. Use `replace <id> <file> --if-revision <revision>` with the
+   revision from the baseline you patched. On a conflict, download the
+   current file, reconcile the edit, and repeat the checks. A separate
+   upload is for a new deliverable or an explicitly requested side-by-side
+   variant.
    Verify the returned ID and published revision and check the published
    result in its review viewer where access permits.
 6. **Close the feedback loop.** Reply in each applicable thread with the

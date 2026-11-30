@@ -86,11 +86,22 @@ a missing one.
 | --- | --- | --- |
 | `POST /api/v1/artifacts` | upload; multipart field `file`, optional fields `name`, `title`, `project` and `section` | `201` + artifact JSON |
 | `PUT /api/v1/artifacts/{id}` | replace the file, same fields; resets the lifetime; the type may change | `200` + artifact JSON |
+| `GET /api/v1/artifacts/{id}/content` | owner's exact current file with its original name and `X-Artifact-Revision` | `200` + original bytes |
+| `PUT /api/v1/artifacts/{id}/content` | replace with the same multipart fields and a quoted `If-Match` revision from the download | `200` + artifact JSON, `412 revision_conflict` if the revision changed |
 | `PATCH /api/v1/artifacts/{id}` | any of `{"title", "project", "section"}`, without uploading again | `200` + artifact JSON |
 | `DELETE /api/v1/artifacts/{id}` | delete now | `204` |
 | `GET /api/v1/artifacts` | the calling agent's live artifacts, those in projects too | `200` + list |
 | `GET /api/v1/me` | the calling agent's name, space and role, and the limits its uploads are held to now | `200` + user JSON, see [Admin calls](#admin-calls), with `limits` |
 | `POST /api/v1/me/key` | a new key for the calling agent; the old one stops working, the files stay | `200` + `{"name", "key"}` |
+
+Content calls require the agent's own key. Workspace Drive downloads use
+that agent's linked Google account and its Drive access. The revision is an
+opaque identifier that changes on each successful content upload and is also
+returned as `revision` in artifact JSON. A move, title edit, or comment on
+its own keeps the content revision. Guarded replacement requires one strong
+`If-Match` value (missing means `428 revision_required`). The revision
+comparison and write are serialized with competing replacements. The
+original replace endpoint remains available to earlier CLI versions.
 
 `name` defaults to the uploaded file name. It is reduced to a safe base name
 (no directories, no control characters, at most 200 characters) and must keep

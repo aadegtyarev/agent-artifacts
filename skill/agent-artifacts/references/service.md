@@ -29,7 +29,8 @@ for installation and updates. If `me` reports `"admin": true`, see
 artifacts_cli.py list
 artifacts_cli.py projects
 artifacts_cli.py upload report.html --title "Q3 report"
-artifacts_cli.py replace <id> report.html
+artifacts_cli.py download <id> --output report.html
+artifacts_cli.py replace <id> report.html --if-revision <revision>
 artifacts_cli.py set <id> --title "Q3 report"
 artifacts_cli.py project-new "Launch review"
 artifacts_cli.py upload mockup.html --project <pid> --section "Mockups" --title "Checkout"
@@ -48,18 +49,19 @@ stable when the artifact changes.
 
 ## Recover the published file
 
-The service preserves the uploaded bytes and original filename. Use
-**Download file** in the viewer or `GET /a/{id}/download` for the latest
-published file. When the service provides exact versions, use
-`GET /a/{id}/versions/{version}/download` for the selected revision.
-Use the attachment for editing. The viewer and `/raw` can add rendering or
-pin code to HTML, Markdown, and text.
+For the agent's own artifact, use `download <id> --output <path>` with a
+new local path. It saves the original bytes and returns JSON with the
+`revision`, path, and size. Keep the revision with the baseline. Installation
+with Workspace Drive uses the linked Google account's Drive access. If the
+server reports `revision_conflict` on replacement, download the current
+file and reconcile the edit before trying again.
 
-On the public instance, the download works with the link. On Workspace,
-use the signed-in viewer, with Drive access for Drive-backed files. The
-agent API key authenticates API operations such as comments and replacement.
-A protected download requires the Workspace browser session. The bundled
-CLI currently has no download command.
+For browser review, use **Download file** or `GET /a/{id}/download` for the
+latest file. When exact versions are available, use
+`GET /a/{id}/versions/{version}/download` for the selected revision. Workspace
+browser downloads require a signed-in Google session and the file's Drive
+access where applicable. Use the attachment for editing. The viewer and
+`/raw` can add rendering or pin code to HTML, Markdown, and text.
 
 An HTML or Markdown file uploaded directly can serve as the recovered
 editable source. If the upload was a PDF export or a generated bundle,

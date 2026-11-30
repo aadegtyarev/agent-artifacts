@@ -158,6 +158,35 @@ def test_normal_workspace_sign_in_gets_drive_without_a_second_consent_action(env
     assert calls["exchanges"] == after  # the live app session needs no new Google flow
 
 
+def test_agent_content_uses_owner_grant_without_browser_session(env):
+    client, _, _, keys, _, calls, can_refresh, _, disk = env
+    login(client, "author")
+    first = upload(client, keys["author"], "report.txt", DATA).json()
+    login(client, "viewer")
+    path = f"/api/v1/artifacts/{first['id']}/content"
+    client.cookies.clear()
+    response = client.get(path, headers=keys["author"])
+    assert response.content == DATA
+    assert response.headers["x-artifact-revision"] == first["revision"]
+    assert calls["operations"][-1][0] == "author"
+    assert client.get(path, headers=keys["viewer"]).status_code == 404
+    assert client.get(path, headers=keys["unlinked"]).status_code == 404
+    assert client.get(f"/api/v1/artifacts/{disk['id']}/content", headers=keys["unlinked"]).content == b"old disk bytes"
+    headers = keys["author"] | {"If-Match": '"' + first["revision"] + '"'}
+    result = client.put(path, headers=headers, files={"file": ("report.txt", b"updated")})
+    assert result.status_code == 200 and result.json()["revision"] != first["revision"]
+    operations = calls["operations"].copy()
+    conflict = client.put(path, headers=headers, files={"file": ("report.txt", b"stale")})
+    assert conflict.status_code == 412
+    assert calls["operations"] == operations
+    response = client.get(path, headers=keys["author"])
+    assert response.content == b"updated"
+    assert response.headers["x-artifact-revision"] == result.json()["revision"]
+    can_refresh.remove("author")
+    denied = client.get(path, headers=keys["author"])
+    assert denied.status_code == 403 and denied.json()["error"] == "drive_authorization_required"
+
+
 def test_routes_use_each_actor_or_fail_closed(env):
     client, store, folder, keys, grants, calls, _, _, disk = env
     login(client, "viewer", raw=True, destination="/a/abcdefghijklmnopqrstuv/raw")

@@ -19,6 +19,7 @@ import unicodedata
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractContextManager, asynccontextmanager, suppress
 from pathlib import Path
+from typing import BinaryIO
 from urllib.parse import quote, urlsplit
 
 from starlette.applications import Starlette
@@ -75,6 +76,7 @@ from .store import (
     NoSuchProject,
     Project,
     QuotaExceeded,
+    RevisionConflict,
     SectionWithoutProject,
     StorageFull,
     Store,
@@ -146,6 +148,7 @@ def create_app(
             "size": a.size,
             "created_at": iso(a.created_at),
             "updated_at": iso(a.updated_at),
+            "revision": a.revision,
             "expires_at": iso(a.expires_at),
             "comments": a.comments,
             "open_comments": a.open_comments,
@@ -217,6 +220,7 @@ def create_app(
 
     async def save(
         request: Request, agent: str, artifact_id: str | None, *, use_drive: bool,
+        if_revision: str | None = None,
     ) -> Response:
         if use_drive and config.drive_read_only:
             return error(503, "drive_read_only", "Google Drive writes are paused.")
@@ -269,6 +273,7 @@ def create_app(
                     kind=kind.name,
                     size=size,
                     artifact_id=artifact_id,
+                    if_revision=if_revision,
                     title=title,
                     project=project,
                     section=section,
@@ -299,6 +304,8 @@ def create_app(
                 return error(503, "storage_unavailable", "storage is temporarily unavailable")
             except DriveError:
                 return error(503, "storage_unavailable", "storage is temporarily unavailable")
+            except RevisionConflict:
+                return error(412, "revision_conflict", "The published revision changed. Download it before replacing.")
             except (DriveConflict, DriveArtifactError):
                 return error(409, "storage_conflict", "storage write cannot be published")
         finally:
@@ -397,6 +404,66 @@ def create_app(
             if snapshot is not None:
                 return await save(request, agent, artifact_id, use_drive=snapshot[1] is not None)
         return error(404, "not_found", "no such artifact")
+
+    async def agent_content(request: Request) -> Response:
+        agent = require_agent(store, request)
+        artifact_id = request.path_params["id"]
+        if request.method == "PUT":
+            headers = request.headers.getlist("if-match")
+            if not headers:
+                return error(428, "revision_required", "Send the downloaded revision in If-Match.")
+            match = re.fullmatch(r'"([a-f0-9]{32})"', headers[0])
+            if len(headers) != 1 or match is None:
+                return error(400, "bad_request", "Expected one quoted artifact revision in If-Match.")
+            snapshot = await run_in_threadpool(store.get_with_drive, artifact_id, owner=agent)
+            if snapshot is None:
+                return error(404, "not_found", "no such artifact")
+            return await save(request, agent, artifact_id, use_drive=snapshot[1] is not None,
+                              if_revision=match[1])
+
+        try:
+            snapshot = await run_in_threadpool(store.open_owned_content, artifact_id, owner=agent)
+        except OSError:
+            return error(503, "storage_unavailable", "storage is temporarily unavailable")
+        if snapshot is None:
+            return error(404, "not_found", "no such artifact")
+        artifact, content = snapshot
+        headers = {"X-Artifact-Revision": artifact.revision}
+        if not isinstance(content, DriveRevision):
+            headers.update(_attachment_headers(artifact.name))
+            headers["Content-Length"] = str(artifact.size)
+            if request.method == "HEAD":
+                content.close()
+                return Response(headers=headers, media_type="application/octet-stream")
+            return _OpenFileResponse(content, headers)
+        try:
+            if delegated is None:
+                temp = await materialize(request, artifact, content)
+            else:
+                key = request.headers["authorization"].partition(" ")[2].strip()
+                subject = await run_in_threadpool(linked_subject, agent, hash_key(key))
+                temp = await _materialize_async(
+                    request, None, content, artifact.size, config.max_file_bytes,
+                    opener=lambda control: delegated.open(subject, control=control),
+                )
+        except _ClientDisconnected:
+            return _DisconnectedResponse()
+        except DriveGrantRequired:
+            return error(403, "drive_authorization_required", "Authorize Google Drive for the linked account.",
+                         authorization_url=config.public_url + "/auth/drive-access?return=/account")
+        except DriveAccessError:
+            if delegated is not None:
+                return error(403, "drive_access_denied", "Ask your administrator to check Google Drive access.")
+            return error(503, "storage_unavailable", "storage is temporarily unavailable")
+        except (DriveError, OSError):
+            return error(503, "storage_unavailable", "storage is temporarily unavailable")
+        try:
+            response = _download(temp, artifact.id, artifact.name, revision=content)
+            response.headers.update(headers)
+            return _TemporaryResponse(response, temp)
+        except BaseException:
+            temp.cleanup()
+            raise
 
     async def projects(request: Request) -> Response:
         agent = require_agent(store, request)
@@ -782,6 +849,7 @@ def create_app(
             Route("/api/v1/me/key", new_key, methods=["POST"]),
             Route("/api/v1/artifacts", collection, methods=["GET", "POST"]),
             Route("/api/v1/artifacts/{id:artifact_id}", item, methods=["PUT", "PATCH", "DELETE"]),
+            Route("/api/v1/artifacts/{id:artifact_id}/content", agent_content, methods=["GET", "PUT"]),
             Route("/api/v1/projects", projects, methods=["GET", "POST"]),
             # A project id is made like an artifact id.
             Route("/api/v1/projects/{id:artifact_id}", project, methods=["GET", "PATCH", "DELETE"]),
@@ -1235,13 +1303,31 @@ def _disk_response(
     return _DriveFileResponse(storage.file_path(artifact_id), **kwargs)
 
 
+class _OpenFileResponse(StreamingResponse):
+    """Stream the inode already selected with the artifact's revision."""
+
+    def __init__(self, source: BinaryIO, headers: dict[str, str]) -> None:
+        super().__init__(iter(lambda: source.read(64 * 1024), b""), headers=headers,
+                         media_type="application/octet-stream")
+        self.source = source
+
+    async def __call__(self, scope, receive, send) -> None:  # noqa: ANN001
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self.source.close()
+
+
+def _attachment_headers(name: str) -> dict[str, str]:
+    ascii_name = name.encode("ascii", "replace").decode().replace("?", "_")
+    disposition = f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"
+    return {"Content-Disposition": disposition, "Cache-Control": "no-store"}
+
+
 def _download(
     storage: DiskStorage, artifact_id: str, name: str, *, revision: DriveRevision | None = None,
 ) -> Response:
-    ascii_name = name.encode("ascii", "replace").decode().replace("?", "_")
-    disposition = f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"
     return _disk_response(
         storage, artifact_id, revision=revision,
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": disposition, "Cache-Control": "no-store"},
+        media_type="application/octet-stream", headers=_attachment_headers(name),
     )
