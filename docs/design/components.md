@@ -142,6 +142,8 @@ toast sits under the scrim.
 
 "The file was updated" + **Show** (`--blue-fill` pill, white 600, radius 16). Toast
 colours, radius 14, centred just under the header; `role="status"`.
+After **Show**, temporary viewer request failures keep this banner and
+retry in the background without a toast.
 
 ## Buttons
 

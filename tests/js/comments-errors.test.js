@@ -181,6 +181,15 @@ test('stale Workspace review sends the page marker, preserves text and never ret
   assert.match(notices.at(-1), /Sign-in changed.*Copy.*reload/);
 });
 
+function refreshAction(context) {
+  context.document.addEventListener ??= () => {};
+  context.setTimeout ??= setTimeout;
+  context.clearTimeout ??= clearTimeout;
+  context.AbortController = AbortController;
+  vm.createContext(context);
+  vm.runInContext(source.slice(source.indexOf('  let showing = false;'), source.indexOf('  let pollSeq')), context);
+}
+
 test('file refresh never adopts another session marker or reloads old input', async () => {
   let reloaded = false, notice = '';
   const fresh = { getElementById: () => ({ dataset: { workspaceMarker: 'new-session', kind: 'html' } }) };
@@ -192,9 +201,7 @@ test('file refresh never adopts another session marker or reloads old input', as
     location: { pathname: '/a/fixture', reload: () => { reloaded = true; } },
     ApiError: class {}, errorCopy: () => 'Sign-in changed. Copy text and reload.',
     toast: text => { notice = text; } };
-  vm.createContext(c);
-  vm.runInContext(source.slice(source.indexOf('  async function showNewFile()'),
-    source.indexOf('  function noteFile')), c);
+  refreshAction(c);
   await c.showNewFile();
   assert.equal(c.sessionChanged, true); assert.equal(reloaded, false);
   assert.equal(c.sheet.dataset.workspaceMarker, 'old-session');
@@ -215,14 +222,109 @@ test('file refresh 404 preserves unsent text and reports that the file is gone',
     sheet: { dataset: { kind: 'html', workspaceMarker: 'old-session' } },
     location: { pathname: '/a/fixture', reload: () => { reloaded = true; } },
     toast: text => { notice = text; } };
-  vm.createContext(c);
-  vm.runInContext(source.slice(source.indexOf('  async function showNewFile()'),
-    source.indexOf('  function noteFile')), c);
+  refreshAction(c);
   await c.showNewFile();
   assert.equal(calls, 1); assert.equal(reloaded, false); assert.equal(c.sessionChanged, false);
   assert.equal(c.fields.general.value, 'unsent review');
   assert.match(notice, /file is no longer available/i);
   assert.doesNotMatch(notice, /sign-in changed/i);
+});
+
+test('Show retries transient failures silently, honours Retry-After and waits for the visible tab and its drafts', async () => {
+  let now = 0, calls = 0, drafts = 0, serial = 0, onVisibility, swapped = null;
+  const timers = new Map(), notices = [], old = 'a'.repeat(22), next = 'b'.repeat(22);
+  const advance = async ms => {
+    now += ms;
+    for (const [id, timer] of timers) {
+      if (timer.at > now) continue;
+      timers.delete(id);
+      await timer.callback();
+    }
+  };
+  const frame = { dataset: {}, addEventListener() {},
+    contentWindow: { location: { replace: url => { swapped = url; } } } };
+  const document = { visibilityState: 'visible', querySelector: sel => sel === 'main iframe' ? frame : null,
+    addEventListener: (event, callback) => { assert.equal(event, 'visibilitychange'); onVisibility = callback; } };
+  const sheet = { dataset: { kind: 'html', version: old } };
+  const c = {
+    document, sheet, workspaceMarker: null, artifact: 'fixture', banner: { hidden: false }, sending: false,
+    S: { comments: [] },
+    reviewCount: () => drafts, fields: { general: { value: '' }, finalNote: { value: '' }, reply: { value: '' } },
+    location: { pathname: '/a/fixture' }, Date: { now: () => now, parse: Date.parse },
+    $: () => null, toast: text => notices.push(text), load() {},
+    setTimeout: (callback, delay) => { timers.set(++serial, { at: now + delay, callback }); return serial; },
+    clearTimeout: id => timers.delete(id),
+    fetch: async (_, init) => {
+      assert.equal(init.cache, 'no-store');
+      assert(init.signal instanceof AbortSignal);
+      if (++calls === 1) throw TypeError('connection reset');
+      if (calls === 2) return { ok: false, status: 503, headers: new Headers({ 'Retry-After': '5' }) };
+      return { ok: true, status: 200, text: async () => '' };
+    },
+    DOMParser: class { parseFromString() { return { querySelector: () => null,
+      getElementById: () => ({ dataset: { kind: 'html', version: next } }) }; } },
+  };
+  refreshAction(c);
+
+  await c.showNewFile();
+  assert.equal(calls, 1);
+  await c.showNewFile();
+  await advance(999);
+  assert.equal(calls, 1);
+  await advance(1);
+  assert.equal(calls, 2);
+  assert.equal(sheet.dataset.version, old);
+  assert.equal(c.banner.hidden, false);
+  assert.equal(swapped, null);
+  assert.deepEqual(notices, []);
+  await advance(4999);
+  assert.equal(calls, 2);
+  document.visibilityState = 'hidden';
+  onVisibility();
+  await advance(1);
+  assert.equal(calls, 2);
+  drafts = 1;
+  document.visibilityState = 'visible';
+  onVisibility();
+  await advance(0);
+  assert.equal(calls, 2);
+  drafts = 0;
+  await advance(3000);
+  assert.equal(calls, 3);
+  assert.equal(swapped, `/a/fixture/versions/${next}/raw`);
+  assert.equal(sheet.dataset.version, next);
+  assert.equal(c.banner.hidden, true);
+  assert.deepEqual(notices, []);
+  assert.equal(timers.size, 0);
+});
+
+test('Show aborts a stalled viewer request and schedules a retry', async () => {
+  const timers = new Map(), notices = [];
+  let calls = 0, serial = 0;
+  const c = {
+    document: { visibilityState: 'visible', querySelector: () => null },
+    location: { pathname: '/a/fixture' }, $: () => null, toast: text => notices.push(text),
+    setTimeout: (callback, delay) => { timers.set(++serial, {callback, delay}); return serial; },
+    clearTimeout: id => timers.delete(id),
+    fetch: async (_, { signal }) => {
+      calls++;
+      await new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), {once:true});
+      });
+    },
+  };
+  refreshAction(c);
+  const pending = c.showNewFile();
+  await c.showNewFile();
+  assert.equal(calls, 1);
+  assert.equal(timers.size, 1);
+  const [timeout] = timers.values();
+  assert.equal(timeout.delay, 8000);
+  timeout.callback();
+  await pending;
+  assert.deepEqual(notices, []);
+  assert.equal(timers.size, 1);
+  assert([...timers.values()][0].delay <= 1000);
 });
 
 test('Show adopts the new Drive revision and download only after the open review has no drafts', async () => {
@@ -243,8 +345,7 @@ test('Show adopts the new Drive revision and download only after the open review
     document: { querySelector: sel => ({ 'main iframe': frame, '[data-versions-link]': versions })[sel] || null },
     fetch: async () => ({ ok: true, text: async () => 'fresh' }),
     DOMParser: class { parseFromString() { return fresh; } } };
-  vm.createContext(c);
-  vm.runInContext(source.slice(source.indexOf('  async function showNewFile()'), source.indexOf('  let pollSeq')), c);
+  refreshAction(c);
   c.noteFile('same-second', next);
   assert.equal(c.banner.hidden, false); // the first poll already detects a newer ID
   await c.showNewFile();

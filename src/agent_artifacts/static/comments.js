@@ -2095,25 +2095,66 @@
   // and size; a file of another kind (an image now, say) needs the page
   // itself. The new file's time is taken from the next answer.
   let showing = false;
-  async function showNewFile() {
-    if (showing) return;
+
+  const hasReviewChanges = () => reviewCount() || fields.general.value.trim() || fields.finalNote.value.trim() ||
+    (S.compose && fields.compose.value.trim()) || fields.reply.value.trim() || S.edit || sending;
+
+  let refreshRetry = null;
+  let refreshTimer = null;
+  function armRefreshRetry() {
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
+    if (!refreshRetry || document.visibilityState !== "visible") return;
+    const delay = Math.max(0, refreshRetry.at - Date.now());
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      if (!refreshRetry || document.visibilityState !== "visible") return;
+      if (Date.now() < refreshRetry.at) { armRefreshRetry(); return; }
+      if (hasReviewChanges() || Object.values(fields).includes(document.activeElement)) {
+        refreshRetry.at = Date.now() + 3000;
+        armRefreshRetry();
+      } else return showNewFile(true);
+    }, Math.min(delay, 2 ** 31 - 1));
+  }
+
+  function retryFileRefresh(response) {
+    const delay = Math.min(30000, (refreshRetry?.delay || 500) * 2);
+    const hint = response?.headers.get("Retry-After");
+    const retryAfter = /^\d+$/.test(hint || "") ? Number(hint) * 1000 : Date.parse(hint) - Date.now();
+    refreshRetry = { delay, at: Date.now() + Math.max(delay, Number.isFinite(retryAfter) ? retryAfter : 0) };
+    armRefreshRetry();
+  }
+  document.addEventListener("visibilitychange", armRefreshRetry);
+
+  async function showNewFile(automatic = false) {
+    if (showing || (refreshRetry && Date.now() < refreshRetry.at)) return;
+    clearTimeout(refreshTimer);
+    refreshTimer = null;
     const content = document.querySelector("main iframe");
     const img = $("image");
-    let fresh = null;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    let fresh;
     showing = true;
     try {
-      const r = await fetch(location.pathname, { cache: "no-store" });
-      if (r.status === 404) {
-        toast("This file is no longer available. Copy any unsent text.", { error: true, ms: 10000 });
+      const r = await fetch(location.pathname, { cache: "no-store", signal: controller.signal });
+      if (r.status === 408 || r.status === 429 || (r.status >= 500 && r.status <= 599)) {
+        retryFileRefresh(r);
         return;
       }
-      if (r.ok) fresh = new DOMParser().parseFromString(await r.text(), "text/html");
-      else throw new Error(String(r.status));
+      if (!r.ok) {
+        refreshRetry = null;
+        if (r.status === 404) toast("This file is no longer available. Copy any unsent text.", { error: true, ms: 10000 });
+        else toast("Could not load the new file. Try again.", { error: true });
+        return;
+      }
+      fresh = new DOMParser().parseFromString(await r.text(), "text/html");
+      refreshRetry = null;
     } catch {
-      // Offline, say: the page stays as it is, with the banner.
-      toast("Could not load the new file. Try again.", { error: true });
+      retryFileRefresh();
       return;
     } finally {
+      clearTimeout(timeout);
       showing = false;
     }
     const sheetThere = fresh && fresh.getElementById("comments");
@@ -2123,6 +2164,10 @@
         { error: true, ms: 10000 });
       return;
     }
+    if (automatic && (hasReviewChanges() || Object.values(fields).includes(document.activeElement))) {
+      retryFileRefresh();
+      return;
+    }
     const nextVersion = sheetThere?.dataset.version;
     let nextRaw = null;
     if (sheet.dataset.version) {
@@ -2130,8 +2175,7 @@
         toast("Could not load the new file. Try again.", { error: true });
         return;
       }
-      if (nextVersion !== sheet.dataset.version && (reviewCount() || fields.general.value.trim() || fields.finalNote.value.trim() ||
-          (S.compose && fields.compose.value.trim()) || fields.reply.value.trim() || S.edit || sending)) {
+      if (nextVersion !== sheet.dataset.version && hasReviewChanges()) {
         toast("Send or discard your draft review before showing the new version.", { error: true });
         return;
       }

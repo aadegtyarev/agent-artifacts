@@ -818,8 +818,10 @@ every few seconds, so the badges follow the agent without a reload. When
 `X-Artifact-Updated` changes, the file was replaced: a banner "The file was
 updated" offers **Show**, which swaps the content in place when the file kind
 is unchanged; if the viewer or replaceable content is unavailable or the kind
-changed, it reloads the page. On a network error the old content and banner
-remain. The file is not swapped under the person's finger.
+changed, it reloads the page. Once the person chooses **Show**, a temporary
+viewer request failure is retried with backoff while the tab is visible.
+The displayed file stays in place while retrying. Automatic retries wait
+while the person edits or has a draft review.
 
 **Failures.** Comment errors use local, action-specific copy, never the server
 message. Network failures, rate limits, known limits and missing objects include
