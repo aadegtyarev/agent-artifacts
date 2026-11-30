@@ -373,6 +373,11 @@
   // A field is one line while empty and grows with its text, up to its
   // style's max-height.
   function grow(area) {
+    if (area.matches(".sheet[data-full-editor] textarea")
+        || (!desk.matches && area.closest(".editing-draft") && CSS.supports("field-sizing", "content"))) {
+      area.style.height = "";
+      return;
+    }
     area.style.height = "auto";
     area.style.height = `${Math.max(area.scrollHeight, 40)}px`;
   }
@@ -480,6 +485,7 @@
     const keptSlot = foot.contains(active) ? active?.dataset.reviewSlot : null;
     const keptRecipient = active?.matches('.towhom .opt') ? active.agent : null;
     const caret = kept ? [kept.selectionStart, kept.selectionEnd] : null;
+    const fieldScroll = kept?.scrollTop;
 
     const expanded = panelOpen();
     sheet.hidden = desk.matches ? !expanded : !expanded && document.body.classList.contains("full");
@@ -501,6 +507,12 @@
     // On a phone the strip alone shows nothing else.
     const open = desk.matches || S.pos !== "strip";
     if (S.view === "compose" && !S.compose) S.view = "list";
+    delete sheet.dataset.fullEditor;
+    if (!desk.matches && S.pos === "f") {
+      if (S.view === "compose") sheet.dataset.fullEditor = "compose";
+      if (S.view === "finish" || S.view === "close") sheet.dataset.fullEditor = "review";
+      if (S.view === "item" && itemOf(S.sel)?.draft && S.edit) sheet.dataset.fullEditor = "draft";
+    }
     // Off one item, ‹ › take the list's order afresh next time.
     if (S.view !== "item") S.order = null;
     // Folded, the list starts again with its groups folded.
@@ -513,6 +525,7 @@
     if (kept && kept.isConnected) {
       kept.focus({ preventScroll: true });
       kept.setSelectionRange(...caret);
+      kept.scrollTop = fieldScroll;
     }
     if (keptHeading) {
       const heading = body.querySelector(".handle");
@@ -540,7 +553,7 @@
       .find((choice) => choice.agent === keptRecipient)?.focus({ preventScroll: true });
     // A field being typed in hides what would sit under the finger (the
     // item's review action, the choice of where to send).
-    const typing = [fields.reply, fields.general, fields.finalNote].includes(document.activeElement);
+    const typing = document.activeElement === fields.reply;
     foot.classList.toggle("typing", typing);
     drawPins();
     syncPicking();
@@ -650,18 +663,20 @@
         } else out.push(el("p", "sec", head));
         for (const it of g.items) out.push(row(it, status(it)));
       }
-      if (S.mode) {
+      if (S.mode && !S.reviewState) {
         const add = el("div", "addwhole");
         add.append(button("+ About the whole file", () => composeWhole()));
         out.push(add);
       }
       if (!stored && (S.mode || drafts)) out.push(el("p", "note", "This browser keeps nothing: your drafts last only while this page is open."));
-      return [out, review || canFinishReview() || fields.general.value.trim() ? [finishBar(review)] : []];
+      const actions = S.reviewState || review || fields.general.value.trim();
+      return [out, actions ? [finishBar(review)] : []];
     },
 
     item() {
       const it = itemOf(S.sel);
       if (!it) return views.list();
+      const fullDraftEditor = !desk.matches && S.pos === "f" && it.draft && S.edit === it.d.id;
       // ‹ › and the rows under it go in the list's order, as it was.
       const all = inOrder();
       const at = all.findIndex((i) => i.key === it.key);
@@ -678,11 +693,11 @@
       next.setAttribute("aria-label", "Next");
       nav.append(prev, next);
       if (!desk.matches || !S.mode) nav.append(foldButton());
-      if (S.mode) nav.append(placementAction());
+      if (S.mode && !fullDraftEditor) nav.append(placementAction());
 
       const out = [nav, ...(it.draft ? [draftMsg(it)] : thread(it))];
       // Only full height includes the other items.
-      if (!desk.matches && S.pos === "f") {
+      if (!desk.matches && S.pos === "f" && !fullDraftEditor) {
         const others = all.filter((o) => o.key !== it.key);
         if (others.length) {
           const heading = el("p", "sec full-only", "Others");
@@ -694,12 +709,12 @@
           out.push(other);
         }
       }
-      // Review drafts stays below the discussion, as on the list.
+      // Review actions stay below the selected item, as on the list.
       const review = reviewCount();
       const footer = [];
       const accepting = !it.draft && (decisionOn(it.c.n) || {}).kind === "accept";
       if (!it.draft && !it.c.rejected_by && !accepting && !S.edit) footer.push(replyPill(it));
-      if (review && !S.edit) footer.push(finishBar(review, true));
+      if (!S.edit && (S.reviewState || review)) footer.push(finishBar(review));
       return [out, footer];
     },
 
@@ -713,7 +728,7 @@
           dropCompose(false);
           go("list", "m");
         }));
-      if (S.mode) head.append(placementAction());
+      if (S.mode && sheet.dataset.fullEditor !== "compose") head.append(placementAction());
       const out = [head];
       if (!stored) out.push(el("p", "note", "This browser keeps nothing: your drafts last only while this page is open."));
       const pill = el("div", "pill");
@@ -761,10 +776,7 @@
       const general = el("div", "general");
       general.append(fields.general);
       out.push(general);
-      const done = button(sendLabel(), () => finish(false), "btn pri");
-      done.disabled = sendBlocked(false);
-      finishButton = done;
-      return [out, [toWhom(), reviewActions(button("Back", returnFromReview), done)]];
+      return [out, [toWhom(), submitActions(false)]];
     },
 
     close() {
@@ -783,10 +795,7 @@
         note.append(fields.finalNote);
         out.push(note);
       }
-      const done = button("Finish review", () => finish(true), "btn pri");
-      done.disabled = sendBlocked(true);
-      finishButton = done;
-      return [out, [reviewActions(button("Back", returnFromReview), done)]];
+      return [out, [submitActions(true)]];
     },
   };
 
@@ -798,6 +807,29 @@
   const canFinishReview = () => S.reviewState?.split(":", 1)[0] === "closable";
   const sendBlocked = (closing) => sending || (closing ? !canFinishReview() || !S.loaded
     : !reviewCount() && !fields.general.value.trim());
+
+  function submitLabel(closing) {
+    if (closing) return sending ? "Finishing…" : "Finish review";
+    return sending ? S.toAgent ? "Sending…" : "Publishing…" : sendLabel();
+  }
+
+  function paintSubmission(closing, controls = foot) {
+    if (!finishButton) return;
+    finishButton.textContent = submitLabel(closing);
+    finishButton.disabled = sendBlocked(closing);
+    finishButton.setAttribute("aria-busy", String(sending));
+    for (const control of controls.querySelectorAll(".towhom button, [data-review-slot='first']")) {
+      control.disabled = sending;
+    }
+  }
+
+  function submitActions(closing) {
+    const back = button("Back", returnFromReview);
+    finishButton = button("", () => finish(closing), "btn pri");
+    const actions = reviewActions(back, finishButton);
+    paintSubmission(closing, actions);
+    return actions;
+  }
 
   // Where the review goes: to the agent (the default) or only published.
   function toWhom() {
@@ -817,6 +849,7 @@
         show();
       }, "opt");
       b.agent = agent;
+      b.disabled = sending;
       b.setAttribute("role", "radio");
       seg.append(b);
     }
@@ -827,12 +860,13 @@
 
   // A new comment's draft, alone in the item view.
   function draftMsg(it) {
-    const msg = el("div", "msg unsent");
+    const editing = S.edit === it.d.id;
+    const msg = el("div", editing ? "msg unsent editing-draft" : "msg unsent");
     const bd = el("div", "bd");
     const who = el("span", "who", "Your draft");
     who.append(el("span", "when", when(it.d.updated_at)));
     bd.append(who);
-    if (S.edit === it.d.id) bd.append(...editor(it.d));
+    if (editing) bd.append(...editor(it.d));
     else {
       bd.append(el("div", "text", it.text));
       if (lost(it)) bd.append(el("span", `st${lostClass(it)}`, page.off ? `on ${where(it)}` : `${lostText(it)} · ${where(it)}`));
@@ -989,11 +1023,12 @@
     return [note];
   }
 
-  function finishBar(count, fromItem = false) {
-    const preview = count || fields.general.value.trim()
-      ? button(count ? `Review drafts · ${count}` : "Review drafts", () => openFinish("finish"), "btn pri") : null;
+  function finishBar(count) {
+    const preview = S.reviewState || count || fields.general.value.trim()
+      ? button(count ? `Review drafts · ${count}` : "Review drafts",
+        () => openFinish("finish"), count ? "btn pri" : "btn") : null;
     if (preview) preview.dataset.reviewTrigger = "finish";
-    const close = !fromItem && canFinishReview()
+    const close = canFinishReview()
       ? button("Finish review…", () => openFinish("close")) : null;
     if (close) close.dataset.reviewTrigger = "close";
     return reviewActions(close, preview);
@@ -1279,6 +1314,11 @@
 
   function setMode(on) {
     if (on === S.mode) return;
+    if (on && !pinType && S.reviewState) {
+      if (desk.matches) foldPanel(false);
+      openFinish("finish");
+      return;
+    }
     if (on) {
       S.mode = true;
       const writing = S.compose || keeps();
@@ -1698,6 +1738,11 @@
   async function openFinish(view, trigger = view) {
     if (sending) return;
     const from = S.view === "item" && trigger !== "strip" ? "item" : "list";
+    if (from === "item" && keeps()) {
+      fields.reply.focus({ preventScroll: true });
+      toast("Send or clear the reply first");
+      return;
+    }
     const pos = S.pos;
     // What is typed for a new draft is added first, not lost.
     if (S.compose && fields.compose.value.trim()) {
@@ -1712,6 +1757,7 @@
   }
 
   function returnFromReview() {
+    if (sending) return;
     const { from, pos, trigger } = reviewFrom || { from: "list", pos: "m", trigger: "finish" };
     reviewFrom = null;
     go(from, pos);
@@ -1731,8 +1777,10 @@
       if (dialog.hidden) askName(() => finish(closing));
       return;
     }
+    const area = closing ? fields.finalNote : fields.general;
     sending = true;
-    if (finishButton && finishButton.isConnected) finishButton.disabled = true;
+    area.readOnly = true;
+    paintSubmission(closing);
     try {
       if (!(await flushDeletes())) {
         // A draft meant to go would be published: nothing goes, the text stays.
@@ -1742,7 +1790,6 @@
         toast(message, { error: true, ms: 8000 });
         return;
       }
-      const area = closing ? fields.finalNote : fields.general;
       const general = area.value;
       const payload = { author: name || "" };
       // Omitted when empty: the review is then the drafts alone.
@@ -1790,7 +1837,8 @@
       load();
     } finally {
       sending = false;
-      if (finishButton && finishButton.isConnected) finishButton.disabled = sendBlocked(S.view === "close");
+      area.readOnly = false;
+      if (finishButton?.isConnected) paintSubmission(S.view === "close");
     }
   }
 
@@ -1808,13 +1856,11 @@
   fields.edit.addEventListener("input", () => { grow(fields.edit); keptChanged(); });
   // While a reply is typed, Finish review steps aside: no tap meant for the
   // send arrow lands on it.
-  for (const f of [fields.reply, fields.general, fields.finalNote]) {
-    f.addEventListener("focus", () => {
-      foot.classList.add("typing");
-      if (f === fields.reply) toChatEnd();
-    });
-    f.addEventListener("blur", () => foot.classList.remove("typing"));
-  }
+  fields.reply.addEventListener("focus", () => {
+    foot.classList.add("typing");
+    toChatEnd();
+  });
+  fields.reply.addEventListener("blur", () => foot.classList.remove("typing"));
   // The send arrow keeps the focus in the field: nothing moves under the
   // finger, and the keyboard stays up.
   replyButton.addEventListener("mousedown", (e) => e.preventDefault());

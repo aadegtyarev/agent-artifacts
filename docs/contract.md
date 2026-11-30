@@ -770,7 +770,9 @@ and a toast says so. A comment that already has a decision or a reply draft
 of the person's is skipped; the agent's questions (`asked`) are left to be
 answered. One **Undo** in the toast takes them all back, again in one call.
 A publication cannot be sent again while its call is in flight. With
-drafts, **Review drafts · N** sits at the bottom of an item too. On a computer the same
+drafts, **Review drafts · N** sits at the bottom of an item too. A saved
+comment draft's editor spans the narrow sheet and grows with it when pulled
+fully open, keeping the current text and caret. On a computer the same
 views sit in a panel at the right, and the strip's line heads it. At 900 px
 and wider, drag the side handle to resize the panel; release within 32 px
 of the right edge to fold it. Clicking the tab, or pressing Enter or Space
@@ -794,9 +796,15 @@ drafts were made, the general comment last. If they do not all fit under the
 limit, none is published. A draft whose anchor no longer fits the file's
 type after a replace is published as a comment about the whole file.
 
+For Workspace Drive reviews, the general comment goes on **Review drafts**,
+including when there are zero drafts. The pending action reads **Sending…**,
+**Publishing…**, or **Finishing…**. A failed submission keeps the input
+available for retry.
+
 On an eligible Workspace Drive review, the owner has a separate **Finish
-review…** action. Confirm with or without drafts, optionally giving a final
-note. This publishes any remaining personal drafts but creates no edit
+review…** action in the list and in a selected comment or draft. Back returns
+to the same view and focuses the action that opened it. Confirm with or
+without drafts, optionally giving a final note. This publishes any remaining personal drafts but creates no edit
 request and does not mark open comments accepted. Exact captured review
 evidence drives [the living document](plans/review-finish-implementation.md).
 

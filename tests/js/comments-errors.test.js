@@ -43,8 +43,11 @@ test('exchange uses only explicit safe copy and narrowly recognizes name refusal
 });
 
 function reviewAction(context) {
+  context.foot = { querySelectorAll: () => [] };
+  if (context.finishButton) context.finishButton.setAttribute = () => {};
+
   const block = (a, b) => source.slice(source.indexOf(a), source.indexOf(b, source.indexOf(a)));
-  vm.runInContext(block('  const canFinishReview', '  // Where the review goes'), context);
+  vm.runInContext(block('  const sendLabel', '  // Where the review goes'), context);
   vm.runInContext(block('  async function finish(closing)', '  // --- Fields'), context);
 }
 

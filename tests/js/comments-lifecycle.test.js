@@ -73,7 +73,8 @@ test('viewport token falls back to vh without dynamic viewport support or JS ove
   assert.match(css, /--viewport-height:\s*100vh/);
   assert.match(css, /@supports\s*\(height:\s*100dvh\)\s*\{\s*:root\s*\{\s*--viewport-height:\s*100dvh/);
   assert.match(css, /body\s*\{\s*height:\s*var\(--visual-height,\s*var\(--viewport-height\)\)/);
-  assert.equal((css.match(/var\(--visual-height,\s*var\(--viewport-height\)\)/g) || []).length, 3);
+  assert.match(css, /\.msg\.editing-draft textarea[^}]*max-height:[^;]*var\(--visual-height,\s*var\(--viewport-height\)\)/);
+  assert.equal((css.match(/var\(--visual-height,\s*var\(--viewport-height\)\)/g) || []).length, 4);
   assert.doesNotMatch(css, /var\(--visual-height,\s*100dvh\)/);
 });
 
