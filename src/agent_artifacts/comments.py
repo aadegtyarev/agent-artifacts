@@ -104,6 +104,13 @@ def comment_routes(store: Store, *, drive_viewer: bool = False, versioned_review
                                             read_only=read_only)
             if state is not None:
                 response.headers["X-Review-State"] = state
+            finishing = await run_in_threadpool(store.review_finish, artifact_id, key)
+            if finishing is not None:
+                response.headers["X-Review-Finish"] = f"{finishing['state']}:{finishing['id']}:{finishing['undo_ms']}"
+            if not read_only:
+                closure = await run_in_threadpool(store.reopenable_review, artifact_id, identity.subject)
+                if closure is not None:
+                    response.headers["X-Review-Reopen"] = closure
         return response
 
     async def project_summary(request: Request) -> Response:
@@ -226,7 +233,7 @@ def comment_routes(store: Store, *, drive_viewer: bool = False, versioned_review
         artifact_id, key = request.path_params["id"], _author_key(request)
         identity_author = _workspace_author(request)
         required = set() if identity_author else {"author"}
-        allowed = {"author", "text", "agent"} | ({"submission"} if versioned_reviews else set())
+        allowed = {"author", "text", "agent"} | ({"submission", "undo"} if versioned_reviews else set())
         data = await json_body(request, allowed, required, reject_ambiguous=True)
         author = identity_author or _author(data)
         text = _text(data["text"]) if "text" in data else None
@@ -245,7 +252,15 @@ def comment_routes(store: Store, *, drive_viewer: bool = False, versioned_review
                     raise ApiError(400, "bad_request", "Finishing a review cannot request edits.")
                 if read_only:
                     raise ApiError(503, "drive_read_only", "Google Drive writes are paused.")
+        staged = _bool(data.get("undo", False), "undo")
+        if staged and (submission is None or not submission.closing):
+            raise ApiError(400, "bad_request", "Undo is available for closing reviews.")
         try:
+            if staged:
+                finishing = await run_in_threadpool(
+                    store.schedule_review_finish, artifact_id, key, author=author, text=text, submission=submission,
+                )
+                return _answer(finishing, 202)
             made = await run_in_threadpool(
                 store.publish, artifact_id, key, author=author, text=text, for_agent=for_agent,
                 submission=submission,
@@ -265,6 +280,42 @@ def comment_routes(store: Store, *, drive_viewer: bool = False, versioned_review
         if made is None:
             raise _no_artifact()
         return _answer([_json(c) for c in made], 201)
+
+    async def review_finish_item(request: Request) -> Response:
+        if not versioned_reviews or getattr(request.state, "workspace_identity", None) is None:
+            raise _no_artifact()
+        artifact_id, request_id = request.path_params["id"], request.path_params["request_id"]
+        key = _author_key(request)
+        if request.method == "GET":
+            found = await run_in_threadpool(store.review_finish, artifact_id, key, request_id)
+            if found is None:
+                raise _no_artifact()
+            return _answer(found)
+        try:
+            canceled = await run_in_threadpool(store.undo_review_finish, artifact_id, key, request_id)
+        except SubmissionUnavailable:
+            raise _no_artifact() from None
+        except SubmissionConflict:
+            raise ApiError(409, "review_conflict", "This review's Undo time has ended.") from None
+        return _answer(canceled)
+
+    async def reopen_review(request: Request) -> Response:
+        identity = getattr(request.state, "workspace_identity", None)
+        if not versioned_reviews or identity is None:
+            raise _no_artifact()
+        if read_only:
+            raise ApiError(503, "drive_read_only", "Google Drive writes are paused.")
+        data = await json_body(request, {"closure"}, {"closure"})
+        closure = data["closure"]
+        if not isinstance(closure, str) or not _AUTHOR_KEY_RE.fullmatch(closure):
+            raise ApiError(400, "bad_request", "Expected a review closure.")
+        try:
+            await run_in_threadpool(store.reopen_review, request.path_params["id"], identity.subject, closure)
+        except SubmissionUnavailable:
+            raise _no_artifact() from None
+        except SubmissionConflict:
+            raise ApiError(409, "review_conflict", "This review's closing round changed.") from None
+        return _answer({"state": "reopened"})
 
     async def owner_list(request: Request) -> Response:
         agent = require_agent(store, request)
@@ -373,6 +424,8 @@ def comment_routes(store: Store, *, drive_viewer: bool = False, versioned_review
         _route("/a/{id:artifact_id}/drafts/delete", drafts_delete, "POST"),
         _route("/a/{id:artifact_id}/drafts/{d}", draft_item, "PATCH", "DELETE"),
         _route("/a/{id:artifact_id}/review", review, "POST"),
+        _route("/a/{id:artifact_id}/review/reopen", reopen_review, "POST"),
+        _route("/a/{id:artifact_id}/review/finish/{request_id:artifact_id}", review_finish_item, "GET", "DELETE"),
         _route("/p/{id:artifact_id}/summary", project_summary, "GET"),
         _route("/api/v1/artifacts/{id:artifact_id}/comments", owner_list, "GET", "POST"),
         _route("/api/v1/artifacts/{id:artifact_id}/comments/{n}", owner_item, "PATCH", "DELETE"),

@@ -819,13 +819,17 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: Starlette) -> AsyncIterator[None]:
-        task = asyncio.create_task(_purge_forever(store))
+        tasks = [asyncio.create_task(_purge_forever(store))]
+        if config.review_docs and delegated is not None and not config.drive_read_only:
+            tasks.append(asyncio.create_task(_finish_reviews_forever(store)))
         try:
             yield
         finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
 
     middleware = [Middleware(_CommonHeaders)]
     main_auth = None
@@ -1125,6 +1129,15 @@ class _CommonHeaders:
             await send(message)
 
         await self.app(scope, receive, send_with_headers if scope["type"] == "http" else send)
+
+
+async def _finish_reviews_forever(store: Store) -> None:
+    while True:
+        try:
+            await run_in_threadpool(store.publish_due_review_finishes)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("review finish failed: %s", type(exc).__name__)
+        await asyncio.sleep(1)
 
 
 async def _purge_forever(store: Store) -> None:
