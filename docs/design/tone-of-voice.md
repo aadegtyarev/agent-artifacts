@@ -51,7 +51,7 @@ dialog; "address" is the network address in the 429 error).
 | The agent's finished work, taken | accept ("✓ Accept", "✓ Accepted") | resolve, resolved | close, done |
 | A colleague's comment let through | accept ("✓ Accept", "✓ Approved by Anna") | | confirm, allow |
 | A colleague's comment stopped | reject ("✕ Reject", "rejected") | decline, dismiss | delete |
-| Asking the agent for more | reply ("Reply to the agent…") | send back, reopen | return |
+| Asking the agent for more | reply ("Reply to the agent…") | send back | reopen (a thread), return |
 | The AI that made the file | agent ("Agent", "Send to agent") | bot, assistant | AI, Claude (fine as the product name: "Claude Code, Codex or any other" on the key page) |
 | Another person | their name; "a colleague's" in Settings | reviewer | user, author |
 | This person | you, your ("Your draft", "Your reply") | author key | me, my, user |
@@ -93,12 +93,12 @@ image", "“Send”", "on the page".
 | Place | Text |
 | --- | --- |
 | Strip | "**N need you** · N drafts" or "**N need you** · N in progress"; omit absent counts. Use "N comments" if nothing needs attention or the server count is still loading. The narrow strip adds "›" where it leads to the list and has no Finish review button. |
-| List title | "Loading comments…" / "Comments · N" / "No comments yet" |
+| List title | "Loading comments…" / "Comments" in Workspace; "Comments · N" or "No comments yet" on the public viewer |
 | Groups | "Need you · N", "Your drafts · N", "In progress · N", "Discussion · N", "Closed · N" |
 | Item navigation | "‹ All", "2 of 7 · on the image"; "Others" over the rest |
 | Compose | "New draft", "New draft · about the whole file" |
 | Review drafts | "Review drafts · N", "Not decided yet · N", "In this review" |
-| Final Workspace round | "Finish review…", "Finish review", "No new edit request is sent." |
+| Final Workspace round | "Finish review…", "Finish review", "No new edit request is sent.", "Reopen review" |
 | Workspace notes and outcome | "Review notes update pending.", "Review finished. The outcome is pending.", "Read review notes" |
 | Dialogs | "Share", "Settings", "What should we call you?" |
 | Project page header | "3 files · kept until deleted" |

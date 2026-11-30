@@ -805,7 +805,13 @@ On an eligible Workspace Drive review, the owner has a separate **Finish
 review…** action in the list and in a selected comment or draft. Back returns
 to the same view and focuses the action that opened it. Confirm with or
 without drafts, optionally giving a final note. This publishes any remaining personal drafts but creates no edit
-request and does not mark open comments accepted. Exact captured review
+request and does not mark open comments accepted. **Undo** cancels the
+staged closing for ten seconds and restores the final note and drafts. The
+server checks that the drafts still match before it publishes them with the
+closing boundary. After the window, **Reopen review** starts another round
+and preserves the earlier verified notes and reviewed version links. Older
+reviews with a compacted table remain closed in their existing report format.
+Exact captured review
 evidence drives [the living document](plans/review-finish-implementation.md).
 
 A colleague's unseen reply on your own comment promotes it to Need you with

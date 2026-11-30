@@ -577,9 +577,9 @@ def test_viewer_page_has_every_element_its_scripts_use(env):
         name: set(re.findall(r'\$\("([\w-]+)"\)', (static / name).read_text()))
         for name in ("comments.js", "viewer.js", "menu-dialogs.js")
     }
-    # The data the comments script reads from the sheet.
+    # The sheet data, including the editor state set by the script.
     datasets = set(re.findall(r"sheet\.dataset\.(\w+)", (static / "comments.js").read_text()))
-    assert datasets == {"artifact", "count", "kind", "pin", "pos", "reviewState", "version",
+    assert datasets == {"artifact", "count", "fullEditor", "kind", "pin", "pos", "reviewState", "version",
                         "workspaceAuthor", "workspaceMarker"}
     # Shown only for images, or only for pages in a frame.
     image_only = {"image", "image-box", "image-link", "pins"}

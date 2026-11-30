@@ -390,7 +390,8 @@ test('Finish review reuses its own submission ID, preserves the regular note and
   assert.equal(c.S.reviewState, 'pending');
   assert.equal(messages.at(-1), 'Review closed');
   assert.deepEqual(requests[0], requests[1]);
-  assert.deepEqual(Object.keys(requests[0]).sort(), ['author', 'submission', 'text']);
+  assert.deepEqual(Object.keys(requests[0]).sort(), ['author', 'submission', 'text', 'undo']);
+  assert.equal(requests[0].undo, true);
   assert.equal(requests[0].text, 'final');
   assert.equal(c.fields.finalNote.value, '');
   assert.equal(c.fields.general.value, 'separate');

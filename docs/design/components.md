@@ -342,12 +342,18 @@ field disables send. Focus matches the [plain field](#text-fields).
 The linked owner of an eligible open Workspace review has a separate
 **Finish review…** action even without drafts. In the list and the selected
 comment or draft, it uses the left slot of the footer action row. **Review
-drafts** uses the right slot. Finish review opens in the same panel with an
+drafts** uses the right slot. **Add comment** is a secondary action alongside
+**Comments** in the Workspace panel header. Finish review opens in the same panel with an
 optional final note and counts for open comments and
 unpublished drafts. **Finish review** publishes those drafts without
-requesting edits. Back restores the opener, note and recipient choice.
+requesting edits. Back restores the opener, note and recipient choice. The
+close toast offers **Undo** for ten seconds. After publishing, **Reopen
+review** uses the right slot, or the left slot when there are new drafts to
+review. Reopening retains the earlier exact version links and notes.
 The discussion shows **Read review notes** after the first verified write;
-a pending update or outcome does not hide the verified link.
+a pending update or outcome does not hide the verified link. Long review
+notes scroll within the field in the middle sheet. Pulling the grip up grows
+the field with the sheet and retains the cursor.
 
 The main list and both confirmation views share two fixed footer slots. The
 visible action boxes are 48 CSS px high at every Text size, on phone and
