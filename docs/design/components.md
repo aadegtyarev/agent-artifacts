@@ -125,6 +125,11 @@ In the desktop viewer it sits at the bottom left, beside the panel.
 | info | as above | 2.6 s (2.5 s from the menu and the project page) |
 | with Undo | **Undo** at the right, 600, `--blue` lightened (60% with white) | at least 5 s |
 | error | `--red-fill` background; Undo is white when offered | Most feedback errors: 8 s; menu and project: 10 s; refused name: 6 s |
+| Workspace session | orange text on `--ink`, with an underlined **Sign in** or **Reload page** action | until navigation |
+
+The session notice reuses the toast action's visible size, touch target and
+keyboard focus. When the current form has unsent text, the action opens a
+new tab and the notice asks the person to copy that text.
 
 In the account, deletion uses the same toast box and **Undo**, pinned at the
 top centre in both layouts without covering the heading on arrival. Start with
