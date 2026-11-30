@@ -44,8 +44,11 @@ commands, limits, and version retrieval.
    review URL, or verify its published revision and access through the service
    when a browser session is unavailable. Share the stable URL and, outside
    a project, its expiry. Start or verify one [watcher](references/review.md#subscribe)
-   before ending the turn. Use a short link label and write in the reader's
-   language. State any checks you could not perform.
+   as soon as the artifact or project exists. Keep it running across turns
+   and after review closes. Use the
+   [checklist](references/review.md#feedback-checklist) for each work request.
+   Use a short link label and write in the reader's language. State any checks
+   you could not perform.
 
 ## Revise an existing artifact
 

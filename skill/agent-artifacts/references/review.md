@@ -73,9 +73,29 @@ in the conversation and leave the thread `working`. End the turn by verifying
 your replies in `comments` and identifying any open questions. A Doc update
 or a project status serves a different purpose from a reply in the thread.
 
+## Feedback checklist
+
+Apply this checklist to each in-scope review request.
+
+- [ ] Read the live comments and identify the threads in scope. For waiting
+      work, run `take` and verify `working` before investigating. Then read
+      the reviewed version and any pin in context.
+- [ ] Handle each requested thread. Post a plain `reply` when the work is done,
+      `reply --wrote` for a substantive answer with a note, or `reply --asked`
+      when you need a specific answer to proceed. These replies set the
+      corresponding status. If work is ongoing, keep it `working` and share
+      progress until you have a result or a specific question for the thread.
+- [ ] Reread `comments` to verify each reply and its status. Report outstanding
+      work. Acknowledge a watch event only after the required verification or
+      handoff for its scope.
+- [ ] Keep the watcher active. For a closed review or a published round, record
+      the required Workspace outcome or notes and continue listening.
+
 ## Subscribe
 
-Use one watcher per scope, routed to the conversation that owns the review.
+Start or verify a watcher when work begins on an existing artifact or project.
+For new work, start it when you first publish there. Use one watcher per scope,
+routed to the conversation that owns the review.
 A project watcher covers all of its files, including files added later.
 Verify an existing subscription with `artifacts watch status <url>`, checking
 its last successful poll and receiver. Prefer the
@@ -91,8 +111,8 @@ terminal or service on Windows, Linux, and macOS. By default it polls every
   `ready` means the process started. Plain `wait` in `start_process` writes a
   log. A missing event can be checked with `wait <id> --once --timeout 1`.
 - **Claude Code.** Use `Monitor` with `artifacts_cli.py wait '<url>'` for the
-  longest available deadline; restart after it expires if feedback is still
-  expected. If only a background Bash command is available, use `wait
+  longest available deadline; restart when it expires while the work session
+  is active. If only a background Bash command is available, use `wait
   '<url>' --once` and restart when it returns.
 - **Other agents.** Use background `wait` when output streams to the agent.
   Use `wait --once` and resume after handling each result when the harness
@@ -105,10 +125,16 @@ follow the claim rules for the in-scope files. Acknowledge with `watch ack
 Leave a project-wide event pending while files covered by it remain
 unhandled, including when you are authorized to handle just one file.
 `review_notes` and `review_closed` use the verification rules below. After an
-interruption use `watch recover <url>`; a fresh watcher can deliver work
-reported earlier. Keep a live subscription running between events. End it
-when the scope is gone or its review and required Workspace reporting are
-complete.
+interruption use `watch recover <url>` and restore the watcher if needed.
+A fresh watcher can deliver work reported earlier.
+
+Keep the watcher active between turns, after review closes, and after the
+Workspace outcome has been written. It can still receive replies and work
+from a reopened review. Stop only when the user explicitly asks to stop,
+the work session is intentionally exited, or the watched artifact or project
+is gone. Treat a timeout or temporary interruption as a cue to recover the
+watcher. A request to stop monitoring one artifact affects only that artifact
+when the project watcher still serves other work.
 
 ## Record Workspace review notes or an outcome
 
