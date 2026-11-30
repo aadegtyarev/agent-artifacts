@@ -179,6 +179,7 @@ html:has(> body > .stage.zooms) { touch-action: pan-x pan-y; }
   color: var(--on-color); background: var(--pri); font-weight: 600; }
 .sheet .btn:disabled { opacity: 0.35; cursor: default; transform: none; }
 .sheet .btn.big { height: 36px; padding: 0 16px; }
+.sheet .head > .add-comment:not(.stop-adding) { padding-inline: 8px; }
 .sheet .btn:focus-visible, .modal .btn:focus-visible, .toast .btn:focus-visible, .account-page .btn:focus-visible,
 .sheet .send:focus-visible, .sheet .chev:focus-visible, .sheet .it:focus-visible,
 .sheet .sec-fold:focus-visible, .history-thread:focus-visible, .comment-markdown a:focus-visible {
