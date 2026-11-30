@@ -64,8 +64,10 @@ access, projects, and download commands.
 
 - Start or verify the [watcher](references/review.md#subscribe) for the
   project or standalone artifact.
-- Verify the ID and published revision through the service. Open the result
-  in its review viewer where access permits. State any checks you could not run.
+- Verify the ID and published revision through the service. Open that exact
+  version in the review viewer where access permits. If a reader sees different
+  behavior, identify the version they opened and reproduce the affected state.
+  State any checks you could not run.
 - Record the artifact ID, published revision when available, and editable
   source path in the project's existing notes or handoff. Update this
   mapping after each replacement.

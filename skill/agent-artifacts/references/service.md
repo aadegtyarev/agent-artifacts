@@ -78,6 +78,10 @@ history remain with the original artifact.
 ## Handle service errors
 
 A CLI usage error exits 2. A service error exits 1 with an error payload.
+After a timeout or interrupted response to a write, check the current state
+through the API first. Confirm the result before retrying or reporting failure.
+Retry a write only when its effect is absent or the operation provides a
+documented idempotent retry.
 On `not_found`, check the ID, ownership, expiry, and recovery options before
 deciding whether a new upload is authorized. On `too_large`, reduce size
 within the requested format. On `unauthorized`, verify the key via `me`.

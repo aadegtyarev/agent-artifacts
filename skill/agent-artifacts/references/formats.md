@@ -56,9 +56,12 @@ views and stable page or screen anchors.
    and long text. For an expanding editor, measure the input itself and
    verify that the visible area grows, text and caret survive, and save
    controls remain reachable with the on-screen keyboard. For a reversible
-   action, perform it and use Undo. Repeat previously agreed scenarios the
-   patch could affect. Store reusable checks in the project where they will
-   run for later revisions. Say which checks used a simulated viewport or
+   action, perform it and use Undo. For states carried over from a shipped
+   interface, compare the rendered controls, labels, and available actions
+   with the live component. Exercise each action in the affected state,
+   including existing actions adjacent to the change. Repeat previously
+   agreed scenarios the patch could affect. Store reusable checks in the
+   project where they will run for later revisions. Say which checks used a simulated viewport or
    keyboard and which ran on a real device when that matters.
 5. **Review and release.** Show the verified preview before proposing a live
    interface change. Follow the project's approval rules and obtain explicit
