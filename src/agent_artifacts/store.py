@@ -349,6 +349,17 @@ def _migrate_to_v20(db: sqlite3.Connection) -> None:
         db.execute(statement)
 
 
+def _migrate_to_v21(db: sqlite3.Connection) -> None:
+    db.execute("ALTER TABLE artifacts ADD COLUMN revision TEXT")
+    db.execute("UPDATE artifacts SET revision = lower(hex(randomblob(16)))")
+    # Keep issuing revisions if an older server writes after a rollback.
+    for event, operation in (("insert", "INSERT"), ("replace", "UPDATE OF replaced_at")):
+        db.execute(
+            f"CREATE TRIGGER artifact_revision_{event} AFTER {operation} ON artifacts "
+            "BEGIN UPDATE artifacts SET revision = lower(hex(randomblob(16))) WHERE id = NEW.id; END"
+        )
+
+
 def _repair_comment_seq(db: sqlite3.Connection) -> None:
     """A counter behind its comments (added to a database that had comments,
     or comments written by an older version after a rollback) would hand out
@@ -384,6 +395,7 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v18,
     _migrate_to_v19,
     _migrate_to_v20,
+    _migrate_to_v21,
 )
 
 
@@ -436,6 +448,7 @@ class Artifact:
     title: str = ""
     project: str | None = None
     section: str | None = None
+    revision: str = field(default="", compare=False)
     version_id: str | None = field(default=None, compare=False)
 
 
@@ -446,7 +459,7 @@ _ARTIFACT_SQL = (
     "(SELECT COUNT(*) FROM comments c WHERE c.artifact_id = a.id AND c.resolved_at IS NULL), "
     "COALESCE(a.replaced_at, a.created_at), "
     # Rows written by older code after a rollback have no title.
-    "COALESCE(a.title, a.name), a.project, a.section "
+    "COALESCE(a.title, a.name), a.project, a.section, a.revision "
     "FROM visible_artifacts a"
 )
 
@@ -569,6 +582,10 @@ class DraftRefused(Exception):
 
 class StorageFull(Exception):
     pass
+
+
+class RevisionConflict(Exception):
+    """The caller is editing an older published revision."""
 
 
 class DriveConflict(Exception):
@@ -920,6 +937,7 @@ class Store:
         title: str | None = None,
         project: str | None = None,
         section: str | None = None,
+        if_revision: str | None = None,
     ) -> Artifact | None:
         """Store a new artifact, or replace ``artifact_id`` if ``owner`` owns
         it. Returns None when there is no such artifact of ``owner``'s.
@@ -937,6 +955,12 @@ class Store:
                     (new_id, owner, now),
                 ).fetchone():
                     raise DriveArtifactError("Drive artifact requires Drive replacement")
+                if if_revision is not None:
+                    current = self._artifact(db, new_id, owner, now=now)
+                    if current is None:
+                        return None
+                    if current.revision != if_revision:
+                        raise RevisionConflict
                 artifact = self._put_metadata(
                     db, new_id, owner, name, kind, size, title, project, section,
                     replacing=artifact_id is not None, now=now, allow_expired=True,
@@ -964,19 +988,35 @@ class Store:
         self, artifact_id: str, *, owner: str | None = None,
     ) -> tuple[Artifact, DriveRevision | None] | None:
         """Read artifact metadata and optional committed revision in one statement."""
+        with self._conn() as db:
+            return self._get_with_drive(db, artifact_id, owner)
+
+    def _get_with_drive(
+        self, db: sqlite3.Connection, artifact_id: str, owner: str | None,
+    ) -> tuple[Artifact, DriveRevision | None] | None:
         sql = _ARTIFACT_SQL.replace(
             " FROM visible_artifacts a", " , d.file_id, d.revision_id FROM visible_artifacts a "
             "LEFT JOIN drive_refs d ON d.artifact_id = a.id",
         )
-        with self._conn() as db:
-            row = db.execute(
-                sql + " WHERE a.id = ? AND (a.expires_at IS NULL OR a.expires_at > ?) "
-                "AND (? IS NULL OR a.owner = ?)",
-                (artifact_id, self.clock(), owner, owner),
-            ).fetchone()
+        row = db.execute(
+            sql + " WHERE a.id = ? AND (a.expires_at IS NULL OR a.expires_at > ?) "
+            "AND (? IS NULL OR a.owner = ?)",
+            (artifact_id, self.clock(), owner, owner),
+        ).fetchone()
         if row is None:
             return None
         return Artifact(*row[:-2]), DriveRevision(*row[-2:]) if row[-2] is not None else None
+
+    def open_owned_content(
+        self, artifact_id: str, *, owner: str,
+    ) -> tuple[Artifact, DriveRevision | BinaryIO] | None:
+        """Pin the disk file descriptor under the same lock as replacement."""
+        with self._conn(write=True) as db:
+            snapshot = self._get_with_drive(db, artifact_id, owner)
+            if snapshot is None:
+                return None
+            artifact, revision = snapshot
+            return artifact, revision if revision is not None else self.storage.open(artifact_id)
 
     def get_drive(
         self, artifact_id: str, *, owner: str | None = None,
@@ -1067,6 +1107,7 @@ class Store:
         self, drive: DriveStorage, src: BinaryIO, *, owner: str, name: str, kind: str,
         size: int, artifact_id: str | None = None, title: str | None = None,
         project: str | None = None, section: str | None = None,
+        if_revision: str | None = None,
     ) -> Artifact | None:
         """Publish the exact Drive revision after an unlocked remote write.
 
@@ -1081,12 +1122,14 @@ class Store:
             if snapshot is None:
                 return None
             old_artifact, expected = snapshot
+            if if_revision is not None and old_artifact.revision != if_revision:
+                raise RevisionConflict
 
         def preflight(db: sqlite3.Connection) -> tuple[str | None, str | None, float | None]:
             now = self.clock()
             if expected is not None:
                 row = db.execute(
-                    "SELECT d.file_id, d.revision_id FROM drive_refs d "
+                    "SELECT d.file_id, d.revision_id, a.revision FROM drive_refs d "
                     "JOIN visible_artifacts a ON a.id = d.artifact_id "
                     "WHERE a.id = ? AND a.owner = ? "
                     "AND (a.expires_at IS NULL OR a.expires_at > ?)",
@@ -1094,7 +1137,9 @@ class Store:
                 ).fetchone()
                 if row is None:
                     raise _DrivePreflightMissing
-                if row != (expected.file_id, expected.revision_id):
+                if if_revision is not None and row[2] != if_revision:
+                    raise RevisionConflict
+                if row[:2] != (expected.file_id, expected.revision_id):
                     raise DriveConflict("published Drive revision changed")
                 if db.execute("SELECT 1 FROM drive_renames WHERE artifact_id=? UNION ALL "
                               "SELECT 1 FROM drive_moves WHERE artifact_id=?", (new_id, new_id)).fetchone():
@@ -1170,7 +1215,7 @@ class Store:
             now = self.clock()
             if expected is not None:
                 row = db.execute(
-                    "SELECT d.file_id, d.revision_id FROM drive_refs d "
+                    "SELECT d.file_id, d.revision_id, a.revision FROM drive_refs d "
                     "JOIN visible_artifacts a ON a.id = d.artifact_id "
                     "WHERE a.id = ? AND a.owner = ? "
                     "AND (a.expires_at IS NULL OR a.expires_at > ?)",
@@ -1178,7 +1223,9 @@ class Store:
                 ).fetchone()
                 if row is None:
                     return None
-                if row != (expected.file_id, expected.revision_id):
+                if if_revision is not None and row[2] != if_revision:
+                    raise RevisionConflict
+                if row[:2] != (expected.file_id, expected.revision_id):
                     raise DriveConflict("published Drive revision changed")
             artifact = self._put_metadata(
                 db, new_id, owner, name, kind, size, title, project, section,
