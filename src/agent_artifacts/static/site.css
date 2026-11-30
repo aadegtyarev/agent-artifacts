@@ -439,9 +439,11 @@ body.account-dashboard { height: auto; min-height: var(--viewport-height); }
   .msg.editing-draft { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   .msg.editing-draft .bd { display: contents; }
   .msg.editing-draft textarea, .msg.editing-draft .acts { grid-column: 1 / -1; margin-top: 0; }
-  .msg.editing-draft textarea { field-sizing: content; align-self: stretch;
+  .msg.editing-draft textarea { field-sizing: content; align-self: stretch; }
+  .msg.editing-draft textarea, .sheet[data-pos="m"] .general textarea {
     max-height: max(60px, calc(var(--visual-height, var(--viewport-height)) * .28 / var(--ts)));
-    overflow-y: auto; overscroll-behavior: contain; }
+    overflow-y: auto; overscroll-behavior: contain;
+  }
   .sheet[data-pos="f"] .sbody:has(> .editing-draft) { display: flex; flex-direction: column; }
   .sheet[data-pos="f"] .sbody:has(> .editing-draft) .nav { flex: none; }
   .sheet[data-pos="f"] .editing-draft { flex: 1; grid-template-rows: auto minmax(40px, 1fr) auto; }

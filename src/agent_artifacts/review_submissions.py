@@ -75,7 +75,7 @@ class ReviewSubmission:
                 raise SubmissionConflict
             return version[0], json.loads(existing[1])
         if self.closing and db.execute(
-            "SELECT 1 FROM review_submissions WHERE artifact_id=? AND closing=1 AND reopened_at IS NULL UNION ALL "
+            "SELECT 1 FROM review_submissions WHERE artifact_id=? AND closing=1 AND reopened_after IS NULL UNION ALL "
             "SELECT 1 FROM review_documents d WHERE d.artifact_id=? AND EXISTS ("
             "SELECT 1 FROM review_operations o WHERE o.artifact_id=d.artifact_id "
             "AND ((o.kind='close' AND substr(o.operation_key,1,8)<>'browser-') "
@@ -92,11 +92,11 @@ class ReviewSubmission:
         if self.closing:
             threads = {n for (saved,) in db.execute(
                 "SELECT threads FROM review_submissions WHERE artifact_id=? AND sequence>COALESCE(("
-                "SELECT MAX(sequence) FROM review_submissions WHERE artifact_id=? AND closing=1 AND sequence<?),0)",
+                "SELECT MAX(reopened_after) FROM review_submissions WHERE artifact_id=? AND closing=1 AND sequence<?),0)",
                 (artifact_id, artifact_id, row.lastrowid),
             ) for n in json.loads(saved)}
         elif not threads or db.execute("SELECT 1 FROM review_submissions WHERE artifact_id=? "
-                                       "AND closing=1 AND reopened_at IS NULL", (artifact_id,)).fetchone():
+                                       "AND closing=1 AND reopened_after IS NULL", (artifact_id,)).fetchone():
             return  # no notes for an empty round or discussion after closure
         # Comments/replies are append-only in discussion (a whole thread can
         # be deleted). Keep just the reply boundary and decisions, not copies
@@ -118,7 +118,11 @@ def review_close_for_owner(db: sqlite3.Connection, artifact_id: str, subject: st
         "JOIN review_submissions s ON s.artifact_id=a.id AND s.closing=1 "
         "JOIN drive_versions v ON v.version_id=s.version_id AND v.file_id=d.file_id "
         "WHERE a.id=? AND h.google_subject=? AND a.project IS NOT NULL AND a.expires_at IS NULL "
-        "AND (?=0 OR s.reopened_at IS NULL) ORDER BY s.sequence DESC LIMIT 1",
+        "AND (?=0 OR s.reopened_after IS NULL) "
+        "AND (EXISTS (SELECT 1 FROM review_finish_requests f WHERE f.artifact_id=s.artifact_id "
+        "AND f.request_id=s.request_id AND f.state='published') OR EXISTS (SELECT 1 FROM review_operations o "
+        "WHERE o.artifact_id=s.artifact_id AND o.operation_key LIKE 'notes-%' AND o.confirmed_at IS NOT NULL)) "
+        "ORDER BY s.sequence DESC LIMIT 1",
         (artifact_id, subject, only_active),
     ).fetchone()
     return row[0] if row else None
@@ -138,7 +142,7 @@ def browser_state(db: sqlite3.Connection, artifact_id: str, subject: str, *, rea
         "AND n.operation_key='notes-' || s.request_id AND n.confirmed_at IS NOT NULL)) "
         "FROM visible_artifacts a JOIN drive_refs r ON r.artifact_id=a.id "
         "LEFT JOIN review_documents d ON d.artifact_id=a.id AND d.file_id=r.file_id "
-        "LEFT JOIN review_submissions c ON c.artifact_id=a.id AND c.closing=1 AND c.reopened_at IS NULL "
+        "LEFT JOIN review_submissions c ON c.artifact_id=a.id AND c.closing=1 AND c.reopened_after IS NULL "
         "LEFT JOIN review_operations o ON o.artifact_id=d.artifact_id AND o.kind='close' "
         "AND (o.operation_key='browser-' || c.request_id OR substr(o.operation_key,1,8)<>'browser-') "
         "WHERE a.id=? AND a.project IS NOT NULL AND a.expires_at IS NULL",
@@ -268,7 +272,7 @@ def close_source(db: sqlite3.Connection, artifact_id: str, owner: str, origin: s
         "FROM visible_artifacts a JOIN drive_refs r ON r.artifact_id=a.id "
         "JOIN chosen c ON c.artifact_id=a.id "
         "JOIN review_submissions s ON s.artifact_id=a.id AND s.sequence<=c.sequence "
-        "AND s.sequence>COALESCE((SELECT MAX(prev.sequence) FROM review_submissions prev "
+        "AND s.sequence>COALESCE((SELECT MAX(prev.reopened_after) FROM review_submissions prev "
         "WHERE prev.artifact_id=a.id AND prev.closing=1 AND prev.sequence<c.sequence),0) "
         "JOIN drive_versions v ON v.version_id=s.version_id AND v.file_id=r.file_id "
         "WHERE a.owner=? AND a.project IS NOT NULL AND a.expires_at IS NULL ORDER BY s.sequence",

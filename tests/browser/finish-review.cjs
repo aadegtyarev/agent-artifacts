@@ -70,7 +70,7 @@ function same(a, b) {
         const general = panel.getByRole('textbox', {name: 'General comment, optional'});
         const publishOnly = foot.getByRole('radio', {name: 'Only publish'});
         const sendToAgent = foot.getByRole('radio', {name: 'Send to agent'});
-        const action = async (button, label) => {
+        const action = async (button, label, status = 201) => {
           let continueRequest;
           const ready = new Promise(resolve => { continueRequest = resolve; });
           await page.route(item.url + '/review', async route => {
@@ -91,10 +91,29 @@ function same(a, b) {
             continueRequest();
           }
           const res = await response;
-          assert.equal(res.status(), 201);
+          assert.equal(res.status(), status);
           const data = res.request().postDataJSON();
           assert.equal(data.submission.version, item.version_url.split('/').at(-1));
           return data;
+        };
+        const checkReviewField = async (field) => {
+          if (desktop) return;
+          const long = 'Long review note to exercise wrapping and scrolling.\n'.repeat(16);
+          await field.fill(long);
+          await page.setViewportSize({width, height: 452});
+          await page.waitForFunction(() => document.body.style.getPropertyValue('--visual-height') === '452px');
+          await field.evaluate(el => el.setSelectionRange(19, 19));
+          const compact = await field.boundingBox();
+          const grip = panel.locator('#sheet-grip');
+          await grip.evaluate(el => el.click());
+          await page.locator('#comments[data-full-editor="review"]').waitFor();
+          const expanded = await field.boundingBox();
+          assert(expanded.height > compact.height + 30 && width - expanded.width < 26, JSON.stringify({compact,expanded}));
+          assert(await field.evaluate(el => el === document.activeElement && el.selectionStart === 19));
+          assert.equal(await field.inputValue(), long);
+          await grip.evaluate(el => el.click());
+          await page.locator('#comments[data-pos="m"]').waitFor();
+          await page.setViewportSize({width, height: 800});
         };
         const add = async (text) => {
           await panel.getByRole('button', {name: 'Add comment', exact: true}).click();
@@ -133,9 +152,14 @@ function same(a, b) {
           await preview.waitFor();
         };
         await open();
+        const addInHeader = panel.locator('.head').getByRole('button', {name: 'Add comment', exact: true});
+        const heading = panel.getByText('Comments', {exact: true}).first();
+        assert(await addInHeader.evaluate(el => !el.classList.contains('pri')));
+        assert((await heading.boundingBox()).x < (await addInHeader.boundingBox()).x);
         assert.equal(await preview.count(), 0);
         const emptyReview = foot.getByRole('button', {name: 'Review drafts', exact: true});
         await emptyReview.click();
+        await checkReviewField(general);
         await general.fill('A note can be sent without pins.');
         assert(await send.isEnabled());
         await general.fill('');
@@ -143,6 +167,7 @@ function same(a, b) {
         await back.click();
         const left = await rect(finish);
         await finish.click();
+        await checkReviewField(finalNote);
         await finalNote.fill('Final note');
         await back.click();
         assert(await finish.evaluate(el => el === document.activeElement));
@@ -269,13 +294,50 @@ function same(a, b) {
         await reply.blur();
         await finish.click();
         await panel.getByText(/^Open comments · 2/).waitFor();
-        const finished = await action(confirm, 'Finishing…');
+        const finished = await action(confirm, 'Finishing…', 202);
         assert.equal(finished.submission.close, true);
+        assert.equal(finished.undo, true);
         assert.equal(finished.agent, undefined);
         assert.equal(finished.text, 'Final note');
         assert.notEqual(finished.submission.id, published.submission.id);
+        const undoClose = page.locator('#toast').getByRole('button', {name: 'Undo', exact: true});
+        await undoClose.waitFor();
+        assert.equal(await panel.locator('#sheet-body').getByText('Final note', {exact: true}).count(), 0);
+        if (savedPreview) await page.screenshot({path: `${process.env.AA_FINISH_PREVIEW_DIR}/close-undo-${layout}.png`});
+        await page.reload();
+        await undoClose.waitFor();
+        const undoPath = `/review/finish/${finished.submission.id}`;
+        const lostUndo = width === 320 && colorScheme === 'dark' && text === 'larger';
+        if (lostUndo) {
+          await page.route(item.url + undoPath, async route => {
+            assert.equal(route.request().method(), 'DELETE');
+            const applied = await route.fetch();
+            assert.equal(applied.status(), 200);
+            await route.abort('connectionreset');
+          }, {times: 1});
+        }
+        await Promise.all([
+          page.waitForResponse(r => r.url().endsWith(undoPath) &&
+            r.request().method() === (lostUndo ? 'GET' : 'DELETE') && r.status() === 200),
+          undoClose.click(),
+        ]);
+        if (desktop && await panel.isHidden()) await open();
+        await finish.waitFor();
+        await finish.click();
+        assert.equal(await finalNote.inputValue(), 'Final note');
+        const committed = await action(confirm, 'Finishing…', 202);
+        assert.notEqual(committed.submission.id, finished.submission.id);
+        const reopen = foot.getByRole('button', {name: 'Reopen review', exact: true});
+        await reopen.waitFor({timeout: 18000});
+        await panel.getByText(/^Review finished/).waitFor();
+        assert.equal(await undoClose.isVisible(), false);
+        if (savedPreview) await panel.screenshot({path: `${process.env.AA_FINISH_PREVIEW_DIR}/reopen-${layout}.png`});
+        await reopen.press('Enter');
+        await finish.waitFor();
+        await finish.click();
+        assert.equal(await finalNote.inputValue(), '');
         assert.deepEqual(errors, []);
-        console.log(`${width} ${colorScheme} ${text}: stable 48px slots, ${requestsEdits ? 'send' : 'publish-only'} and explicit close passed`);
+        console.log(`${width} ${colorScheme} ${text}: stable 48px slots, ${requestsEdits ? 'send' : 'publish-only'}, close, Undo after reload, and reopening passed`);
       } finally {
         await context.close();
       }

@@ -371,10 +371,10 @@ def _migrate_to_v21(db: sqlite3.Connection) -> None:
 def _migrate_to_v22(db: sqlite3.Connection) -> None:
     for statement in _statements(REVIEW_FINISH_SCHEMA):
         db.execute(statement)
-    db.execute("ALTER TABLE review_submissions ADD COLUMN reopened_at REAL")
+    db.execute("ALTER TABLE review_submissions ADD COLUMN reopened_after INTEGER")
     db.execute("DROP INDEX review_submissions_one_close")
     db.execute("CREATE UNIQUE INDEX review_submissions_one_close ON review_submissions(artifact_id) "
-               "WHERE closing=1 AND reopened_at IS NULL")
+               "WHERE closing=1 AND reopened_after IS NULL")
     db.execute("DROP INDEX one_review_closure")
     db.execute("CREATE UNIQUE INDEX one_review_closure ON review_operations(artifact_id) "
                "WHERE kind='close' AND substr(operation_key,1,8)<>'browser-'")
@@ -1899,9 +1899,9 @@ class Store:
                 raise SubmissionUnavailable
             if latest != closure_id:
                 raise SubmissionConflict
-            db.execute("UPDATE review_submissions SET reopened_at=? WHERE artifact_id=? "
-                       "AND request_id=? AND reopened_at IS NULL",
-                       (self.clock(), artifact_id, closure_id))
+            db.execute("UPDATE review_submissions SET reopened_after=(SELECT MAX(sequence) FROM review_submissions "
+                       "WHERE artifact_id=?) WHERE artifact_id=? AND request_id=? AND reopened_after IS NULL",
+                       (artifact_id, artifact_id, closure_id))
 
     def schedule_review_finish(
         self, artifact_id: str, key_hash: str, *, author: str, text: str | None,

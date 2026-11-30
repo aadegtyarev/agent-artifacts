@@ -105,6 +105,8 @@
     // The draft preview sends to the agent, or only publishes.
     toAgent: true,
     reviewState: sheet.dataset.reviewState || null,
+    finishRequest: null,
+    reopenId: null,
     submissions: { finish: null, close: null },
     // the list's folded groups (Discussion, Closed) opened by a tap
     opened: new Set(),
@@ -203,7 +205,12 @@
     const path = version ? `/comments?version=${encodeURIComponent(version)}` : "/comments";
     const { data, headers } = await exchange("GET", path);
     noteFile(headers.get("X-Artifact-Updated"), headers.get("X-Artifact-Version"));
-    return { comments: data, reviewState: headers.get("X-Review-State") };
+    return {
+      comments: data,
+      reviewState: headers.get("X-Review-State"),
+      finishProgress: headers.get("X-Review-Finish"),
+      reopenId: headers.get("X-Review-Reopen"),
+    };
   }
 
   function applyReviewState(state) {
@@ -222,8 +229,10 @@
       return;
     }
     if (mine !== generation) return; // something newer has landed meanwhile
-    const [{ comments, reviewState }, drafts] = found;
+    const [data, drafts] = found;
+    const { comments, reviewState } = data;
     applyReviewState(reviewState);
+    if (data.finishProgress || data.reopenId || S.finishRequest || S.reopenId) applyFinishProgress(data);
     S.comments = comments;
     S.loaded = true;
     // Pending deletes and edits go by id, so they hold across this.
@@ -416,7 +425,7 @@
   // too. With `undo` it has an Undo button.
   let undoAction = null;
   let toastTimer = null;
-  function toast(message, { undo = null, ms = 2600, error = false } = {}) {
+  function toast(message, { undo = null, ms = undo ? UNDO_MS : 2600, error = false } = {}) {
     clearTimeout(toastTimer);
     toastText.textContent = message;
     toastBox.classList.toggle("error", error);
@@ -424,7 +433,7 @@
     toastUndo.hidden = !undo;
     toastBox.classList.add("on");
     dockToast();
-    toastTimer = setTimeout(hideToast, undo ? Math.max(ms, UNDO_MS) : ms);
+    toastTimer = setTimeout(hideToast, ms);
   }
 
   function hideToast() {
@@ -496,10 +505,11 @@
     toggle.title = expanded ? "Hide comments" : "Show comments";
     document.querySelector('[data-act="comments"]').setAttribute("aria-expanded", String(expanded));
     document.querySelector('[data-act="comment"]').setAttribute("aria-checked", String(S.mode));
+    addComment.disabled = finishPending();
     addLabel.textContent = S.mode ? "Stop adding comments" : "Add comment";
     addKey.textContent = S.mode ? "Esc" : "C";
     addComment.classList.toggle("stop-adding", S.mode);
-    addComment.classList.toggle("pri", !S.mode && reviewCount() === 0);
+    addComment.classList.toggle("pri", !S.reviewState && !S.mode && reviewCount() === 0);
     if (desktopComposeKeys()) fields.compose.setAttribute("aria-describedby", "compose-key-hint");
     else fields.compose.removeAttribute("aria-describedby");
 
@@ -618,7 +628,7 @@
     if (plain && S.comments.length && S.mode && canPin()) {
       strip.append(el("span", "strip-hint", pinHint()));
     }
-    if (review && !desk.matches && !["finish", "close"].includes(S.view)) {
+    if (review && !finishPending() && !desk.matches && !["finish", "close"].includes(S.view)) {
       strip.append(button("Review drafts", (e) => { e.stopPropagation(); openFinish("finish", "strip"); }, "btn pri"));
     }
   }
@@ -629,7 +639,9 @@
       const review = reviewCount();
       const all = items();
       const drafts = all.filter((i) => i.draft).length;
-      const out = [titled(pending ? "Loading comments…" : all.length ? `Comments · ${all.length}` : "No comments yet", addComment)];
+      const title = pending ? "Loading comments…" : S.reviewState ? "Comments"
+        : all.length ? `Comments · ${all.length}` : "No comments yet";
+      const out = [titled(title, addComment)];
       const result = reviewResultNote();
       if (result) out.push(result);
       if (!pending && !all.length && !result) {
@@ -670,7 +682,7 @@
       }
       if (!stored && (S.mode || drafts)) out.push(el("p", "note", "This browser keeps nothing: your drafts last only while this page is open."));
       const actions = S.reviewState || review || fields.general.value.trim();
-      return [out, actions ? [finishBar(review)] : []];
+      return [out, actions && !finishPending() ? [finishBar(review)] : []];
     },
 
     item() {
@@ -714,7 +726,7 @@
       const footer = [];
       const accepting = !it.draft && (decisionOn(it.c.n) || {}).kind === "accept";
       if (!it.draft && !it.c.rejected_by && !accepting && !S.edit) footer.push(replyPill(it));
-      if (!S.edit && (S.reviewState || review)) footer.push(finishBar(review));
+      if (!S.edit && !finishPending() && (S.reviewState || review)) footer.push(finishBar(review));
       return [out, footer];
     },
 
@@ -804,8 +816,9 @@
   // A publication on its way: no second one, and the choice holds.
   let sending = false;
   const sendLabel = () => S.toAgent ? "Send comments" : "Publish comments";
-  const canFinishReview = () => S.reviewState?.split(":", 1)[0] === "closable";
-  const sendBlocked = (closing) => sending || (closing ? !canFinishReview() || !S.loaded
+  const finishPending = () => S.finishRequest?.state === "pending";
+  const canFinishReview = () => !finishPending() && !S.reopenId && S.reviewState?.split(":", 1)[0] === "closable";
+  const sendBlocked = (closing) => sending || finishPending() || (closing ? !canFinishReview() || !S.loaded
     : !reviewCount() && !fields.general.value.trim());
 
   function submitLabel(closing) {
@@ -1024,6 +1037,12 @@
   }
 
   function finishBar(count) {
+    if (S.reopenId && !count && !fields.general.value.trim()) {
+      const reopen = button(reopening ? "Reopening…" : "Reopen review", reopenReview, "btn pri");
+      reopen.disabled = reopening;
+      reopen.setAttribute("aria-busy", String(reopening));
+      return reviewActions(null, reopen);
+    }
     const preview = S.reviewState || count || fields.general.value.trim()
       ? button(count ? `Review drafts · ${count}` : "Review drafts",
         () => openFinish("finish"), count ? "btn pri" : "btn") : null;
@@ -1031,10 +1050,13 @@
     const close = canFinishReview()
       ? button("Finish review…", () => openFinish("close")) : null;
     if (close) close.dataset.reviewTrigger = "close";
-    return reviewActions(close, preview);
+    const reopen = S.reopenId ? button(reopening ? "Reopening…" : "Reopen review", reopenReview) : null;
+    if (reopen) reopen.disabled = reopening;
+    return reviewActions(close || reopen, preview);
   }
 
   function reviewResultNote() {
+    if (finishPending()) return el("p", "note", "Closing review…");
     const state = S.reviewState || "";
     const final = /^ready:([A-Za-z0-9_-]{1,1024})$/.exec(state);
     const notes = /^(?:closable|open|pending):(notes|updating)(?::([A-Za-z0-9_-]{1,1024}))?$/.exec(state);
@@ -1313,7 +1335,7 @@
   }
 
   function setMode(on) {
-    if (on === S.mode) return;
+    if (on === S.mode || (on && finishPending())) return;
     if (on && !pinType && S.reviewState) {
       if (desk.matches) foldPanel(false);
       openFinish("finish");
@@ -1735,8 +1757,111 @@
   window.addEventListener("pagehide", () => { flushDeletes(true); });
 
   // --- Review publication --------------------------------------------------------
+  let finishTimer;
+  let reopening = false;
+
+  function setFinishProgress(progress, stagedHere = false) {
+    const previous = S.finishRequest;
+    S.finishRequest = progress ? { ...progress, until: Date.now() + progress.undo_ms } : null;
+    clearTimeout(finishTimer);
+    if (progress?.state === "pending") {
+      if (previous?.id !== progress.id || previous.state !== "pending") {
+        stopPlacement();
+        if (S.view === "close" && (stagedHere || S.submissions.close?.id === progress.id)) {
+          fields.finalNote.value = "";
+          S.view = "list";
+          S.sel = null;
+          S.pos = "m";
+        }
+        if (progress.undo_ms > 0) toast("Review closed", { undo: undoFinish, ms: progress.undo_ms });
+      }
+      finishTimer = setTimeout(load, progress.undo_ms + 1200);
+      return;
+    }
+    if (previous?.state === "pending" && undoAction === undoFinish) hideToast();
+    if (progress?.state === "failed" && (previous?.id !== progress.id || previous.state !== "failed")) {
+      restoreFinish(progress.id);
+    }
+    if (progress?.state === "published" && previous?.state === "pending") reviewFrom = null;
+  }
+
+  function applyFinishProgress({ finishProgress, reopenId }) {
+    const before = S.finishRequest;
+    const beforeReopen = S.reopenId;
+    S.reopenId = reopenId || null;
+    const match = /^(pending|undone|published|failed):([A-Za-z0-9_-]{22}):(\d{1,5})$/.exec(finishProgress || "");
+    const progress = match ? { state: match[1], id: match[2], undo_ms: Number(match[3]) } : null;
+    setFinishProgress(progress);
+    return before?.state !== progress?.state || before?.id !== progress?.id || beforeReopen !== S.reopenId;
+  }
+
+  async function restoreFinish(id) {
+    try {
+      const saved = await call("GET", `/review/finish/${id}`);
+      if (S.finishRequest?.id !== id || saved.state !== "failed") return;
+      if (!fields.finalNote.value.trim()) fields.finalNote.value = saved.text || "";
+      S.submissions.close = null;
+      toast("Could not finish the review. Your drafts and final note are available to retry.", { error: true, ms: 8000 });
+      render();
+    } catch (e) {
+      toast(errorCopy(e, "Could not check the review."), { error: true });
+    }
+  }
+
+  async function undoFinish() {
+    if (!finishPending()) return;
+    const { id } = S.finishRequest;
+    const path = `/review/finish/${id}`;
+    let restored;
+    try {
+      restored = await call("DELETE", path);
+    } catch (e) {
+      if (e.status === 0 || e.status >= 500) {
+        try {
+          const known = await call("GET", path);
+          if (known.state === "undone") restored = known;
+          else setFinishProgress(known);
+        } catch { /* The same Undo remains available until its deadline. */ }
+      }
+      if (!restored) {
+        const remaining = finishPending() ? S.finishRequest.until - Date.now() : 0;
+        toast(errorCopy(e, "Could not undo here."), remaining > 0
+          ? { undo: undoFinish, ms: remaining, error: true } : { error: true });
+        load();
+        return;
+      }
+    }
+    changed();
+    setFinishProgress(restored);
+    S.submissions.close = null;
+    if (!fields.finalNote.value.trim()) fields.finalNote.value = restored.text || "";
+    const origin = reviewFrom;
+    reviewFrom = null;
+    S.sel = origin?.sel || null;
+    go(S.sel ? "item" : "list", origin?.pos || "m");
+    toast("Review reopened. Drafts restored.");
+    load();
+  }
+
+  async function reopenReview() {
+    if (reopening || !S.reopenId) return;
+    reopening = true;
+    render();
+    try {
+      await call("POST", "/review/reopen", { closure: S.reopenId });
+      changed();
+      S.reopenId = null;
+      toast("Review reopened");
+    } catch (e) {
+      toast(errorCopy(e, "Could not reopen the review."), { error: true });
+    } finally {
+      reopening = false;
+      await load();
+    }
+  }
+
   async function openFinish(view, trigger = view) {
-    if (sending) return;
+    if (sending || finishPending()) return;
     const from = S.view === "item" && trigger !== "strip" ? "item" : "list";
     if (from === "item" && keeps()) {
       fields.reply.focus({ preventScroll: true });
@@ -1750,7 +1875,7 @@
     } else if (S.compose) {
       dropCompose(true);
     }
-    reviewFrom = { from, pos, trigger };
+    reviewFrom = { from, pos, trigger, sel: from === "item" ? S.sel : null };
     go(view, "m");
     const heading = body.querySelector(".handle");
     if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
@@ -1801,12 +1926,26 @@
         const scope = JSON.stringify([version, payload]);
         if (S.submissions[kind]?.scope !== scope) S.submissions[kind] = { id: newRandomId(), scope };
         payload.submission = { id: S.submissions[kind].id, version, close: closing };
+        if (closing) payload.undo = true;
       }
       const drafts = liveDrafts();
       const onlyProposalApprovals = !general.trim() && drafts.length > 0 && drafts.every((d) =>
         d.kind === "approve" && S.comments.some((c) => c.n === d.of && c.by_agent));
       const sent = S.toAgent && !onlyProposalApprovals && !closing;
       const made = await call("POST", "/review", payload);
+      if (closing && !Array.isArray(made)) {
+        S.submissions.close = null;
+        changed();
+        setFinishProgress(made, true);
+        if (made.state === "published" && area.value === general) {
+          area.value = "";
+          S.sel = null;
+          S.view = "list";
+        }
+        render();
+        load();
+        return;
+      }
       if (!closing) S.toAgent = true;
       S.submissions[closing ? "close" : "finish"] = null;
       if (closing) S.reviewState = S.reviewState?.replace(/^closable/, "pending") || "pending";
@@ -1831,6 +1970,11 @@
       // dropped, say).
       load();
     } catch (e) {
+      const id = closing && S.submissions.close?.id;
+      if (id && (e.status === 0 || e.status >= 500)) {
+        await load();
+        if (S.finishRequest?.id === id && ["pending", "published"].includes(S.finishRequest.state)) return;
+      }
       if (!nameRefused(e)) toast(errorCopy(e, closing ? "Could not finish the review." : "Could not publish comments."),
         { error: true, ms: 8000 });
       // The drafts on the server may differ now (one gone, say).
@@ -2097,7 +2241,8 @@
   let showing = false;
 
   const hasReviewChanges = () => reviewCount() || fields.general.value.trim() || fields.finalNote.value.trim() ||
-    (S.compose && fields.compose.value.trim()) || fields.reply.value.trim() || S.edit || sending;
+    (S.compose && fields.compose.value.trim()) || fields.reply.value.trim() || S.edit || sending ||
+    S.finishRequest?.state === "pending";
 
   let refreshRetry = null;
   let refreshTimer = null;
@@ -2262,7 +2407,14 @@
       return;
     }
     if (mine !== generation || seq !== pollSeq || !Array.isArray(data?.comments)) return;
-    const statusChanged = applyReviewState(data.reviewState);
+    const stateChanged = applyReviewState(data.reviewState);
+    const progressChanged = (data.finishProgress || data.reopenId || S.finishRequest || S.reopenId)
+      && applyFinishProgress(data);
+    if (progressChanged && S.finishRequest?.state === "published") {
+      await load();
+      return;
+    }
+    const statusChanged = stateChanged || progressChanged;
     if (S.loaded && !statusChanged && JSON.stringify(data.comments) === JSON.stringify(S.comments)) return;
     S.loaded = true;
     S.comments = data.comments;

@@ -203,7 +203,7 @@ def test_evidence_is_bound_to_the_closed_thread_even_when_late_replies_share_its
         db.execute("ALTER TABLE review_submissions DROP COLUMN evidence")
         db.execute("DROP TABLE review_finish_requests")
         db.execute("DROP INDEX review_submissions_one_close")
-        db.execute("ALTER TABLE review_submissions DROP COLUMN reopened_at")
+        db.execute("ALTER TABLE review_submissions DROP COLUMN reopened_after")
         db.execute("CREATE UNIQUE INDEX review_submissions_one_close ON review_submissions(artifact_id) WHERE closing=1")
         db.execute("DROP TRIGGER artifact_revision_insert")
         db.execute("DROP TRIGGER artifact_revision_replace")
@@ -358,6 +358,9 @@ def test_one_native_summary_requires_closure_and_keeps_captured_versions_and_evi
     with store._conn() as db:
         assert db.execute("SELECT kind,sent,confirmed_at IS NOT NULL FROM review_operations").fetchall() == [("close", 1, 1)]
     assert cloud.creates == cloud.docs.compact_posts == 1
+    assert "X-Review-Reopen" not in client.get(path + "/comments", headers=headers).headers
+    assert client.post(path + "/review/reopen", headers=headers,
+                       json={"closure": body["closure_id"]}).status_code == 404
 
 
 def test_close_requires_the_linked_workspace_user_and_a_matching_version(env, monkeypatch):

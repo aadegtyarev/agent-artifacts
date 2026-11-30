@@ -534,6 +534,8 @@ class ReviewReports:
         else:
             cycle = self._notes_body(task.artifact_id, [*previous, inputs["notes"]])
         candidate = with_history(cycle)
+        if prefix is not None:
+            candidate.check_readback_budget()
         if state.sent:
             if start is None:
                 raise ReportConflict("report has no trusted blank presentation")
