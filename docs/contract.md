@@ -652,7 +652,9 @@ In a Workspace Drive viewer, **Versions** opens the exact version shown in
 another tab so work on the current page is not discarded. The history view
 links to the versions of the same live file. The file and download are the
 selected revision; if that revision is unavailable, do not serve latest
-bytes. **Open latest** goes to the normal viewer.
+bytes. **Open latest** goes to the normal viewer. Desktop separators resize
+the history panel and the version list independently of the displayed version.
+The two sizes carry across versions of the same file within the tab.
 
 The history view shows visible published threads recorded in rounds on the
 selected version, through their known reply boundaries. It does not load

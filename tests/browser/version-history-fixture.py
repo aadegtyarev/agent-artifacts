@@ -86,8 +86,18 @@ def seeded_workspace():
                             anchor=None, kind='reply', of_n=point.n)
             store.publish(image['id'], 'fixture-peer', author='Colleague', text=None,
                 submission=ReviewSubmission('author', 'u' * 22, image_paths[-1].rsplit('/', 1)[-1], False))
+            short_history = []
+            previous = None
+            for i in range(1, 5):
+                fields = {'project': project.id} if previous is None else {}
+                response = upload(client, keys['author'], 'handoff.html', f'<h1>Handoff · {i}</h1>'.encode(),
+                                  previous, **fields)
+                assert response.status_code == (201 if previous is None else 200), response.text
+                file = response.json()
+                previous = file['id']
+                short_history.append(urlsplit(file['version_url']).path)
             yield client, {'old': old, 'second': versions[1], 'latest': versions[-1], 'versions': versions,
-                           'images': image_paths, 'stable': f'/a/{aid}'}
+                           'short_history': short_history, 'images': image_paths, 'stable': f'/a/{aid}'}
         finally:
             mock.close()
 
@@ -124,7 +134,7 @@ def main():
         marker = page_marker(client, stable)
         records = {}
         paths = [stable, stable + '/comments', stable + '/drafts']
-        paths += [path + suffix for path in info['versions'] + info['images'] for suffix in ('', '/raw')]
+        paths += [path + suffix for path in info['versions'] + info['short_history'] + info['images'] for suffix in ('', '/raw')]
         keys = {'content-type', 'content-security-policy', 'cache-control', 'cross-origin-opener-policy',
                 'x-artifact-version', 'x-review-state'}
         for path in paths:
