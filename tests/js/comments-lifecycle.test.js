@@ -19,6 +19,7 @@ test('completed poll does not acknowledge; explicit visible open redraws strip a
     render: () => { strip = unread; pin = unread; }, body: {}, desk: { matches: false },
   };
   vm.createContext(context);
+  context.historyOpen = () => false;
   vm.runInContext(part('  async function poll()', '  setInterval(poll'), context);
   vm.runInContext(part('  function openItem(key)', '  // At middle height'), context);
   await context.poll();
@@ -115,6 +116,7 @@ test('explicit close focuses the strip and preserves the draft; passive folding 
   vm.createContext(context);
   vm.runInContext(part('  function foldButton()', '  function titled('), context);
   vm.runInContext(part('  function fold()', '  function focusFoldTarget()'), context);
+  context.historyOpen = () => false;
   vm.runInContext(part('  function stopPlacement()', '  function setMode('), context);
   context.foldButton(); click(); assert.equal(focused, 1); assert.equal(context.S.pos, 'strip');
   assert.equal(context.S.mode, false); assert.equal(context.S.compose.retained, true);
@@ -204,6 +206,7 @@ test('report readiness alone redraws the existing discussion and only then links
   vm.createContext(context);
   vm.runInContext(part('  function applyReviewState(', '  async function load()'), context);
   vm.runInContext(part('  function reviewResultNote()', '  // --- Pins'), context);
+  context.historyOpen = () => false;
   vm.runInContext(part('  async function poll()', '  setInterval(poll'), context);
   assert.equal(context.reviewResultNote().link, undefined);
   await context.poll();
@@ -223,7 +226,7 @@ test('report readiness alone redraws the existing discussion and only then links
 
 test('Workspace picking works without the anonymous name dialog', () => {
   const expression = source.match(/picking: \(\) => ([^,]+),/)[1];
-  assert.equal(vm.runInNewContext(expression, { S: { mode: true }, dialog: null }), true);
-  assert.equal(vm.runInNewContext(expression, { S: { mode: false }, dialog: null }), false);
-  assert.equal(vm.runInNewContext(expression, { S: { mode: true }, dialog: { hidden: false } }), false);
+  assert.equal(vm.runInNewContext(expression, { historyOpen: () => false, S: { mode: true }, dialog: null }), true);
+  assert.equal(vm.runInNewContext(expression, { historyOpen: () => false, S: { mode: false }, dialog: null }), false);
+  assert.equal(vm.runInNewContext(expression, { historyOpen: () => false, S: { mode: true }, dialog: { hidden: false } }), false);
 });

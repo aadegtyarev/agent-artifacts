@@ -10,7 +10,7 @@
 </header>
 <div class="stage{% if kind.pin %} zooms{% endif %}">
   {% include "viewer-content.html" %}
-  <aside id="version-history" class="sheet history-panel" data-pos="m" data-pin="{{ kind.pin or '' }}" aria-label="Version history">
+  <aside id="version-history" class="sheet history-panel" data-pos="m" data-pin="{{ kind.pin or '' }}" data-version="{{ history.selected_version_id }}" data-latest="{{ history.latest_version_id or '' }}" data-number="{{ number }}" data-workspace-marker="{{ workspace_marker or '' }}" aria-label="Version history">
     <div class="sbody">
       <div class="head history-head"><h2 class="ttl">History</h2><a class="btn history-latest" href="/a/{{ a.id }}">Open latest</a></div>
       <details open>

@@ -574,12 +574,13 @@ def create_app(
         if snapshot is None:
             return pages.not_found()
         a, revision = snapshot
-        version_id = None
+        version_id = version_number = None
         if revision is not None:
             if delegated is not None:
-                version_id = await run_in_threadpool(store.drive_version_id, a, revision)
-                if version_id is None:
+                position = await run_in_threadpool(store.drive_version_position, a, revision)
+                if position is None:
                     return _storage_unavailable()
+                version_id, version_number = position
             try:
                 temp = await materialize(request, a, revision)
             except _ClientDisconnected:
@@ -604,6 +605,7 @@ def create_app(
             workspace_marker=getattr(request.state, "workspace_marker", None),
             review_state=review_state,
             version_id=version_id,
+            version_number=version_number,
             accounts=config.accounts,
         )
 
@@ -746,7 +748,7 @@ def create_app(
                 selected_version_id=request.path_params["version"],
             )
             if history is not None:
-                return pages.version_history_page(a, history)
+                return pages.version_history_page(a, history, getattr(request.state, "workspace_marker", None))
         path = f"/a/{a.id}/versions/{request.path_params['version']}"
         name = html.escape(a.name)
         kind = kinds.get(a.kind)

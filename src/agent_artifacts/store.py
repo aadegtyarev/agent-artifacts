@@ -1074,15 +1074,18 @@ class Store:
             ).fetchone()
         return (Artifact(*row[:-2]), DriveRevision(*row[-2:])) if row else None
 
-    def drive_version_id(self, artifact: Artifact, revision: DriveRevision) -> str | None:
-        """Resolve the snapshot already selected by the viewer, not the latest head."""
+    def drive_version_position(self, artifact: Artifact, revision: DriveRevision) -> tuple[str, int] | None:
+        """Resolve the snapshot already selected by the viewer and its display number."""
         with self._conn() as db:
             row = db.execute(
-                "SELECT version_id FROM drive_versions WHERE artifact_id=? AND file_id=? AND revision_id=? "
-                "AND name=? AND kind=? AND size=? ORDER BY rowid DESC LIMIT 1",
+                "SELECT version_id, number FROM ("
+                "SELECT version_id, revision_id, name, kind, size, rowid, "
+                "ROW_NUMBER() OVER (ORDER BY rowid) AS number FROM drive_versions "
+                "WHERE artifact_id=? AND file_id=?"
+                ") WHERE revision_id=? AND name=? AND kind=? AND size=? ORDER BY rowid DESC LIMIT 1",
                 (artifact.id, revision.file_id, revision.revision_id, artifact.name, artifact.kind, artifact.size),
             ).fetchone()
-        return row[0] if row else None
+        return (row[0], row[1]) if row else None
 
     def browser_review_state(self, artifact_id: str, subject: str, *, read_only: bool) -> str | None:
         with self._conn() as db:

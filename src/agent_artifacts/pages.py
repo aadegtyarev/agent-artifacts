@@ -49,7 +49,7 @@ _env.globals["static"] = {
         "pin.css", "site.css", "theme.js", "copy.js",
         "pin-marks.js", "comments-model.js", "sheet-drag.js", "links.js", "zoom.js", "review-keys.js",
         "comments-pins.js", "marked.umd.js", "comment-markdown.js", "comments.js", "history-view.js",
-        "float-tip.js", "viewer.js", "menu-dialogs.js",
+        "float-tip.js", "viewer.js", "viewer-history.js", "menu-dialogs.js",
         "project.js", "local-dates.js", "account-notices.js", "account-dashboard.js", "account-setup.js",
     )
 }
@@ -135,6 +135,7 @@ def viewer_page(
     workspace_marker: str | None = None,
     review_state: str | None = None,
     version_id: str | None = None,
+    version_number: int | None = None,
     *,
     accounts: bool = False,
 ) -> HTMLResponse:
@@ -161,6 +162,7 @@ def viewer_page(
         raw=f"{content_path}/raw",
         download=f"{content_path}/download",
         version_id=version_id,
+        version_number=version_number,
         kind=kinds.get(a.kind),
         sandbox=SANDBOX,
         size=size(a.size),
@@ -175,7 +177,9 @@ def viewer_page(
     return page
 
 
-def version_history_page(a: Artifact, history: VersionHistory) -> HTMLResponse:
+def version_history_page(
+    a: Artifact, history: VersionHistory, workspace_marker: str | None = None,
+) -> HTMLResponse:
     # Later captures of the same thread replace earlier prefixes in this
     # version's list. A thread and its anchor are not copied or recreated.
     latest = {t.n: t for r in history.captured_rounds for t in r.threads}
@@ -189,7 +193,7 @@ def version_history_page(a: Artifact, history: VersionHistory) -> HTMLResponse:
     page = _page("version-history.html", VIEWER_CSP, title=a.name, history_view=True,
                  a=a, kind=kinds.get(a.kind), sandbox=SANDBOX, raw=content + "/raw",
                  download=content + "/download", history=history, threads=threads,
-                 number=len(history.versions) - index, pins=pins)
+                 number=len(history.versions) - index, pins=pins, workspace_marker=workspace_marker)
     page.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     return page
 

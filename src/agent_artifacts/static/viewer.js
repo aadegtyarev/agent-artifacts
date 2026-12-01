@@ -249,7 +249,7 @@
     let side = floatSide;
     let bottom = window.innerHeight - size - GAP;
     let right = GAP;
-    const sheet = document.getElementById("comments");
+    const sheet = document.querySelector(".stage[data-history] #viewer-history") || document.getElementById("comments");
     if (sheet && !sheet.hidden && sheet.getClientRects().length) {
       const box = sheet.getBoundingClientRect();
       if (sheet.dataset.pos === "panel") {

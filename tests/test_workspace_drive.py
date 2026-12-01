@@ -254,7 +254,7 @@ def test_exact_history_opens_recorded_comments_and_preserves_live_viewer(env):
     second = upload(client, keys["author"], "review.html", b'<p id="spot">New copy</p>', aid).json()
     current = f"/a/{aid}"
     viewer = client.get(current)
-    assert '<span class="fan-label">Versions</span>' in viewer.text
+    assert 'id="versions-toggle"' in viewer.text and 'id="viewer-version">· Version 2' in viewer.text
     assert urlsplit(second["version_url"]).path in viewer.text
     marker = page_marker(client, current)
     live = client.get(current + "/comments", headers={"X-Workspace-Session": marker}).json()
