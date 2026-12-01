@@ -149,7 +149,7 @@ def test_source_keeps_reviewed_versions_at_closure_and_later_discussion_stays_op
     with store._conn() as current, closing(sqlite3.connect(backup)) as copy:
         current.backup(copy)
     state = inventory(backup)
-    assert state["metadata_schema"] == 22
+    assert state["metadata_schema"] == 23
     assert state["pending_review_closures"] == [{"artifact_id": first["id"], "version_id": version(second),
                                                   "request_id": "b" * 22}]
     assert "Later discussion" not in str(state) and "Still private" not in str(state)
@@ -202,6 +202,7 @@ def test_evidence_is_bound_to_the_closed_thread_even_when_late_replies_share_its
         db.execute("DROP TABLE drive_moves")
         db.execute("ALTER TABLE review_submissions DROP COLUMN evidence")
         db.execute("DROP TABLE review_finish_requests")
+        db.execute("ALTER TABLE drafts DROP COLUMN accept_replies")
         db.execute("DROP INDEX review_submissions_one_close")
         db.execute("ALTER TABLE review_submissions DROP COLUMN reopened_after")
         db.execute("CREATE UNIQUE INDEX review_submissions_one_close ON review_submissions(artifact_id) WHERE closing=1")

@@ -147,6 +147,11 @@ toast sits under the scrim.
 
 "The file was updated" + **Show** (`--blue-fill` pill, white 600, radius 16). Toast
 colours, radius 14, centred just under the header; `role="status"`.
+When the file kind is unchanged, **Show** swaps the file in place and leaves
+the comments panel, draft review and editor text available. A pin on another
+version has its own muted note in the draft row. An agent reply after a draft
+acceptance shows **Agent replied again** on the thread, with the original
+acceptance alongside the answer it referred to.
 After **Show**, temporary viewer request failures keep this banner and
 retry in the background without a toast.
 
