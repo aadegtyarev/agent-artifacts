@@ -60,7 +60,8 @@ async function checkMarker(frame, count, { dot }) {
         }, { size: text, origin });
         await ctx.route('**/*', async route => {
           const req = route.request(), u = new URL(req.url());
-          const saved = Object.hasOwn(fixture.records, u.pathname) ? fixture.records[u.pathname] : null;
+          const key = u.searchParams.has('pane') ? u.pathname + u.search : u.pathname;
+          const saved = Object.hasOwn(fixture.records, key) ? fixture.records[key] : null;
           const asset = /^\/static\/[a-z0-9.-]+$/i.test(u.pathname);
           if (u.origin === origin && req.method() === 'GET' && (saved || asset) && live) {
             await route.continue();
@@ -157,11 +158,16 @@ async function checkMarker(frame, count, { dot }) {
         await click(thread);
         const area = p.locator('#comments textarea');
         await area.fill('My unsent response stays in this tab.');
+        const paneRequests = [];
+        p.on('request', request => {
+          if (new URL(request.url()).searchParams.has('pane')) paneRequests.push(request.url());
+        });
         await click(toolbar);
         const pane = p.locator('#viewer-history');
         const first = pane.getByRole('link', {name: 'Version 1', exact: true});
         const second = pane.getByRole('link', {name: 'Version 2', exact: true});
         await first.waitFor();
+        assert.deepEqual(paneRequests, [], 'The current viewer already has its version list');
         assert.equal(await toolbar.getAttribute('aria-pressed'), 'true');
         if (!touch) {
           const handle = p.locator('#panel-handle');
@@ -172,7 +178,7 @@ async function checkMarker(frame, count, { dot }) {
         }
         if (process.env.SHOTS) await p.screenshot({path: path.join(process.env.SHOTS, `list-${width}-${colorScheme}-${text}.png`)});
         const target = pane.locator(`a[href="${fixture.second}"]`);
-        const displayed = pane.locator('[aria-current="true"]');
+        const displayed = pane.locator('[aria-current]');
         const status = target.getByRole('status');
         await target.scrollIntoViewIfNeeded();
         const bounds = await target.boundingBox();
@@ -183,19 +189,23 @@ async function checkMarker(frame, count, { dot }) {
         let requests = 0;
         const failFirst = width === 320 && colorScheme === 'light' && text === 'large';
         const resume = async route => {
-          const saved = fixture.records[new URL(route.request().url()).pathname];
+          const url = new URL(route.request().url());
+          const saved = fixture.records[url.pathname + url.search];
           await route.fulfill({status: 200, headers: saved.headers, body: Buffer.from(saved.body, 'base64')});
         };
-        await p.route(origin + fixture.second, async route => {
+        const paneUrl = origin + fixture.second + '?pane=1';
+        await p.route(paneUrl, async route => {
           requests++;
           if (failFirst && requests === 1) return route.fulfill({status: 503});
           await metadataGate;
           await resume(route);
         });
+        const rawAttempts = [];
         await p.route(origin + fixture.second + '/raw', async route => {
+          rawAttempts.push(route.request());
           await fileGate;
-          await resume(route);
-        }, {times: 1});
+          await resume(route).catch(() => {}); // Retry can cancel the first raw request.
+        });
         try {
           if (failFirst) {
             await click(second);
@@ -205,10 +215,17 @@ async function checkMarker(frame, count, { dot }) {
             assert(await displayed.evaluate(e => e.classList.contains('cur')));
             assert.equal(await status.count(), 0);
             assert.equal(await area.inputValue(), 'My unsent response stays in this tab.');
+            const fileRequest = p.waitForRequest(origin + fixture.second + '/raw');
             await click(retry);
+            await fileRequest;
             assert(await target.evaluate(e => e === document.activeElement));
-          } else await click(second);
+          } else {
+            const fileRequest = p.waitForRequest(origin + fixture.second + '/raw');
+            await click(second);
+            await fileRequest;
+          }
           await status.waitFor();
+          const rawBeforeRepeat = rawAttempts.length;
           assert.equal(await status.textContent(), 'Loading…');
           assert.equal(await target.getAttribute('aria-disabled'), 'true');
           assert(await displayed.evaluate(e => !e.classList.contains('cur')));
@@ -221,10 +238,11 @@ async function checkMarker(frame, count, { dot }) {
             const box = await target.boundingBox();
             await p.touchscreen.tap(box.x + 12, box.y + box.height / 2);
           } else await p.keyboard.press('Enter');
-          const fileRequest = p.waitForRequest(origin + fixture.second + '/raw');
+          const expected = failFirst ? 2 : 1;
+          assert.equal(requests, expected);
+          assert(rawBeforeRepeat >= 1, 'The exact file starts while its capture request is still held');
+          assert.equal(rawAttempts.length, rawBeforeRepeat, 'Repeating selection must not start a second file read');
           finishMetadata();
-          await fileRequest;
-          assert.equal(requests, failFirst ? 2 : 1);
           assert(await status.isVisible());
           assert.match(await p.locator('#viewer-version').textContent(), /Version 7/);
           assert.equal(await p.frameLocator('#frame').locator('p').textContent(), 'Exact bytes of version 7');
@@ -234,7 +252,8 @@ async function checkMarker(frame, count, { dot }) {
           finishFile();
         }
         await pane.getByRole('heading', {name: 'Comments', exact: true}).waitFor();
-        await p.unroute(origin + fixture.second);
+        await p.unroute(paneUrl);
+        await p.unroute(origin + fixture.second + '/raw');
         assert.equal(await pane.locator('h2').evaluate(e => e === document.activeElement), true);
         assert.equal(p.url(), origin + fixture.stable);
         assert.equal(p.context().pages().length, 1);
@@ -282,9 +301,10 @@ async function checkMarker(frame, count, { dot }) {
         assert.equal(await versions.getAttribute('href'), fixture.latest);
         await click(versions);
         await pane.getByRole('heading', {name: 'Versions', exact: true}).waitFor();
+        assert.equal(await pane.locator('[aria-current]').getAttribute('href'), fixture.latest);
         assert.equal(await p.context().pages().length, 1);
         if (width === 320 && colorScheme === 'light' && text === 'large') {
-          await p.route(origin + fixture.second, route => route.fulfill({status: 401}), {times: 1});
+          await p.route(paneUrl, route => route.fulfill({status: 401}), {times: 1});
           await second.waitFor();
           await click(second);
           const notice = p.locator('#toast.session-notice');
@@ -328,6 +348,15 @@ async function checkMarker(frame, count, { dot }) {
         }));
         if (touch) await imagePin.tap(); else await imagePin.press('Enter');
         assert.equal(await another.locator('#history-comment-1').evaluate(e => e === document.activeElement), true);
+        if (width === 320 && colorScheme === 'dark' && text === 'larger') {
+          const imageLive = imageVersion.split('/versions/')[0];
+          await p.goto(origin + imageLive);
+          await click(toolbar);
+          await click(first);
+          await p.locator('#history-image').waitFor();
+          assert.equal(await p.locator('#history-image').getAttribute('src'), fixture.images[0] + '/raw');
+          await pane.getByText('The image point', {exact: true}).waitFor();
+        }
         assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
         console.log(`${width}px ${colorScheme} ${text}: exact history, compact action, HTML/image pins, v1 +1 / v1 +6, unread dot unchanged`);
       } finally { await ctx.close(); }

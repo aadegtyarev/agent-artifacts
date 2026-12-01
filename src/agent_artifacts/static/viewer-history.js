@@ -27,7 +27,8 @@
   let previousFocus = null;
   let exact = null;
   let exactPins = null;
-  let latest = null;
+  let latest = list.dataset.latest;
+  let announcedLatest = latest;
   let liveNumber = "";
   let liveDownload = "";
   let tab = "list";
@@ -67,6 +68,17 @@
     if (focus) heading.focus({ preventScroll: true });
   }
 
+  function markVersion(rows, revision) {
+    const links = [...rows.querySelectorAll("a")];
+    const current = links.find(link => link.getAttribute("href") === base + revision);
+    for (const link of links) {
+      link.classList.toggle("cur", link === current);
+      link.querySelector(".tx .st").hidden = link.dataset.filename === current?.dataset.filename;
+      if (link === current) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+  }
+
   function clearLoadingRow() {
     if (!loadingRow) return;
     loadingRow.removeAttribute("aria-disabled");
@@ -81,7 +93,7 @@
     const error = list.querySelector(".history-error");
     if (error?.contains(document.activeElement)) row?.focus({ preventScroll: true });
     error?.remove();
-    if (!row) return;
+    if (!row) return null;
     list.querySelector('[aria-current]')?.classList.remove("cur");
     const status = document.createElement("span");
     status.className = "st history-loading";
@@ -90,6 +102,7 @@
     row.setAttribute("aria-disabled", "true");
     status.textContent = "Loading…";
     loadingRow = row;
+    return row;
   }
 
   function close(openLatest = false, focus = true) {
@@ -124,13 +137,13 @@
     previousFocus = document.activeElement;
     liveNumber = $("viewer-version").dataset.number;
     liveDownload = download?.getAttribute("href") || "";
-    latest = null;
     pos = "m";
     panel.hidden = false;
     stage.dataset.history = "";
     document.dispatchEvent(new CustomEvent("aa:history"));
+    markVersion(list, live.dataset.version);
     show("list");
-    read(live.dataset.version, false);
+    if (announcedLatest !== latest || !list.querySelector("a")) read(live.dataset.version, false);
   }
 
   // Keep the displayed file in place while the new frame or image loads.
@@ -149,25 +162,36 @@
     stage.prepend(main);
     try {
       await ready;
-      if (signal.aborted) throw signal.reason;
-    } catch (error) {
+      return !signal.aborted;
+    } catch {
       discard();
-      throw error;
-    } finally {
-      signal.removeEventListener("abort", discard);
+      return false;
     }
   }
 
-  async function choose(revision, parsed, metadata, signal) {
-    if (revision === latest) { close(true); return; }
-    const source = parsed.querySelector(".stage > main");
-    const discussion = parsed.getElementById("historical-discussion");
-    if (!source || !discussion) throw new Error("Missing version content");
-    const pins = JSON.parse(parsed.getElementById("historical-pins").textContent);
-    const main = document.importNode(source, true);
+  function prepareFile(row, revision, signal) {
+    const template = [...stage.querySelectorAll("template[data-history-preview]")]
+      .find(node => node.dataset.historyPreview === row.dataset.preview);
+    const main = template.content.firstElementChild.cloneNode(true);
     const ids = [...main.querySelectorAll("[id]")].map(node => [node, node.id]);
     for (const [node] of ids) node.removeAttribute("id");
-    await loadContent(main, signal);
+    const raw = base + revision + "/raw";
+    const resource = main.querySelector("iframe, img");
+    if (resource) resource.src = raw;
+    const link = main.querySelector("a");
+    if (link) {
+      link.href = raw;
+      resource.alt = row.dataset.filename;
+    }
+    return { main, ids, ready: loadContent(main, signal) };
+  }
+
+  async function choose(revision, parsed, metadata, prepared, signal) {
+    if (revision === latest) { close(true); return; }
+    const discussion = parsed.getElementById("historical-discussion");
+    const pins = JSON.parse(parsed.getElementById("historical-pins").textContent);
+    if (!discussion || !await prepared.ready || signal.aborted) throw new Error("Missing version content");
+    const { main, ids } = prepared;
     capture.replaceChildren(...[...discussion.children]
       .filter(node => node.tagName !== "SUMMARY" && !node.classList.contains("note"))
       .map(node => document.importNode(node, true)));
@@ -196,16 +220,15 @@
     const controller = new AbortController();
     request = controller;
     const timeout = setTimeout(() => controller.abort("timeout"), 8000);
-    if (selecting) showLoadingRow(revision);
-    else {
-      panel.setAttribute("aria-busy", "true");
-      const waiting = document.createElement("p");
-      waiting.className = "note";
-      waiting.textContent = "Loading versions…";
-      list.replaceChildren(waiting);
-    }
+    let prepared = null;
     try {
-      const response = await fetch(base + revision, { cache: "no-store", signal: controller.signal });
+      if (selecting) {
+        panel.removeAttribute("aria-busy");
+        const row = showLoadingRow(revision);
+        if (!row) throw new Error("Missing version row");
+        prepared = prepareFile(row, revision, controller.signal);
+      } else panel.setAttribute("aria-busy", "true");
+      const response = await fetch(base + revision + "?pane=1", { cache: "no-store", signal: controller.signal });
       const parsed = new DOMParser().parseFromString(await response.text(), "text/html");
       if (request !== controller) return;
       const data = parsed.getElementById("version-history")?.dataset;
@@ -218,21 +241,12 @@
       }
       if (!response.ok || data?.version !== revision) throw new Error("Version unavailable");
       if (controller.signal.aborted) throw controller.signal.reason;
-      latest = data.latest;
+      announcedLatest = latest = data.latest;
       const entries = parsed.querySelector(".history-versions");
-      const currentVersion = selecting ? revision : live.dataset.version;
-      const name = entries.querySelector('[aria-current="page"] .tx .st')?.textContent;
-      for (const entry of entries.querySelectorAll("a")) {
-        const current = entry.getAttribute("href") === base + currentVersion;
-        entry.classList.toggle("cur", current);
-        const filename = entry.querySelector(".tx .st");
-        if (filename?.textContent === name) filename.remove();
-        if (current) entry.setAttribute("aria-current", "true");
-        else entry.removeAttribute("aria-current");
-      }
+      markVersion(entries, selecting ? revision : live.dataset.version);
       if (selecting) {
         clearTimeout(timeout);
-        await choose(revision, parsed, data, controller.signal);
+        await choose(revision, parsed, data, prepared, controller.signal);
         if (request !== controller) return;
       }
       clearLoadingRow();
@@ -253,17 +267,26 @@
       const notice = document.createElement("div");
       notice.className = "history-error";
       notice.append(error, retry);
-      if (selecting) list.prepend(notice);
-      else list.replaceChildren(notice);
+      list.prepend(notice);
       retry.focus({ preventScroll: true });
     } finally {
       clearTimeout(timeout);
+      if (prepared && prepared.main !== exact) {
+        controller.abort();
+        prepared.main.remove();
+      }
       if (request === controller) {
         request = null;
         panel.removeAttribute("aria-busy");
       }
     }
   }
+
+  document.addEventListener("aa:latest-version", event => { announcedLatest = event.detail; });
+  document.addEventListener("aa:version-list", event => {
+    announcedLatest = latest = event.detail.dataset.latest;
+    list.replaceChildren(...event.detail.children);
+  });
 
   toggle.addEventListener("click", open);
   menu.addEventListener("click", event => {

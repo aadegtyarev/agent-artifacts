@@ -82,7 +82,7 @@ from .store import (
     Store,
     TooMany,
 )
-from .version_history import read_version_history
+from .version_history import read_version_history, read_version_index
 from .workspace_auth import ACCOUNT_ENTRY_PATHS, WorkspaceAuth, WorkspaceAuthStore, same_origin
 from .workspace_drive import DriveGrantRequired, WorkspaceDrive
 
@@ -575,6 +575,7 @@ def create_app(
             return pages.not_found()
         a, revision = snapshot
         version_id = version_number = None
+        versions, latest_version = (), None
         if revision is not None:
             if delegated is not None:
                 position = await run_in_threadpool(store.drive_version_position, a, revision)
@@ -588,6 +589,10 @@ def create_app(
             except DriveError as exc:
                 return drive_failure(request, exc)
             temp.cleanup()
+            if version_id is not None:
+                versions, latest_version = await run_in_threadpool(
+                    read_version_index, store, a.id, authorized_file_id=revision.file_id,
+                )
         kind = kinds.get(a.kind)
         separate = (f"{config.raw_url}/a/{a.id}/raw" if config.raw_url and kind.viewable
                     and (revision is None or delegated is None) else None)
@@ -606,6 +611,7 @@ def create_app(
             review_state=review_state,
             version_id=version_id,
             version_number=version_number,
+            versions=versions, latest_version=latest_version,
             accounts=config.accounts,
         )
 
@@ -735,20 +741,37 @@ def create_app(
         if snapshot is None:
             return pages.not_found()
         a, revision = snapshot
+        pane = request.query_params.get("pane") == "1"
+        if pane and delegated is None:
+            return pages.not_found()
+
+        def check_revision() -> None:
+            subject = request.state.workspace_identity.subject
+            control = DriveReadControl(time.monotonic() + _DRIVE_READ_BUDGET_SECONDS)
+            with delegated.open(subject, control=control) as storage:
+                storage.check_revision_access(revision, control=control)
+
         try:
-            temp = await materialize(request, a, revision)
+            if pane:
+                await run_in_threadpool(check_revision)
+            else:
+                temp = await materialize(request, a, revision)
+                temp.cleanup()
         except _ClientDisconnected:
             return _DisconnectedResponse()
         except DriveError as exc:
             return drive_failure(request, exc)
-        temp.cleanup()
         if delegated is not None:
             history = await run_in_threadpool(
                 read_version_history, store, a.id, authorized_file_id=revision.file_id,
                 selected_version_id=request.path_params["version"],
             )
             if history is not None:
-                return pages.version_history_page(a, history, getattr(request.state, "workspace_marker", None))
+                return pages.version_history_page(
+                    a, history, getattr(request.state, "workspace_marker", None), pane=pane,
+                )
+        if pane:
+            return pages.not_found()
         path = f"/a/{a.id}/versions/{request.path_params['version']}"
         name = html.escape(a.name)
         kind = kinds.get(a.kind)

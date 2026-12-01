@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "icons.html" as icon %}
+{% from "history-rows.html" import rows as history_rows %}
 {% import "files.html" as files %}
 {% import "menu.html" as menu %}
 {% block body %}
@@ -85,10 +86,17 @@
       <button type="button" class="btn history-latest">Open latest</button>
       <button type="button" class="chev fold" aria-label="Close panel">{{ icon.down() }}</button>
     </div>
-    <div class="history-list"></div>
+    <div class="history-list" data-latest="{{ latest_version or '' }}">
+      {{ history_rows(a.id, versions, version_id, latest_version, a.name) }}
+    </div>
     <div class="history-capture" hidden></div>
   </div>
 </aside>
+{% for preset in ('html', 'pdf', 'png', 'zip') %}
+  <template data-history-preview="{{ preset }}">
+    {% with kind=kind_of(preset), raw=none %}{% include "viewer-content.html" %}{% endwith %}
+  </template>
+{% endfor %}
 {%- endif %}
 </div>
 {#- Asked once, on the first nonempty review submission. #}
