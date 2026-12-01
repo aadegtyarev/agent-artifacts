@@ -259,6 +259,10 @@ def test_exact_history_opens_recorded_comments_and_preserves_live_viewer(env):
     viewer = client.get(current)
     assert 'id="versions-toggle"' in viewer.text and 'id="viewer-version" data-number="2"' in viewer.text
     assert urlsplit(second["version_url"]).path in viewer.text
+    file_id = store.get_with_drive(aid)[1].file_id
+    assert (f'href="https://drive.google.com/file/d/{file_id}/view"'
+            ' target="_blank" rel="noopener noreferrer"') in viewer.text
+    assert "Open in Google Drive" in viewer.text
     marker = page_marker(client, current)
     live = client.get(current + "/comments", headers={"X-Workspace-Session": marker}).json()
     assert live[0]["anchor"]["selector"] == "#spot"  # current carry-forward remains unchanged

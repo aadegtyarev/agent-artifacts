@@ -141,6 +141,7 @@ def viewer_page(
     *,
     versions: tuple[DriveVersion, ...] = (),
     latest_version: str | None = None,
+    drive_url: str | None = None,
     accounts: bool = False,
 ) -> HTMLResponse:
     """The page at /a/{id}: a one-line header and the content below.
@@ -160,6 +161,7 @@ def viewer_page(
         workspace_author=workspace_author,
         workspace_marker=workspace_marker,
         separate=separate,
+        drive_url=drive_url,
         review_state=review_state,
         a=a,
         url=url,

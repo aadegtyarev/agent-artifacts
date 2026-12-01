@@ -394,6 +394,8 @@ and offer **Retry**. The comment area shows the capture's scope and a
 muted empty state when there are no threads. A thread and its replies use
 separate `.msg` rows. **Open latest** returns to the live discussion and its
 drafts. **Show on file** reveals the saved pin in its historical content.
+The viewer menu includes **Open in Google Drive** for files stored there.
+It uses the external-link icon and opens the Drive file in a new tab.
 Exact links keep their own read-only viewer for references and downloads.
 
 ## Project page

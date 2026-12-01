@@ -612,6 +612,8 @@ def create_app(
             version_id=version_id,
             version_number=version_number,
             versions=versions, latest_version=latest_version,
+            drive_url=(f"https://drive.google.com/file/d/{quote(revision.file_id, safe='')}/view"
+                       if revision is not None else None),
             accounts=config.accounts,
         )
 
