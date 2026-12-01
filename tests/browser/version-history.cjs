@@ -39,7 +39,8 @@ async function checkMarker(frame, count, { dot }) {
   try {
     for (const width of [320, 1280]) for (const colorScheme of ['light', 'dark']) for (const text of ['large', 'larger']) {
       const touch = width === 320;
-      const ctx = await browser.newContext({ viewport: { width, height: 880 }, colorScheme, isMobile: touch, hasTouch: touch });
+      const ctx = await browser.newContext({ viewport: { width, height: 880 }, colorScheme, isMobile: touch,
+        hasTouch: touch, timezoneId: 'Europe/Moscow' });
       const unexpected = [], errors = [];
       ctx.on('page', p => p.on('pageerror', error => errors.push(error.message)));
       try {
@@ -132,6 +133,28 @@ async function checkMarker(frame, count, { dot }) {
           await latest.hover(); assert.equal(await latest.evaluate(el => getComputedStyle(el).backgroundColor), color);
         }
         if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, `${width}-${colorScheme}-${text}.png`) });
+        const legacyDate = touch && colorScheme === 'dark' && text === 'larger';
+        const dateUrl = origin + fixture.stable + '/version-dates';
+        const oldId = fixture.old.split('/').at(-1);
+        let releaseDates;
+        if (legacyDate) {
+          const datesGate = new Promise(resolve => { releaseDates = resolve; });
+          await p.route(origin + fixture.stable, route => {
+            const saved = fixture.records[fixture.stable];
+            const original = Buffer.from(saved.body, 'base64').toString('utf8');
+            const edited = original.replace(
+              new RegExp(`<time class="st" data-version-time="${oldId}" datetime="[^"]+">[^<]*</time>`),
+              `<time class="st" data-version-time="${oldId}" hidden></time>`,
+            );
+            assert.notEqual(edited, original);
+            return route.fulfill({status:200, headers:saved.headers, body:edited});
+          }, {times: 1});
+          await p.route(dateUrl, async route => {
+            assert(route.request().headers()['x-workspace-session']);
+            await datesGate;
+            await route.fulfill({json: {[oldId]:'2025-01-08T15:40:00Z'}});
+          }, {times: 1});
+        }
         await click(latest); await p.waitForURL(origin + fixture.stable);
         assert.equal(await p.frameLocator('#frame').locator('#spot').textContent(), 'New version');
         const currentFrame = p.frames().find(f => f !== p.mainFrame() && new URL(f.url()).pathname === fixture.latest + '/raw');
@@ -162,11 +185,24 @@ async function checkMarker(frame, count, { dot }) {
         p.on('request', request => {
           if (new URL(request.url()).searchParams.has('pane')) paneRequests.push(request.url());
         });
+        const datesRequest = legacyDate ? p.waitForRequest(dateUrl) : null;
         await click(toolbar);
         const pane = p.locator('#viewer-history');
-        const first = pane.getByRole('link', {name: 'Version 1', exact: true});
-        const second = pane.getByRole('link', {name: 'Version 2', exact: true});
+        const first = pane.getByRole('link', {name: /^Version 1(?: |$)/});
+        const second = pane.locator(`a[href="${fixture.second}"]`);
         await first.waitFor();
+        if (datesRequest) {
+          try {
+            await datesRequest;
+            assert.equal(await first.locator('time').getAttribute('datetime'), null);
+          } finally {
+            releaseDates();
+          }
+          await first.locator('time[datetime="2025-01-08T15:40:00Z"]').waitFor();
+          assert.equal(await first.locator('time').textContent(), 'Jan 8, 2025, 18:40');
+        }
+        assert.equal(await pane.locator('.history-list .it').filter({hasText: /\.html/}).count(), 0);
+        assert.match(await second.locator('time').textContent(), /\d{2}:\d{2}/);
         assert.deepEqual(paneRequests, [], 'The current viewer already has its version list');
         assert.equal(await toolbar.getAttribute('aria-pressed'), 'true');
         if (!touch) {
@@ -299,6 +335,13 @@ async function checkMarker(frame, count, { dot }) {
         await click(p.getByRole('button', { name: 'Menu', exact: true }));
         const versions = p.getByRole('menuitem', { name: 'Version history', exact: true });
         assert.equal(await versions.getAttribute('href'), fixture.latest);
+        const driveItem = p.getByRole('menuitem', {name:'Open in Google Drive',exact:true});
+        await driveItem.waitFor();
+        assert.match(await driveItem.getAttribute('href'), /^https:\/\/drive\.google\.com\/file\/d\/[^/]+\/view$/);
+        assert.equal(await driveItem.getAttribute('target'), '_blank');
+        if (process.env.SHOTS && colorScheme === 'dark' && text === 'larger') {
+          await p.screenshot({path: path.join(process.env.SHOTS, `drive-menu-${width}.png`)});
+        }
         await click(versions);
         await pane.getByRole('heading', {name: 'Versions', exact: true}).waitFor();
         assert.equal(await pane.locator('[aria-current]').getAttribute('href'), fixture.latest);
@@ -328,7 +371,7 @@ async function checkMarker(frame, count, { dot }) {
         await another.frameLocator('#frame').locator('#spot').waitFor();
         await checkMarker(another.frames().find(f => new URL(f.url()).pathname === fixture.latest + '/raw'), 6, { dot: false });
         if (process.env.SHOTS) await another.screenshot({ path: path.join(process.env.SHOTS, `exact-${width}-${colorScheme}-${text}.png`) });
-        await click(another.getByRole('link', { name: /Version 2 fixture/ }));
+        await click(another.locator(`#version-history a[href="${fixture.second}"]`));
         await another.waitForURL(origin + fixture.second);
         await another.frameLocator('#frame').locator('#spot').waitFor();
         await checkMarker(another.frames().find(f => new URL(f.url()).pathname === fixture.second + '/raw'), 1, { dot: false });

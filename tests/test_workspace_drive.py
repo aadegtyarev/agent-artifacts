@@ -310,6 +310,40 @@ def test_version_pane_checks_drive_metadata_while_the_viewer_downloads_once(env)
     assert client.get(old, params={"pane": "1"}).status_code == 403
 
 
+def test_missing_version_dates_are_read_once_and_require_the_same_drive_session(env):
+    client, store, _, keys, _, calls, _, _, disk = env
+    login(client, "author")
+    project = store.add_project("agent-author", "History fixture")
+    first = upload(client, keys["author"], "first.html", b"<p>Old copy</p>", project=project.id).json()
+    aid = first["id"]
+    old = urlsplit(first["version_url"]).path.rsplit("/", 1)[-1]
+    second = upload(client, keys["author"], "next.html", b"<p>New copy</p>", aid).json()
+    new = urlsplit(second["version_url"]).path.rsplit("/", 1)[-1]
+    with store._conn(write=True) as db:
+        db.execute("UPDATE drive_versions SET saved_at=NULL WHERE version_id=?", (old,))
+
+    viewer = client.get(f"/a/{aid}")
+    assert f'data-version-time="{old}" hidden' in viewer.text
+    assert f'data-version-time="{new}" datetime=' in viewer.text
+    marker = page_marker(client, f"/a/{aid}")
+    endpoint = f"/a/{aid}/version-dates"
+    headers = {"X-Workspace-Session": marker}
+    assert client.get(endpoint).status_code == 409
+    calls["operations"].clear()
+    dates = client.get(endpoint, headers=headers)
+    assert dates.status_code == 200 and dates.headers["cache-control"] == "no-store"
+    assert dates.json()[old] == "2025-01-08T15:40:00Z"
+    assert dates.json()[new] != dates.json()[old]
+    assert len([path for _, _, path in calls["operations"] if path.endswith("/revisions")]) == 1
+    assert client.get(endpoint, headers=headers).json() == dates.json()
+    assert len([path for _, _, path in calls["operations"] if path.endswith("/revisions")]) == 1
+    assert f'data-version-time="{old}" datetime="2025-01-08T15:40:00Z"' in client.get(f"/a/{aid}").text
+    login(client, "denied")
+    assert client.get(endpoint, headers=headers).status_code == 409
+    denied_marker = page_marker(client, f"/a/{disk['id']}")
+    assert client.get(endpoint, headers={"X-Workspace-Session": denied_marker}).status_code == 403
+
+
 def test_workspace_pin_placement_keeps_displayed_version_across_replace_and_publication(env):
     from agent_artifacts.review_submissions import ReviewSubmission
 

@@ -18,6 +18,7 @@
   const strip = panel.querySelector(".strip");
   const stripButton = strip.querySelector("button");
   const list = panel.querySelector(".history-list");
+  const loadDates = historyDates(list, live.dataset.artifact, live.dataset.workspaceMarker);
   const capture = panel.querySelector(".history-capture");
   const latestButton = panel.querySelector(".history-latest");
   const fold = panel.querySelector(".fold");
@@ -73,7 +74,6 @@
     const current = links.find(link => link.getAttribute("href") === base + revision);
     for (const link of links) {
       link.classList.toggle("cur", link === current);
-      link.querySelector(".tx .st").hidden = link.dataset.filename === current?.dataset.filename;
       if (link === current) link.setAttribute("aria-current", "true");
       else link.removeAttribute("aria-current");
     }
@@ -143,6 +143,7 @@
     document.dispatchEvent(new CustomEvent("aa:history"));
     markVersion(list, live.dataset.version);
     show("list");
+    loadDates();
     if (announcedLatest !== latest || !list.querySelector("a")) read(live.dataset.version, false);
   }
 
@@ -251,6 +252,7 @@
       }
       clearLoadingRow();
       list.replaceChildren(...[...entries.children].map(node => document.importNode(node, true)));
+      loadDates();
     } catch {
       if (request !== controller || (controller.signal.aborted && controller.signal.reason !== "timeout")) return;
       clearLoadingRow();
@@ -286,6 +288,7 @@
   document.addEventListener("aa:version-list", event => {
     announcedLatest = latest = event.detail.dataset.latest;
     list.replaceChildren(...event.detail.children);
+    localDates.apply(list);
   });
 
   toggle.addEventListener("click", open);

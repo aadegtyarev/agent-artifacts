@@ -72,6 +72,11 @@ def seeded_workspace():
                                 anchor=None, kind='reply', of_n=posted[0].n)
                 store.publish(aid, 'fixture-peer', author='Colleague', text=None,
                     submission=ReviewSubmission('author', str(i) * 22, dest.rsplit('/', 1)[-1], False))
+            with store._conn(write=True) as db:
+                db.executemany("UPDATE drive_versions SET saved_at=? WHERE version_id=?", [
+                    (store.clock() - (len(versions) - i - 1) * 14400, version.rsplit('/', 1)[-1])
+                    for i, version in enumerate(versions)
+                ])
             store.agent_reply(aid, posted[0].n, 'Later answer not in history', 'wrote', owner='agent-author')
             image_paths = []
             image = upload(client, keys['author'], 'picture.png', fixture_png((100, 125, 180)), project=project.id).json()

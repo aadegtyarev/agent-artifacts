@@ -90,7 +90,7 @@
       <button type="button" class="chev fold" aria-label="Close panel">{{ icon.down() }}</button>
     </div>
     <div class="history-list" data-latest="{{ latest_version or '' }}">
-      {{ history_rows(a.id, versions, version_id, latest_version, a.name) }}
+      {{ history_rows(a.id, versions, version_id, latest_version) }}
     </div>
     <div class="history-capture" hidden></div>
   </div>

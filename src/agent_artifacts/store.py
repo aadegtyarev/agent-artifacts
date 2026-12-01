@@ -384,6 +384,10 @@ def _migrate_to_v23(db: sqlite3.Connection) -> None:
     db.execute("ALTER TABLE drafts ADD COLUMN accept_replies INTEGER")
 
 
+def _migrate_to_v24(db: sqlite3.Connection) -> None:
+    db.execute("ALTER TABLE drive_versions ADD COLUMN saved_at REAL")
+
+
 def _repair_comment_seq(db: sqlite3.Connection) -> None:
     """A counter behind its comments (added to a database that had comments,
     or comments written by an older version after a rollback) would hand out
@@ -422,6 +426,7 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v21,
     _migrate_to_v22,
     _migrate_to_v23,
+    _migrate_to_v24,
 )
 
 
@@ -1286,8 +1291,10 @@ class Store:
                 )
             version_id = secrets.token_urlsafe(16)
             db.execute(
-                "INSERT INTO drive_versions VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (version_id, new_id, revision.file_id, revision.revision_id, name, kind, size),
+                "INSERT INTO drive_versions "
+                "(version_id, artifact_id, file_id, revision_id, name, kind, size, saved_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (version_id, new_id, revision.file_id, revision.revision_id, name, kind, size, now),
             )
             db.execute("DELETE FROM drive_attempts WHERE operation_id = ?", (operation_id,))
         return replace(artifact, version_id=version_id)
