@@ -27,10 +27,17 @@
   let exact = null;
   let exactPins = null;
   let latest = null;
-  let liveLabel = "";
+  let liveNumber = "";
   let liveDownload = "";
   let tab = "list";
   let pos = "m";
+
+  function showNumber(number) {
+    const label = $("viewer-version");
+    label.dataset.number = number;
+    label.querySelector(".version-text").textContent = `· Version ${number}`;
+    label.querySelector(".version-compact").textContent = `· v${number}`;
+  }
 
   function expanded() {
     return !panel.hidden && (desk.matches ? !document.body.classList.contains("comments-folded") : pos !== "strip");
@@ -71,7 +78,7 @@
     frame.hidden = false;
     stage.classList.toggle("zooms", Boolean(live.dataset.pin));
     delete stage.dataset.history;
-    $("viewer-version").textContent = liveLabel;
+    showNumber(liveNumber);
     if (download) download.href = liveDownload;
     toggle.setAttribute("aria-pressed", "false");
     document.dispatchEvent(new CustomEvent("aa:history", { detail: { openLatest } }));
@@ -88,7 +95,7 @@
       return;
     }
     previousFocus = document.activeElement;
-    liveLabel = $("viewer-version").textContent;
+    liveNumber = $("viewer-version").dataset.number;
     liveDownload = download?.getAttribute("href") || "";
     latest = null;
     pos = "m";
@@ -121,7 +128,7 @@
     frame.hidden = true;
     stage.classList.toggle("zooms", Boolean(metadata.pin));
     stage.prepend(exact);
-    $("viewer-version").textContent = `· Version ${metadata.number}`;
+    showNumber(metadata.number);
     if (download) download.href = base + revision + "/download";
     show("comments");
     historyPins({ panel, discussion: capture, content: exact, pinType: metadata.pin, saved: pins,

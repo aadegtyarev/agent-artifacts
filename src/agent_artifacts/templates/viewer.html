@@ -5,7 +5,7 @@
 {% block body %}
 <header>
   <div class="name">
-    {%- set version_label %}{% if version_id %}<span class="version-label" id="viewer-version">· Version {{ version_number }}</span>{% endif %}{% endset %}
+    {%- set version_label %}{% if version_id %}<span class="version-label" id="viewer-version" data-number="{{ version_number }}"><span class="version-text">· Version {{ version_number }}</span><span class="version-compact" aria-hidden="true">· v{{ version_number }}</span></span>{% endif %}{% endset %}
     <h1 title="{{ a.title }}">{{ a.title }}</h1>
     {%- if in_project %}
     {#- In a project: its title, which opens the list of its files below. #}

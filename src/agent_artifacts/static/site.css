@@ -524,7 +524,12 @@ body.account-dashboard { height: auto; min-height: var(--viewport-height); }
   .toast { left: 12px; right: calc(12px + var(--panel-width)); bottom: 20px; }
   body.comments-folded .toast { right: 12px; }
 }
-@media (max-width: 360px) { .version-label { font-size: 12px; } }
+@media (max-width: 360px) {
+  .version-label { position: relative; }
+  .version-compact { display: inline; }
+  .version-text { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+}
 @media (max-width: 899px) {
   .desk-viewer { display: none !important; }
   .strip:has(.add-comment) { flex-wrap: wrap; justify-content: space-between; }
@@ -666,6 +671,7 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
    height as the line it replaces; the title is cut, the chevron stays. */
 .meta.pm { display: flex; align-items: baseline; gap: 5px; overflow: visible; }
 .version-label { flex: none; color: var(--muted); }
+.version-compact { display: none; }
 .deadline-meta .version-label { margin-left: 5px; }
 .pmeta { position: relative; display: flex; align-items: center; gap: 4px; max-width: 100%;
   min-width: 0; height: auto; padding: 0; color: var(--blue); background: none; border: 0;

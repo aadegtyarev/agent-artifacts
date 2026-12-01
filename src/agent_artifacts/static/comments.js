@@ -2480,7 +2480,10 @@
       if (versionLink) versionLink.href = `/a/${artifact}/versions/${nextVersion}`;
       const label = $("viewer-version");
       const freshLabel = fresh.getElementById("viewer-version");
-      if (label && freshLabel) label.textContent = freshLabel.textContent;
+      if (label && freshLabel) {
+        label.dataset.number = freshLabel.dataset.number;
+        label.replaceChildren(...freshLabel.childNodes);
+      }
       const download = $("share-download");
       if (download) download.href = `/a/${artifact}/versions/${nextVersion}/download`;
       const link = $("image-link");
