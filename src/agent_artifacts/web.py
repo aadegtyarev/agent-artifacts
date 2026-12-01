@@ -82,7 +82,7 @@ from .store import (
     Store,
     TooMany,
 )
-from .version_history import read_version_history, read_version_index
+from .version_history import read_version_history, read_version_index, record_version_dates
 from .workspace_auth import ACCOUNT_ENTRY_PATHS, WorkspaceAuth, WorkspaceAuthStore, same_origin
 from .workspace_drive import DriveGrantRequired, WorkspaceDrive
 
@@ -738,6 +738,35 @@ def create_app(
             return None
         return store.get_drive_version(request.path_params["id"], request.path_params["version"])
 
+    async def version_dates(request: Request) -> Response:
+        snapshot = live(request.path_params["id"])
+        if delegated is None or snapshot is None or snapshot[1] is None:
+            return error(404, "not_found", "File not found.")
+        a, revision = snapshot
+        marker = request.headers.getlist("x-workspace-session")
+        if len(marker) != 1 or not hmac.compare_digest(
+            marker[0].encode("utf-8"), request.state.workspace_marker.encode("ascii"),
+        ):
+            return error(409, "workspace_session_changed", "Reload this page after signing in.")
+
+        def dates() -> dict:
+            file_id = revision.file_id
+            control = DriveReadControl(time.monotonic() + _DRIVE_READ_BUDGET_SECONDS)
+            with delegated.open(request.state.workspace_identity.subject, control=control) as storage:
+                storage.check_read_access(file_id, control=control)
+                versions, _ = read_version_index(store, a.id, authorized_file_id=file_id)
+                if any(version.saved_at is None for version in versions):
+                    record_version_dates(store, a.id, file_id, storage.revision_dates(file_id, control=control))
+                    versions, _ = read_version_index(store, a.id, authorized_file_id=file_id)
+                return {version.version_id: iso(version.saved_at)
+                        for version in versions if version.saved_at is not None}
+
+        try:
+            values = await run_in_threadpool(dates)
+        except DriveError as exc:
+            return drive_failure(request, exc)
+        return JSONResponse(values)
+
     async def version_view(request: Request) -> Response:
         snapshot = version_snapshot(request)
         if snapshot is None:
@@ -888,6 +917,7 @@ def create_app(
             Route("/a/{id:artifact_id}", view),
             Route("/a/{id:artifact_id}/raw", raw),
             Route("/a/{id:artifact_id}/download", download),
+            Route("/a/{id:artifact_id}/version-dates", version_dates),
             Route("/a/{id:artifact_id}/versions/{version:artifact_id}", version_view),
             Route("/a/{id:artifact_id}/versions/{version:artifact_id}/raw", version_raw),
             Route("/a/{id:artifact_id}/versions/{version:artifact_id}/download", version_download),

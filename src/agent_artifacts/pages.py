@@ -43,7 +43,7 @@ def _static_url(name: str) -> str:
     return f"/static/{name}?v={digest}"
 
 
-_env.globals["kind_of"] = kinds.get
+_env.globals.update(kind_of=kinds.get, iso=iso)
 
 _env.globals["static"] = {
     n: _static_url(n)

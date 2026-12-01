@@ -19,6 +19,7 @@ class DriveVersion:
     name: str
     kind: str
     size: int
+    saved_at: float | None = None
 
 
 @dataclass(frozen=True)
@@ -62,7 +63,7 @@ def _version_index(
     db: sqlite3.Connection, artifact_id: str, file_id: str, now: float,
 ) -> tuple[tuple[DriveVersion, ...], str | None]:
     rows = db.execute(
-        "SELECT v.version_id, v.name, v.kind, v.size, "
+        "SELECT v.version_id, v.name, v.kind, v.size, v.saved_at, "
         "v.revision_id=r.revision_id AND v.name=a.name AND v.kind=a.kind AND v.size=a.size "
         "FROM visible_artifacts a JOIN drive_refs r ON r.artifact_id=a.id "
         "JOIN drive_versions v ON v.artifact_id=a.id AND v.file_id=r.file_id "
@@ -70,9 +71,9 @@ def _version_index(
         "ORDER BY v.rowid DESC",
         (artifact_id, file_id, now),
     ).fetchall()
-    versions = tuple(DriveVersion(*row[:4]) for row in rows)
+    versions = tuple(DriveVersion(*row[:5]) for row in rows)
     # Match the live version's tie-break for repeated identical snapshots.
-    latest = next((row[0] for row in rows if row[4]), None)
+    latest = next((row[0] for row in rows if row[5]), None)
     return versions, latest
 
 
@@ -82,6 +83,16 @@ def read_version_index(
     """List facts for the already authorized Drive file."""
     with store._conn() as db:
         return _version_index(db, artifact_id, authorized_file_id, store.clock())
+
+
+def record_version_dates(store: Store, artifact_id: str, file_id: str, dates: dict[str, float]) -> None:
+    if dates:
+        with store._conn(write=True) as db:
+            db.executemany(
+                "UPDATE drive_versions SET saved_at=? WHERE artifact_id=? AND file_id=? "
+                "AND revision_id=? AND saved_at IS NULL",
+                ((saved_at, artifact_id, file_id, revision_id) for revision_id, saved_at in dates.items()),
+            )
 
 
 def read_version_history(

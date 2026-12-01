@@ -47,10 +47,47 @@ const historyPins = ({ panel, discussion, content, pinType, saved, signal, focus
   place.drawPins();
 };
 
+const historyDates = (list, artifact, marker) => {
+  let loading = false;
+  const remembered = new Map();
+
+  function applyDates() {
+    for (const time of list.querySelectorAll("time[data-version-time]:not([datetime])")) {
+      const value = remembered.get(time.dataset.versionTime);
+      if (value) {
+        time.dateTime = value;
+        time.textContent = value.slice(0, 16).replace("T", " ") + " UTC";
+        time.hidden = false;
+      }
+    }
+    localDates.apply(list);
+  }
+
+  return async () => {
+    applyDates();
+    const missing = [...list.querySelectorAll("time[data-version-time]:not([datetime])")]
+      .map(time => time.dataset.versionTime).filter(id => !remembered.has(id));
+    if (loading || !marker || !missing.length) return;
+    loading = true;
+    try {
+      const response = await fetch(`/a/${artifact}/version-dates`, {
+        headers: {"X-Workspace-Session": marker}, cache: "no-store", redirect: "error",
+      });
+      if (!response.ok) return;
+      const dates = await response.json();
+      for (const id of missing) remembered.set(id, null);
+      for (const [id, value] of Object.entries(dates)) remembered.set(id, value);
+      applyDates();
+    } catch { /* The version list works while dates are unavailable. */ }
+    finally { loading = false; }
+  };
+};
+
 (() => {
   const panel = document.getElementById("version-history");
   if (!panel) return;
   const versions = panel.querySelector(".history-versions");
+  historyDates(versions, panel.dataset.artifact, panel.dataset.workspaceMarker)();
   const current = versions.querySelector('[aria-current="page"]');
   if (current) {
     const item = current.getBoundingClientRect(), list = versions.getBoundingClientRect();

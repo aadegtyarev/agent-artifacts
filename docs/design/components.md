@@ -384,6 +384,9 @@ room for the project name. The list shares the panel's scroll area and uses the
 standard row and selected state. Use the same panel divider on desktop and
 the same sheet grip on a phone. Opening the list uses the versions already
 included with the file while any known update is checked in the background.
+Each row shows the version number and its date and time in the browser's
+time zone. The latest row shows **Latest**. The filename is used for
+downloading the revision. Older dates may arrive after the list opens.
 
 Choosing an older version highlights its row immediately and shows
 **Loading…** at the right. Repeating the same selection during that request
