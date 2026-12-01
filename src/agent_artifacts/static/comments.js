@@ -159,6 +159,7 @@
         too_many_comments: "This file cannot hold more comments. Remove a new comment and try again.",
         too_many_replies: "This comment cannot hold more replies. Remove a reply and try again.",
         review_conflict: "This review may already be closed. Reload to check.",
+        draft_review_changed: "The agent replied again. Check the latest reply.",
         review_unavailable: "This version or review is no longer available here.",
         drive_read_only: "Closing reviews is paused. You can still send feedback.",
       };
@@ -305,7 +306,15 @@
   const lostClass = (it) => (away(it) ? " away" : lost(it) && !page.off ? " lost" : "");
 
   // Where an item is, in a few words.
+  function draftVersionNote(it) {
+    if (!it.draft || !it.anchor || !sheet.dataset.version) return null;
+    if (!it.d.version) return "Pin version unknown";
+    return it.d.version === sheet.dataset.version ? null : "Pinned on another version";
+  }
+
   function where(it) {
+    const versionNote = draftVersionNote(it);
+    if (versionNote) return versionNote.toLowerCase();
     if (!it.anchor) return "about the whole file";
     if (it.anchor.type === "point") return "on the image";
     return it.anchor.text ? `“${short(it.anchor.text, 24)}”` : "on the page";
@@ -915,7 +924,9 @@
     if (editing) bd.append(...editor(it.d));
     else {
       bd.append(el("div", "text", it.text));
-      if (lost(it)) bd.append(el("span", `st${lostClass(it)}`, page.off ? `on ${where(it)}` : `${lostText(it)} · ${where(it)}`));
+      const versionNote = draftVersionNote(it);
+      if (versionNote) bd.append(el("span", "st", versionNote));
+      else if (lost(it)) bd.append(el("span", `st${lostClass(it)}`, page.off ? `on ${where(it)}` : `${lostText(it)} · ${where(it)}`));
       const acts = el("div", "acts");
       acts.append(button("Edit", () => startEdit(it.d)), button("Delete", () => deleteDraft(it.d)));
       bd.append(acts);
@@ -963,12 +974,18 @@
     else if (it.pend) bd.append(el("span", "ref", "Awaiting approval · not sent to the agent"));
     head.append(miniPin(it), bd);
     out.push(head);
+    const earlier = model.earlierAccept(c.n);
+    if (earlier?.accept_replies === 0) out.push(el("p", "note", "Accept was drafted before the latest reply."));
+    let answerNumber = 0;
     for (const [i, r] of c.replies.entries()) {
       const m = el("div", `msg${!r.mine && !r.agent ? " colleague-reply" : ""}`);
       const rb = el("div", "bd");
       const rw = el("span", "who", r.agent ? "Agent" : r.mine ? "You" : r.author);
       rw.append(el("span", "when", when(r.created_at)));
       rb.append(rw, publishedText(r.text, `${c.n}:${i}`));
+      if (r.agent && ++answerNumber === earlier?.accept_replies) {
+        rb.append(el("span", "ref", "Accept drafted for this reply"));
+      }
       const av = r.agent ? el("span", "ai") : el("span", `av${r.mine ? " own" : ""}`, model.initial(r.author));
       if (r.agent) av.append(mark("star"));
       m.append(av, rb);
@@ -1029,7 +1046,7 @@
 
   // A row's second line, with where its pin is when that is not shown.
   function status(it) {
-    return model.status(it, lost(it) && !page.off ? lostText(it) : null);
+    return model.status(it, draftVersionNote(it) || (lost(it) && !page.off ? lostText(it) : null));
   }
 
   function row(it, line) {
@@ -1110,13 +1127,13 @@
   // --- Pins ----------------------------------------------------------------------
   // What is drawn: the listed items with a pin here, and the new draft's spot.
   function pinList() {
-    const shown = items().filter((it) => pinnable(it.anchor)).map((it) => ({
+    const shown = items().filter((it) => pinnable(it.anchor) && !draftVersionNote(it)).map((it) => ({
       key: it.key, label: it.label, anchor: it.anchor, tone: it.tone, fill: it.fill, badge: it.badge,
       history: it.c?.pin_history,
       lit: S.sel === it.key && (S.view === "item"
         || (S.view === "list" && (desk.matches || S.pos !== "strip"))),
     }));
-    if (S.compose && pinnable(S.compose.anchor)) {
+    if (S.compose && pinnable(S.compose.anchor) && (!sheet.dataset.version || S.compose.version === sheet.dataset.version)) {
       shown.push({ key: "new", label: "", anchor: S.compose.anchor, tone: "own", fill: "line", badge: "", lit: true });
     }
     return shown;
@@ -1583,11 +1600,16 @@
   // A decision replaces the person's earlier one on the comment (the server
   // does the same); Undo deletes it at once.
   let deciding = false;
+  function decisionDraft(c, kind) {
+    const draft = { kind, of: c.n };
+    if (kind === "accept") draft.accept_replies = c.replies.filter(r => r.agent).length;
+    return draft;
+  }
   async function decide(c, kind) {
     if (deciding) return;
     deciding = true;
     try {
-      const draft = await call("POST", "/drafts", { author: name, kind, of: c.n });
+      const draft = await call("POST", "/drafts", { author: name, ...decisionDraft(c, kind) });
       changed();
       S.drafts = S.drafts.filter((d) => isComment(d) || d.of !== c.n || d.kind === "reply");
       S.drafts.push(draft);
@@ -1612,7 +1634,7 @@
   // the server makes all of them or none. One Undo takes them all back.
   async function acceptAll() {
     if (deciding || sending) return;
-    const decisions = acceptable().map(([c, kind]) => ({ kind, of: c.n }));
+    const decisions = acceptable().map(([c, kind]) => decisionDraft(c, kind));
     if (!decisions.length) return;
     deciding = true;
     // A load already on its way would bring the drafts from before.
@@ -1627,6 +1649,8 @@
       deciding = false;
     }
     changed();
+    const replaced = new Set(made.map(d => d.of));
+    S.drafts = S.drafts.filter(d => isComment(d) || d.kind === "reply" || !replaced.has(d.of));
     S.drafts.push(...made);
     render();
     const approved = made.filter((d) => d.kind === "approve").length;
@@ -1936,6 +1960,7 @@
       return;
     }
     const area = closing ? fields.finalNote : fields.general;
+    const version = S.reviewState && sheet.dataset.version;
     sending = true;
     area.readOnly = true;
     paintSubmission(closing);
@@ -1953,8 +1978,7 @@
       // Omitted when empty: the review is then the drafts alone.
       if (general.trim()) payload.text = general;
       if (S.toAgent && !closing) payload.agent = true;
-      if (S.reviewState && sheet.dataset.version) {
-        const version = sheet.dataset.version;
+      if (S.reviewState && version) {
         const kind = closing ? "close" : "finish";
         const scope = JSON.stringify([version, payload]);
         if (S.submissions[kind]?.scope !== scope) S.submissions[kind] = { id: newRandomId(), scope };
@@ -2273,9 +2297,7 @@
   // itself. The new file's time is taken from the next answer.
   let showing = false;
 
-  const hasReviewChanges = () => reviewCount() || fields.general.value.trim() || fields.finalNote.value.trim() ||
-    (S.compose && fields.compose.value.trim()) || fields.reply.value.trim() || S.edit || sending ||
-    S.finishRequest?.state === "pending";
+  const holdingInput = () => sending || Object.values(fields).includes(document.activeElement);
 
   let refreshRetry = null;
   let refreshTimer = null;
@@ -2288,7 +2310,7 @@
       refreshTimer = null;
       if (!refreshRetry || document.visibilityState !== "visible") return;
       if (Date.now() < refreshRetry.at) { armRefreshRetry(); return; }
-      if (hasReviewChanges() || Object.values(fields).includes(document.activeElement)) {
+      if (holdingInput()) {
         refreshRetry.at = Date.now() + 3000;
         armRefreshRetry();
       } else return showNewFile(true);
@@ -2345,7 +2367,7 @@
         { error: true, ms: 10000 });
       return;
     }
-    if (automatic && (hasReviewChanges() || Object.values(fields).includes(document.activeElement))) {
+    if (automatic && holdingInput()) {
       retryFileRefresh();
       return;
     }
@@ -2356,16 +2378,12 @@
         toast("Could not load the new file. Try again.", { error: true });
         return;
       }
-      if (nextVersion !== sheet.dataset.version && hasReviewChanges()) {
-        toast("Send or discard your draft review before showing the new version.", { error: true });
-        return;
-      }
       nextRaw = `/a/${artifact}/versions/${nextVersion}/raw`;
     }
     if ((!content && !img) || !sheetThere || sheetThere.dataset.kind !== sheet.dataset.kind) {
       const editing = S.edit && draftById(S.edit);
-      if ((S.compose && fields.compose.value) || fields.reply.value ||
-          (editing && fields.edit.value !== editing.text)) {
+      if ((S.compose && fields.compose.value) || fields.reply.value || fields.general?.value ||
+          fields.finalNote?.value || (editing && fields.edit.value !== editing.text)) {
         toast("Save or discard your changes before showing the new file", { error: true, ms: 6000 });
         return;
       }

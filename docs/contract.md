@@ -830,7 +830,14 @@ is unchanged; if the viewer or replaceable content is unavailable or the kind
 changed, it reloads the page. Once the person chooses **Show**, a temporary
 viewer request failure is retried with backoff while the tab is visible.
 The displayed file stays in place while retrying. Automatic retries wait
-while the person edits or has a draft review.
+while someone is typing or publishing a review. For a replacement of the same
+kind, **Show** keeps the discussion, saved drafts and text in open fields.
+A draft pin stays with the version where it was placed and is marked in the
+list while another version is showing. **Show** sends no comments or decisions.
+An acceptance applies to the agent answer the person saw. A newer agent reply
+puts the thread back under Need you and leaves the earlier acceptance visible
+with its original answer. Publishing other drafts retains that acceptance
+until the person chooses a new decision or its draft expires.
 
 **Failures.** Comment errors use local, action-specific copy, never the server
 message. Network failures, rate limits, known limits and missing objects include

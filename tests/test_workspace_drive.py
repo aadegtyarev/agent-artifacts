@@ -293,6 +293,12 @@ def test_workspace_pin_placement_keeps_displayed_version_across_replace_and_publ
                        json={"text": "Whole file", "version": first}).status_code == 400
     created = client.post(path + "/drafts", headers=headers, json=placed | {"version": first})
     assert created.status_code == 201, created.text
+    draft = created.json()
+    assert draft["version"] == first
+    assert client.get(path + "/drafts", headers=headers).json() == [draft]
+    edited = client.patch(path + "/drafts/" + draft["id"], headers=headers,
+                          json={"text": "Edited on the same origin"})
+    assert edited.status_code == 200 and edited.json()["version"] == first
     result = client.post(path + "/review", headers=headers, json={"agent": False})
     assert result.status_code == 201, result.text
     number = result.json()[0]["n"]
