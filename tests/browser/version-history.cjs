@@ -136,7 +136,8 @@ async function checkMarker(frame, count, { dot }) {
         const legacyDate = touch && colorScheme === 'dark' && text === 'larger';
         const dateUrl = origin + fixture.stable + '/version-dates';
         const oldId = fixture.old.split('/').at(-1);
-        let releaseDates;
+        const datesRequest = legacyDate ? p.waitForRequest(dateUrl) : null;
+        let releaseDates, dateRequests = 0;
         if (legacyDate) {
           const datesGate = new Promise(resolve => { releaseDates = resolve; });
           await p.route(origin + fixture.stable, route => {
@@ -151,11 +152,13 @@ async function checkMarker(frame, count, { dot }) {
           }, {times: 1});
           await p.route(dateUrl, async route => {
             assert(route.request().headers()['x-workspace-session']);
+            if (++dateRequests === 1) return route.fulfill({status: 503});
             await datesGate;
             await route.fulfill({json: {[oldId]:'2025-01-08T15:40:00Z'}});
-          }, {times: 1});
+          });
         }
         await click(latest); await p.waitForURL(origin + fixture.stable);
+        await datesRequest;
         assert.equal(await p.frameLocator('#frame').locator('#spot').textContent(), 'New version');
         const currentFrame = p.frames().find(f => f !== p.mainFrame() && new URL(f.url()).pathname === fixture.latest + '/raw');
         const currentMark = await checkMarker(currentFrame, 6, { dot: true });
@@ -185,7 +188,6 @@ async function checkMarker(frame, count, { dot }) {
         p.on('request', request => {
           if (new URL(request.url()).searchParams.has('pane')) paneRequests.push(request.url());
         });
-        const datesRequest = legacyDate ? p.waitForRequest(dateUrl) : null;
         await click(toolbar);
         const pane = p.locator('#viewer-history');
         const first = pane.getByRole('link', {name: /^Version 1(?: |$)/});
@@ -193,13 +195,13 @@ async function checkMarker(frame, count, { dot }) {
         await first.waitFor();
         if (datesRequest) {
           try {
-            await datesRequest;
             assert.equal(await first.locator('time').getAttribute('datetime'), null);
           } finally {
             releaseDates();
           }
           await first.locator('time[datetime="2025-01-08T15:40:00Z"]').waitFor();
           assert.equal(await first.locator('time').textContent(), 'Jan 8, 2025, 18:40');
+          assert.equal(dateRequests, 2, 'The viewer retries without choosing a version');
         }
         assert.equal(await pane.locator('.history-list .it').filter({hasText: /\.html/}).count(), 0);
         assert.match(await second.locator('time').textContent(), /\d{2}:\d{2}/);

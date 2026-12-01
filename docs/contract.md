@@ -661,7 +661,8 @@ displayed file. If loading fails, the viewer restores that file's selection
 and offers **Retry**. The opened viewer includes the version list from the
 same authorized Drive file. Version rows show the saved date and time in the
 browser's time zone. Missing timestamps on earlier revisions are retrieved
-from authorized Drive metadata in the background. The version download uses
+from authorized Drive metadata in the background when the viewer opens.
+A transient failure is retried once. The version download uses
 its recorded filename. A historical selection reads the protected
 review capture and the exact file in parallel. The capture request verifies
 Drive access and revision metadata without fetching the file bytes.

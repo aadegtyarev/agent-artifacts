@@ -386,7 +386,8 @@ the same sheet grip on a phone. Opening the list uses the versions already
 included with the file while any known update is checked in the background.
 Each row shows the version number and its date and time in the browser's
 time zone. The latest row shows **Latest**. The filename is used for
-downloading the revision. Older dates may arrive after the list opens.
+downloading the revision. Missing dates start loading with the viewer and
+are filled in as they arrive. A temporary failure is retried in the background.
 
 Choosing an older version highlights its row immediately and shows
 **Loading…** at the right. Repeating the same selection during that request

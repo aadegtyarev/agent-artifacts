@@ -49,6 +49,8 @@ const historyPins = ({ panel, discussion, content, pinType, saved, signal, focus
 
 const historyDates = (list, artifact, marker) => {
   let loading = false;
+  let retryScheduled = false;
+  let retried = false;
   const remembered = new Map();
 
   function applyDates() {
@@ -63,24 +65,39 @@ const historyDates = (list, artifact, marker) => {
     localDates.apply(list);
   }
 
-  return async () => {
+  function retry() {
+    if (retried) return;
+    retried = retryScheduled = true;
+    setTimeout(() => {
+      retryScheduled = false;
+      refresh();
+    }, 1000);
+  }
+
+  async function refresh() {
     applyDates();
     const missing = [...list.querySelectorAll("time[data-version-time]:not([datetime])")]
       .map(time => time.dataset.versionTime).filter(id => !remembered.has(id));
-    if (loading || !marker || !missing.length) return;
+    if (loading || retryScheduled || !marker || !missing.length) return;
     loading = true;
     try {
       const response = await fetch(`/a/${artifact}/version-dates`, {
-        headers: {"X-Workspace-Session": marker}, cache: "no-store", redirect: "error",
+        headers: {"X-Workspace-Session": marker}, cache: "no-store", redirect: "manual",
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        if (response.status === 408 || response.status >= 500) retry();
+        return;
+      }
       const dates = await response.json();
+      retried = false;
       for (const id of missing) remembered.set(id, null);
       for (const [id, value] of Object.entries(dates)) remembered.set(id, value);
       applyDates();
-    } catch { /* The version list works while dates are unavailable. */ }
-    finally { loading = false; }
-  };
+    } catch {
+      retry();
+    } finally { loading = false; }
+  }
+  return refresh;
 };
 
 (() => {

@@ -288,7 +288,7 @@
   document.addEventListener("aa:version-list", event => {
     announcedLatest = latest = event.detail.dataset.latest;
     list.replaceChildren(...event.detail.children);
-    localDates.apply(list);
+    loadDates();
   });
 
   toggle.addEventListener("click", open);
@@ -345,4 +345,5 @@
       close();
     }
   });
+  loadDates();
 })();
