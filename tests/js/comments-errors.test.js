@@ -111,7 +111,7 @@ test('comment polling asks about the displayed version without adopting head', a
 test('saving a placed pin sends the version kept with the spot, not the new head', async () => {
   const old = 'a'.repeat(22), next = 'b'.repeat(22), requests = [];
   const field = { value: '', focus() {} }, anchor = { type: 'point', x: .1, y: .4 };
-  const c = { S: { mode: true, drafts: [], pos: 'm' }, fields: { compose: field },
+  const c = { historyOpen: () => false, S: { mode: true, drafts: [], pos: 'm' }, fields: { compose: field },
     pinVersion: old, sheet: { dataset: { version: old } }, savingDraft: false,
     name: 'Viewer', sendButton: {}, go() {}, revealSoon() {}, changed() {}, render() {},
     strip: { classList: { add() {}, remove() {} } },
@@ -182,6 +182,7 @@ test('stale Workspace review sends the page marker, preserves text and never ret
 });
 
 function refreshAction(context) {
+  context.historyOpen = () => false;
   context.document.addEventListener ??= () => {};
   context.setTimeout ??= setTimeout;
   context.clearTimeout ??= clearTimeout;

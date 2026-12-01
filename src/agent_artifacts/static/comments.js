@@ -15,6 +15,8 @@
   const toggle = $("comments-toggle");
   const panelHandle = $("panel-handle");
   const stage = sheet.closest(".stage");
+  const historyOpen = () => stage.hasAttribute("data-history");
+  const visibleSheet = () => historyOpen() ? $("viewer-history") : sheet;
   const strip = $("sheet-strip");
   const stripText = $("strip-text");
   const grip = $("sheet-grip");
@@ -41,6 +43,7 @@
   const UNDO_MS = 5000;
   const desktopPanel = () => desk.matches;
   function foldPanel(folded) {
+    panelHandle.setAttribute("aria-controls", historyOpen() ? "viewer-history" : "comments");
     if (folded && sheet.contains(document.activeElement)) (document.body.classList.contains("full") ? $("float-button") : toggle).focus({ preventScroll: true });
     document.body.classList.toggle("comments-folded", folded);
     panelHandle.setAttribute("aria-expanded", String(!folded));
@@ -520,13 +523,21 @@
     if (typeof message === "string") toast(message, { error, ms: error ? 10000 : 2500 });
   });
 
+  document.addEventListener("aa:workspace-session", (event) => {
+    sessionChanged = true;
+    signedOut = event.detail.signedOut;
+    showSessionNotice();
+  });
+  document.addEventListener("aa:sheet", dockToast);
+
   // On a phone right above the sheet, or under the header when the sheet
   // takes the whole height; beside the panel the style sheet places it.
   function dockToast() {
     toastBox.style.top = "";
     toastBox.style.bottom = "";
     if (desk.matches) return;
-    if (!sheet.hidden && S.pos === "f") {
+    const shown = visibleSheet();
+    if (!shown.hidden && shown.dataset.pos === "f") {
       const header = document.querySelector("body > header");
       let top = header && header.getClientRects().length ? header.getBoundingClientRect().bottom : 0;
       // In full screen, under the floating menu button when it is up there.
@@ -538,7 +549,7 @@
       toastBox.style.bottom = "auto";
       return;
     }
-    const top = sheet.hidden ? window.innerHeight : sheet.getBoundingClientRect().top;
+    const top = shown.hidden ? window.innerHeight : shown.getBoundingClientRect().top;
     toastBox.style.bottom = `${Math.max(0, window.innerHeight - top) + 8}px`;
   }
 
@@ -547,6 +558,7 @@
 
   // --- Drawing -------------------------------------------------------------------
   function render() {
+    if (historyOpen()) return;
     // A field with the focus is put back with its caret after the redraw,
     // and a group's title line with the focus gets it back.
     const active = document.activeElement;
@@ -1168,6 +1180,7 @@
   // view, the sheet stays; otherwise it opens its item. On the new draft's
   // pin, its field.
   function tapPin(key) {
+    if (historyOpen()) return;
     const folded = desktopPanel() && document.body.classList.contains("comments-folded");
     if (key !== "new" && itemOf(key) && protectRetainedCompose()) return;
     if (folded) setPanel(true);
@@ -1207,8 +1220,8 @@
   // line on: nothing above it may call render() while the script first runs.
   const { page, drawPins, fitPins, reveal, revealSoon, syncPicking } = commentsPins({
     pinType, image, imageBox, imageLink: $("image-link"), pinLayer, frame,
-    pins: pinList,
-    picking: () => S.mode && (!dialog || dialog.hidden),
+    pins: () => historyOpen() ? [] : pinList(),
+    picking: () => !historyOpen() && S.mode && (!dialog || dialog.hidden),
     onPin: tapPin,
     onSpot: place,
     onEscape: escape,
@@ -1216,7 +1229,7 @@
       if (!dialog || dialog.hidden) setMode(true);
     },
     desktop: desk,
-    onBlank: blank,
+    onBlank: () => { if (!historyOpen()) blank(); },
     // What the frame was last told is kept, see keptChanged.
     hold: () => { kept = keeps(); return !kept; },
     // The list and the item say which spots were not found; a field being
@@ -1229,6 +1242,22 @@
   // Settings (menu-dialogs.js) changed how pins look: drawn again, and the
   // page's frame told.
   document.addEventListener("aa:look", () => drawPins());
+  let foldedBeforeHistory = null;
+  document.addEventListener("aa:history", (event) => {
+    if (historyOpen()) {
+      foldedBeforeHistory = panelIsFolded();
+      foldPanel(false);
+      document.body.classList.remove("commenting");
+      drawPins();
+      syncPicking();
+      return;
+    }
+    if (foldedBeforeHistory !== null && desk.matches) foldPanel(foldedBeforeHistory);
+    foldedBeforeHistory = null;
+    render();
+    if (event.detail?.openLatest) showNewFile();
+    else armRefreshRetry();
+  });
 
   // --- Navigation ------------------------------------------------------------------
   // Every view opens at its intrinsic middle height.
@@ -1400,6 +1429,7 @@
 
   const panelOpen = () => desk.matches ? !panelIsFolded() : S.pos !== "strip" || S.mode;
   function setPanel(open, focusStrip = false) {
+    if (historyOpen()) { if (desk.matches) foldPanel(!open); return; }
     const restoreFocus = !open && (focusStrip || sheet.contains(document.activeElement));
     if (!open) stopPlacement();
     if (desk.matches) foldPanel(!open);
@@ -1410,7 +1440,7 @@
   }
 
   function setMode(on) {
-    if (on === S.mode || (on && finishPending())) return;
+    if (historyOpen() || on === S.mode || (on && finishPending())) return;
     if (on && !pinType && S.reviewState) {
       if (desk.matches) foldPanel(false);
       openFinish("finish");
@@ -1449,7 +1479,7 @@
   const panelStyle = document.body.style;
   const preferredWidth = "--panel-preferred";
   const collapseZone = 32;
-  const widthOfPanel = () => Math.round(sheet.getBoundingClientRect().width);
+  const widthOfPanel = () => Math.round(visibleSheet().getBoundingClientRect().width);
   const setPanelWidth = (width) => panelStyle.setProperty(preferredWidth, `${width}px`);
   let panelDrag = null;
   let skipPanelClick = false;
@@ -1514,7 +1544,7 @@
 
   // --- A new draft -----------------------------------------------------------------
   function place(anchor) {
-    if (!S.mode) return;
+    if (historyOpen() || !S.mode) return;
     if (sheet.dataset.version && !pinVersion) return; // The previous file may still be visible during Show.
     if (S.compose && S.compose.anchor) {
       // Moving the spot keeps what is typed.
@@ -2192,6 +2222,7 @@
 
   // --- Keys, resizes, coming back ---------------------------------------------------
   function escape() {
+    if (historyOpen()) return;
     if (dialog && !dialog.hidden) closeName(null);
     else if (S.mode) setMode(false);
     else if (desk.matches && panelOpen()) setPanel(false);
@@ -2280,6 +2311,7 @@
     });
   });
   desk.addEventListener("change", () => {
+    if (historyOpen()) { foldPanel(false); return; }
     const wasOpen = document.body.classList.contains("comments-open");
     foldPanel(desk.matches && !wasOpen);
     if (!desk.matches) {
@@ -2290,7 +2322,7 @@
   });
   // Others may have commented while this tab was in the background.
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") load();
+    if (!historyOpen() && document.visibilityState === "visible") load();
   });
 
   // --- Live: the agent's progress and a replaced file ---------------------------
@@ -2352,7 +2384,7 @@
   document.addEventListener("visibilitychange", armRefreshRetry);
 
   async function showNewFile(automatic = false) {
-    if (showing || (refreshRetry && Date.now() < refreshRetry.at)) return;
+    if (historyOpen() || showing || (refreshRetry && Date.now() < refreshRetry.at)) return;
     clearTimeout(refreshTimer);
     refreshTimer = null;
     const content = document.querySelector("main iframe");
@@ -2384,6 +2416,7 @@
       clearTimeout(timeout);
       showing = false;
     }
+    if (historyOpen()) return;
     const sheetThere = fresh && fresh.getElementById("comments");
     if (workspaceMarker && (!sheetThere || sheetThere.dataset.workspaceMarker !== workspaceMarker)) {
       sessionChanged = true;
@@ -2401,6 +2434,10 @@
     if (sheet.dataset.version) {
       if (!/^[A-Za-z0-9_-]{22}$/.test(nextVersion || "")) {
         toast("Could not load the new file. Try again.", { error: true });
+        return;
+      }
+      if (nextVersion === sheet.dataset.version) {
+        banner.hidden = true;
         return;
       }
       nextRaw = `/a/${artifact}/versions/${nextVersion}/raw`;
@@ -2441,6 +2478,12 @@
       for (const comment of S.comments) delete comment.pin_history;
       const versionLink = document.querySelector("[data-versions-link]");
       if (versionLink) versionLink.href = `/a/${artifact}/versions/${nextVersion}`;
+      const label = $("viewer-version");
+      const freshLabel = fresh.getElementById("viewer-version");
+      if (label && freshLabel) {
+        label.dataset.number = freshLabel.dataset.number;
+        label.replaceChildren(...freshLabel.childNodes);
+      }
       const download = $("share-download");
       if (download) download.href = `/a/${artifact}/versions/${nextVersion}/download`;
       const link = $("image-link");
@@ -2469,7 +2512,7 @@
   let pollSeq = 0;
   let pollStopped = false;
   async function poll() {
-    if (pollStopped || document.visibilityState !== "visible" || sending || S.edit || S.compose) return;
+    if (historyOpen() || pollStopped || document.visibilityState !== "visible" || sending || S.edit || S.compose) return;
     // Not while something is typed: a redraw would take the keyboard away.
     if (Object.values(fields).includes(document.activeElement)) return;
     // A poll never cancels a load or a change: it checks they did not land.

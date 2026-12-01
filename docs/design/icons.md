@@ -10,6 +10,7 @@ Sizes below are before Text scaling.
 | Icon | Name | Source | Size | Where |
 | --- | --- | --- | --- | --- |
 | ![bubble](icons/bubble.svg) | `bubble` | icons.html | 19 header, 20 menu, 12 filled blue on the floating ≡ | comment mode: header button, menu Comment (full screen), comment-mode mark on the floating ≡ |
+| ![history](icons/history.svg) | `history` | icons.html | 19 header, 20 in menu | version history in the viewer, left of Comments on desktop and Full screen on a phone |
 | ![expand](icons/expand.svg) | `expand` | icons.html | 19 | header Full screen |
 | ![shrink](icons/shrink.svg) | `shrink` | icons.html | 20 | menu Exit full screen |
 | ![menu](icons/menu.svg) | `menu` | icons.html | 19 header, 22 floating | ≡ in the header and the floating ≡ |

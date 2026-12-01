@@ -376,19 +376,21 @@ or saving drafts. Dismissing it publishes nothing.
 
 ### Read-only history
 
-In a Drive file, **Versions** in the viewer menu opens the displayed exact
-version in a new tab, leaving the current discussion and drafts in place.
-The history view reuses the file frame and the comments panel on desktop
-and sheet on phones. **Versions** is expanded. **Comments** is also expanded
-when the selected version has recorded discussion; selecting a pin opens
-that group again if it was folded. The selected row and latest version are
-marked separately. A long version list scrolls within its own focusable
-region so the selected version's discussion does not start below it. **Open latest** and **Show on file** use the compact
-sheet `.btn` (32 px before Text scaling, with its larger touch target), not
-the review footer size. The comments and their pins are read-only and tied
-to the displayed file. Stack the comment and its captured replies as
-separate `.msg` rows, including in the phone sheet. The history view has no
-draft, reply or send control.
+For a versioned Drive file, the clock icon opens **Versions** in the viewer's
+panel on a computer or sheet on a phone. It is to the left of **Comments**
+on a computer and **Full screen** on a phone. The current version number is
+muted header metadata, abbreviated to “v2” at very narrow widths to leave
+room for the project name. The list shares the panel's scroll area and uses the
+standard row and selected state. Use the same panel divider on desktop and
+the same sheet grip on a phone.
+
+Choosing an older version shows its exact file and the published threads
+recorded on it, using the same space for **Comments**. The version number
+changes in the header. The comment area shows the capture's scope and a
+muted empty state when there are no threads. A thread and its replies use
+separate `.msg` rows. **Open latest** returns to the live discussion and its
+drafts. **Show on file** reveals the saved pin in its historical content.
+Exact links keep their own read-only viewer for references and downloads.
 
 ## Project page
 

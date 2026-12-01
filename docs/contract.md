@@ -648,11 +648,14 @@ links themselves (GET or HEAD) to build a preview. Only the POST does.
 
 ## Read-only version history
 
-In a Workspace Drive viewer, **Versions** opens the exact version shown in
-another tab so work on the current page is not discarded. The history view
-links to the versions of the same live file. The file and download are the
-selected revision; if that revision is unavailable, do not serve latest
-bytes. **Open latest** goes to the normal viewer.
+In a Workspace Drive viewer, the **Version history** toolbar action opens
+the version list in the viewer's panel or sheet. The header shows the number
+of the displayed version. Choosing an older version switches the same tab to
+its exact file and its recorded discussion. **Open latest** restores the live
+discussion, its drafts and any text in progress. The download follows the
+displayed version. Exact links remain available at `/a/{id}/versions/{version}`
+as read-only views. If a revision is unavailable, the viewer keeps the page
+in place and offers a retry.
 
 The history view shows visible published threads recorded in rounds on the
 selected version, through their known reply boundaries. It does not load

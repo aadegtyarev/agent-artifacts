@@ -1,17 +1,6 @@
 // Read-only history: place saved anchors against the exact file in this page.
 // Never fetch live comments, enter placement or submit anything here.
-(() => {
-  const $ = (id) => document.getElementById(id);
-  const panel = $("version-history");
-  const versions = panel.querySelector(".history-versions");
-  const current = versions.querySelector('[aria-current="page"]');
-  if (current) {
-    const item = current.getBoundingClientRect(), list = versions.getBoundingClientRect();
-    if (item.bottom > list.bottom) versions.scrollTop = item.top - list.top;
-  }
-  const pinType = panel.dataset.pin;
-  if (!pinType) return;
-  const saved = JSON.parse($("historical-pins").textContent);
+const historyPins = ({ panel, discussion, content, pinType, saved, signal, focusDiscussion }) => {
   if (!saved.length) return;
   const model = commentsModel({ comments: [], drafts: [] });
   const pins = saved.map(({ n, author, anchor, by_agent, decision, history }) => {
@@ -19,20 +8,20 @@
       approved_by: decision === "approved", rejected_by: decision === "rejected" });
     return { key: `c${n}`, anchor, history, ...look };
   });
-  const discussion = $("historical-discussion");
-  const rows = new Map(pins.map(pin => [pin.key, $("history-comment-" + pin.key.slice(1))]));
+  const rows = new Map(pins.map(pin => [pin.key, discussion.querySelector("#history-comment-" + pin.key.slice(1))]));
   let selected = null;
   const noop = () => {};
   const place = commentsPins({
-    pinType, image: $("image"), imageBox: $("image-box"), imageLink: $("image-link"),
-    pinLayer: $("pins"), frame: $("frame"),
+    pinType, image: content.querySelector("img"), imageBox: content.querySelector(".center"),
+    imageLink: content.querySelector(".center a"), pinLayer: content.querySelector(".pins"),
+    frame: content.querySelector("iframe"), signal, followFragment: !signal,
     pins: () => pins.map(pin => ({ ...pin, lit: selected === pin.key })),
     picking: () => false, hold: () => false, desktop: matchMedia("not all"),
     onSpot: noop, onEscape: noop, onStartComment: noop, onBlank: noop,
     onPin(key) {
       if (!rows.has(key)) return;
       selected = key;
-      discussion.open = true;
+      focusDiscussion();
       const row = rows.get(key);
       row.focus({ preventScroll: true });
       row.scrollIntoView({ block: "nearest" });
@@ -40,7 +29,7 @@
     },
     onChange(spotsOnly) {
       for (const pin of pins) {
-        const missing = $("place-" + pin.key);
+        const missing = rows.get(pin.key).querySelector("#place-" + pin.key);
         const lost = place.page.off || place.page.missing.has(pin.key);
         missing.hidden = !lost;
         rows.get(pin.key).querySelector(".historical-spot").disabled = lost;
@@ -54,6 +43,23 @@
     selected = button.dataset.comment;
     place.drawPins();
     place.revealSoon(selected);
-  });
+  }, { signal });
   place.drawPins();
+};
+
+(() => {
+  const panel = document.getElementById("version-history");
+  if (!panel) return;
+  const versions = panel.querySelector(".history-versions");
+  const current = versions.querySelector('[aria-current="page"]');
+  if (current) {
+    const item = current.getBoundingClientRect(), list = versions.getBoundingClientRect();
+    if (item.bottom > list.bottom) versions.scrollTop = item.top - list.top;
+  }
+  const discussion = document.getElementById("historical-discussion");
+  historyPins({
+    panel, discussion, content: document.querySelector(".stage > main"), pinType: panel.dataset.pin,
+    saved: JSON.parse(document.getElementById("historical-pins").textContent),
+    focusDiscussion() { discussion.open = true; },
+  });
 })();
