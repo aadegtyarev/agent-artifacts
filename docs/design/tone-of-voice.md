@@ -152,6 +152,11 @@ previous state. The table shows feedback already in the product:
 | Finish review | Review sent to the agent / Review published |
 | Long press on the floating ≡ | Commenting on / Commenting off |
 | Copy in Share | Link copied. (in the dialog) |
+| Workspace session ended | You’re signed out. + Sign in |
+| Workspace tab has an older session | Your sign-in changed. + Reload page |
+
+When a form has unsent text, add “Copy any unsent text.” and open the action
+in a new tab.
 
 ### Errors and refusals
 

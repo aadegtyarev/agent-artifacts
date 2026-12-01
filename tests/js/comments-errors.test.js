@@ -211,6 +211,14 @@ test('file refresh never adopts another session marker or reloads old input', as
   await c.showNewFile();
   assert.equal(c.sessionChanged, true); assert.equal(reloaded, false);
   assert.match(notice, /Sign-in changed.*Copy.*reload/);
+  assert.equal(c.signedOut, false);
+  c.sessionChanged = false;
+  c.fetch = async () => ({ ok: true, redirected: true, text: async () => 'sign in' });
+  fresh.querySelector = selector => selector === 'form[action="/auth/start"]' ? {} : null;
+  await c.showNewFile();
+  assert.equal(c.sessionChanged, true);
+  assert.equal(c.signedOut, true);
+  assert.equal(reloaded, false);
 });
 
 test('file refresh 404 preserves unsent text and reports that the file is gone', async () => {

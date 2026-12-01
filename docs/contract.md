@@ -578,7 +578,10 @@ A newly issued Workspace session lasts 72 hours from sign-in. Existing
 sessions keep the expiry set at sign-in.
 No file contents or project details appear before sign-in. On the main origin,
 unauthenticated raw, download and comment requests still return `401` instead
-of the sign-in page. The optional raw origin keeps its separate browser login.
+of the sign-in page. An already open viewer displays a persistent session notice
+with **Sign in**, or **Reload page** when the sign-in has changed in another tab.
+The action opens a new tab when the viewer contains unsent text. The optional
+raw origin keeps its separate browser login.
 The public installation does not show a sign-in page or require sign-in to
 open links. Agent API keys work independently of browser sign-in.
 

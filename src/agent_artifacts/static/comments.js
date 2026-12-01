@@ -29,6 +29,7 @@
   const toastBox = $("toast");
   const toastText = $("toast-text");
   const toastUndo = $("toast-undo");
+  const sessionLink = $("toast-session-link");
 
   // How a comment is tied to the content: "point" on an image, "element"
   // on a page (in the frame, through pins.js), none for the whole file.
@@ -137,6 +138,7 @@
   }
 
   let sessionChanged = false;
+  let signedOut = false;
 
   // Only these exact validation responses reopen the name prompt; none is displayed.
   const refusedNames = new Set([
@@ -188,9 +190,10 @@
     let data = null;
     try { data = await response.json(); } catch { /* not JSON, e.g. a proxy's page */ }
     if (response.ok && data !== null) return { data, headers: response.headers };
-    if ((response.status === 409 && data?.error === "workspace_session_changed")
-        || (response.status === 401 && asAuthor["X-Workspace-Session"])) {
+    const sessionMissing = response.status === 401 && asAuthor["X-Workspace-Session"];
+    if (sessionMissing || (response.status === 409 && data?.error === "workspace_session_changed")) {
       sessionChanged = true;
+      signedOut = Boolean(sessionMissing);
       throw new ApiError(409, "workspace_session_changed");
     }
     const nameRejected = response.status === 400 && data?.error === "bad_request"
@@ -426,6 +429,10 @@
   let undoAction = null;
   let toastTimer = null;
   function toast(message, { undo = null, ms = undo ? UNDO_MS : 2600, error = false } = {}) {
+    if (sessionChanged) {
+      showSessionNotice();
+      return;
+    }
     clearTimeout(toastTimer);
     toastText.textContent = message;
     toastBox.classList.toggle("error", error);
@@ -436,7 +443,33 @@
     toastTimer = setTimeout(hideToast, ms);
   }
 
+  function showSessionNotice() {
+    clearTimeout(toastTimer);
+    const unsent = keeps() || (S.compose && fields.compose.value.trim()) ||
+      fields.general.value.trim() || fields.finalNote.value.trim();
+    const message = signedOut ? "You’re signed out." : "Your sign-in changed.";
+    toastText.textContent = unsent ? message + " Copy any unsent text." : message;
+    sessionLink.textContent = signedOut ? "Sign in" : "Reload page";
+    sessionLink.href = signedOut ? `/auth/login?return=${encodeURIComponent(location.pathname)}` : location.href;
+    if (unsent) sessionLink.target = "_blank";
+    else sessionLink.removeAttribute("target");
+    undoAction = null;
+    toastUndo.hidden = true;
+    sessionLink.hidden = false;
+    toastBox.classList.remove("error");
+    toastBox.classList.add("on", "session-notice");
+    dockToast();
+  }
+
+  sessionLink.addEventListener("click", (event) => {
+    if (signedOut || sessionLink.target === "_blank" ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    location.reload();
+  });
+
   function hideToast() {
+    if (sessionChanged) return;
     clearTimeout(toastTimer);
     toastBox.classList.remove("on");
     undoAction = null;
@@ -2280,6 +2313,7 @@
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
     let fresh;
+    let signInPage = false;
     showing = true;
     try {
       const r = await fetch(location.pathname, { cache: "no-store", signal: controller.signal });
@@ -2294,6 +2328,7 @@
         return;
       }
       fresh = new DOMParser().parseFromString(await r.text(), "text/html");
+      signInPage = r.redirected && !!fresh.querySelector('form[action="/auth/start"]');
       refreshRetry = null;
     } catch {
       retryFileRefresh();
@@ -2305,6 +2340,7 @@
     const sheetThere = fresh && fresh.getElementById("comments");
     if (workspaceMarker && (!sheetThere || sheetThere.dataset.workspaceMarker !== workspaceMarker)) {
       sessionChanged = true;
+      signedOut = Boolean(signInPage);
       toast(errorCopy(new ApiError(409, "workspace_session_changed"), "Could not refresh the file."),
         { error: true, ms: 10000 });
       return;
