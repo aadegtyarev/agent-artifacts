@@ -376,7 +376,13 @@ and sheet on phones. **Versions** is expanded. **Comments** is also expanded
 when the selected version has recorded discussion; selecting a pin opens
 that group again if it was folded. The selected row and latest version are
 marked separately. A long version list scrolls within its own focusable
-region so the selected version's discussion does not start below it. **Open latest** and **Show on file** use the compact
+region. On desktop the list uses the available panel height and leaves room
+for the open comments. The file and history use the desktop resize handle.
+With both sections open, a horizontal grip between them resizes the version
+list. The arrow keys on either separator resize it, and Home and End take it
+to the limits. The selected sizes follow the file's history within the tab.
+On a phone, the list and the history sheet scroll by touch. **Open latest**
+and **Show on file** use the compact
 sheet `.btn` (32 px before Text scaling, with its larger touch target), not
 the review footer size. The comments and their pins are read-only and tied
 to the displayed file. Stack the comment and its captured replies as

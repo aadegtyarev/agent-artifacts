@@ -37,7 +37,7 @@ async function checkMarker(frame, count, { dot }) {
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' });
   try {
-    for (const width of [320, 1280]) for (const colorScheme of ['light', 'dark']) for (const text of ['large', 'larger']) {
+    for (const width of [320, 1280]) for (const colorScheme of ['light', 'dark']) for (const text of ['normal', 'large', 'larger']) {
       const touch = width === 320;
       const ctx = await browser.newContext({ viewport: { width, height: 880 }, colorScheme, isMobile: touch, hasTouch: touch });
       const unexpected = [], errors = [];
@@ -148,7 +148,7 @@ async function checkMarker(frame, count, { dot }) {
         assert.equal(await another.getByText('Later answer not in history').count(), 0);
         assert.equal(await another.getByText('From version 1 · 6 later versions', { exact: true }).count(), 1);
         const versionList = another.getByRole('region', { name: 'Version list' });
-        assert(await versionList.evaluate(e => e.scrollHeight > e.clientHeight && e.tabIndex === 0));
+        assert(await versionList.evaluate(e => e.tabIndex === 0));
         assert(await another.locator('#history-author-1').evaluate(e => {
           const rect = e.getBoundingClientRect(), sheet = e.closest('.sbody').getBoundingClientRect();
           return rect.bottom <= sheet.bottom && rect.bottom <= innerHeight;
@@ -161,7 +161,70 @@ async function checkMarker(frame, count, { dot }) {
         await another.frameLocator('#frame').locator('#spot').waitFor();
         await checkMarker(another.frames().find(f => new URL(f.url()).pathname === fixture.second + '/raw'), 1, { dot: false });
         assert.equal(await another.getByText('Reply captured on version 7').count(), 0);
+        const historyPanel = another.locator('#version-history');
+        const widthHandle = another.getByRole('separator', {name: 'Resize history panel'});
+        const listHandle = another.getByRole('separator', {name: 'Resize versions list'});
+        const before = await historyPanel.boundingBox();
+        if (touch) {
+          assert.equal(await widthHandle.isVisible(), false);
+          assert.equal(await listHandle.isVisible(), false);
+        } else {
+          const handle = await widthHandle.boundingBox();
+          assert(Math.abs(handle.x + handle.width / 2 - before.x) <= 1);
+          assert(handle.width === 18 && handle.height === 54);
+          await widthHandle.press('ArrowLeft');
+          assert(Math.abs((await historyPanel.boundingBox()).width - before.width - 24) <= 1);
+          assert(await widthHandle.evaluate(el => el.matches(':focus-visible')));
+          const moved = await widthHandle.boundingBox();
+          const startX = moved.x + moved.width / 2;
+          const startY = moved.y + moved.height / 2;
+          await another.mouse.move(startX, startY);
+          await another.mouse.down();
+          await another.mouse.move(startX - 52, startY, {steps: 4});
+          await another.mouse.up();
+          const adjusted = (await historyPanel.boundingBox()).width;
+          assert(Math.abs(adjusted - before.width - 76) <= 1);
+          const initialList = (await versionList.boundingBox()).height;
+          await listHandle.press('ArrowUp');
+          const smaller = (await versionList.boundingBox()).height;
+          assert(Math.abs(initialList - smaller - 24) <= 2);
+          assert(await versionList.evaluate(el => el.scrollHeight > el.clientHeight));
+          const split = await listHandle.boundingBox();
+          const splitX = split.x + split.width / 2;
+          const splitY = split.y + split.height / 2;
+          await another.mouse.move(splitX, splitY);
+          await another.mouse.down();
+          await another.mouse.move(splitX, splitY + 18, {steps: 3});
+          await another.mouse.up();
+          const larger = (await versionList.boundingBox()).height;
+          assert(Math.abs(larger - smaller - 18) <= 2);
+          await another.reload();
+          assert(Math.abs((await historyPanel.boundingBox()).width - adjusted) <= 1);
+          assert(Math.abs((await versionList.boundingBox()).height - larger) <= 1);
+          await listHandle.press('Home');
+          assert(Number(await listHandle.getAttribute('aria-valuenow')) <= Number(await listHandle.getAttribute('aria-valuemin')) + 1);
+          await listHandle.press('End');
+          assert(Number(await listHandle.getAttribute('aria-valuenow')) >= Number(await listHandle.getAttribute('aria-valuemax')) - 1);
+          await another.locator('#historical-discussion > summary').press('Enter');
+          assert.equal(await listHandle.isVisible(), false);
+          await another.locator('#historical-discussion > summary').press('Enter');
+        }
         if (process.env.SHOTS) await another.screenshot({ path: path.join(process.env.SHOTS, `early-${width}-${colorScheme}-${text}.png`) });
+        assert.equal((await another.goto(origin + fixture.short_history[2])).status(), 200);
+        await click(another.locator('#historical-discussion > summary'));
+        await another.getByText('No visible comments for this version.').waitFor();
+        assert.equal(await another.getByRole('link', {name: /Version 3 handoff/}).getAttribute('aria-current'), 'page');
+        if (!touch) {
+          assert(await versionList.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            return [...el.querySelectorAll('a')].every(row => {
+              const box = row.getBoundingClientRect();
+              return box.top >= rect.top && box.bottom <= rect.bottom;
+            });
+          }));
+          assert(await widthHandle.isVisible() && await listHandle.isVisible());
+        }
+        if (process.env.SHOTS) await another.screenshot({path: path.join(process.env.SHOTS, `four-${width}-${colorScheme}-${text}.png`)});
         const imageVersion = fixture.images[1];
         assert.equal((await another.goto(origin + imageVersion)).status(), 200);
         await another.waitForFunction(() => document.getElementById('image')?.naturalWidth === 480);
