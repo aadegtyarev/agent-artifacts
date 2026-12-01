@@ -164,6 +164,7 @@ html:has(> body > .stage.zooms) { touch-action: pan-x pan-y; }
 .stage[data-history] #comments,
 body:has(.stage[data-history]) :is(.banner, .fan-item[data-act="comment"]) { display: none; }
 #viewer-history .history-list .it { align-items: center; margin-block: 4px; }
+#viewer-history .history-list .it[aria-disabled="true"] { background: var(--surface); cursor: wait; }
 #viewer-history .history-error { padding: 4px 0; }
 #viewer-history .history-thread { padding-bottom: 8px; box-shadow: inset 0 -0.5px 0 var(--hair); }
 #viewer-history .history-thread:last-child { box-shadow: none; }
