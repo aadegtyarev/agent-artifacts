@@ -595,6 +595,7 @@ def test_viewer_page_has_every_element_its_scripts_use(env):
         for name, wanted in used.items():
             assert wanted - missing - workspace_only - ids == set(), (filename, name)
         assert not {"versions-toggle", "viewer-history", "viewer-version"} & ids
+        assert "Open in Google Drive" not in page
         assert {
             "comments",
             "comments-toggle",

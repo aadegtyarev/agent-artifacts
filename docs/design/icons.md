@@ -18,7 +18,7 @@ Sizes below are before Text scaling.
 | ![corners](icons/corners.svg) | `corners` | icons.html | 44 (the whole button), stroke 1, 70% | floating ≡ at rest: two corners of Exit full screen, the hint that a double tap leaves full screen |
 | ![close](icons/close.svg) | `close` | icons.html | 22 | floating ≡ while its menu is open |
 | ![files](icons/files.svg) | `files` | icons.html | 20 | menu Project files (dots drawn with stroke 3) |
-| ![external](icons/external.svg) | `external` | icons.html | 20 | menu Open separately |
+| ![external](icons/external.svg) | `external` | icons.html | 20 | menu Open separately and Open in Google Drive |
 | ![share](icons/share.svg) | `share` | icons.html | 20 | menu Share… |
 | ![settings](icons/settings.svg) | `settings` | icons.html | 20 | menu Settings… |
 | ![account](icons/account.svg) | `account` | icons.html | 20 | menu Account |

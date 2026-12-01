@@ -42,6 +42,9 @@
     {%- if version_id %}
     <a role="menuitem" data-versions-link class="fan-item" href="/a/{{ a.id }}/versions/{{ version_id }}"><span class="fan-label">Version history</span><span class="fan-sq">{{ icon.history() }}</span></a>
     {%- endif %}
+    {%- if drive_url %}
+    <a role="menuitem" class="fan-item" href="{{ drive_url }}" target="_blank" rel="noopener noreferrer"><span class="fan-label">Open in Google Drive</span><span class="fan-sq">{{ icon.external() }}</span></a>
+    {%- endif %}
     {%- if separate %}
     <a role="menuitem" class="fan-item" href="{{ separate }}" target="_blank" rel="noopener" data-act="separate"><span class="fan-label">Open separately</span><span class="fan-sq">{{ icon.external() }}</span></a>
     {%- endif %}
