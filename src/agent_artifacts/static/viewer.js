@@ -331,7 +331,7 @@
     // A mouse over the content's frame would move inside the frame instead.
     document.body.classList.add("float-pressed");
     // Held still: comment mode on or off, the button's second action.
-    if (!commentsToggle || (fan.classList.contains("viewer-fan") && e.pointerType !== "touch")) return;
+    if (!commentsToggle || document.querySelector(".stage[data-history]") || (fan.classList.contains("viewer-fan") && e.pointerType !== "touch")) return;
     const held = drag;
     held.timer = setTimeout(() => {
       if (drag !== held || held.moved) return;

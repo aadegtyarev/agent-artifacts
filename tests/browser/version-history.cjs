@@ -199,6 +199,16 @@ async function checkMarker(frame, count, { dot }) {
         await click(versions);
         await pane.getByRole('heading', {name: 'Versions', exact: true}).waitFor();
         assert.equal(await p.context().pages().length, 1);
+        if (width === 320 && colorScheme === 'light' && text === 'large') {
+          await p.route(origin + fixture.second, route => route.fulfill({status: 401}), {times: 1});
+          await second.waitFor();
+          await click(second);
+          const notice = p.locator('#toast.session-notice');
+          await notice.waitFor();
+          assert.match(await notice.textContent(), /You’re signed out/);
+          assert.equal(await notice.getByRole('link', {name: 'Sign in'}).getAttribute('target'), '_blank');
+          assert.equal(await area.inputValue(), 'My unsent response stays in this tab.');
+        }
         const another = await ctx.newPage();
         await another.goto(origin + fixture.latest);
         assert.match(await another.locator('header .meta').textContent(), /Version 7 · Read only/);

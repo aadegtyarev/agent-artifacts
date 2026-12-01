@@ -16,6 +16,7 @@
   const panelHandle = $("panel-handle");
   const stage = sheet.closest(".stage");
   const historyOpen = () => stage.hasAttribute("data-history");
+  const visibleSheet = () => historyOpen() ? $("viewer-history") : sheet;
   const strip = $("sheet-strip");
   const stripText = $("strip-text");
   const grip = $("sheet-grip");
@@ -522,13 +523,21 @@
     if (typeof message === "string") toast(message, { error, ms: error ? 10000 : 2500 });
   });
 
+  document.addEventListener("aa:workspace-session", (event) => {
+    sessionChanged = true;
+    signedOut = event.detail.signedOut;
+    showSessionNotice();
+  });
+  document.addEventListener("aa:sheet", dockToast);
+
   // On a phone right above the sheet, or under the header when the sheet
   // takes the whole height; beside the panel the style sheet places it.
   function dockToast() {
     toastBox.style.top = "";
     toastBox.style.bottom = "";
     if (desk.matches) return;
-    if (!sheet.hidden && S.pos === "f") {
+    const shown = visibleSheet();
+    if (!shown.hidden && shown.dataset.pos === "f") {
       const header = document.querySelector("body > header");
       let top = header && header.getClientRects().length ? header.getBoundingClientRect().bottom : 0;
       // In full screen, under the floating menu button when it is up there.
@@ -540,7 +549,7 @@
       toastBox.style.bottom = "auto";
       return;
     }
-    const top = sheet.hidden ? window.innerHeight : sheet.getBoundingClientRect().top;
+    const top = shown.hidden ? window.innerHeight : shown.getBoundingClientRect().top;
     toastBox.style.bottom = `${Math.max(0, window.innerHeight - top) + 8}px`;
   }
 
@@ -1246,7 +1255,7 @@
     if (foldedBeforeHistory !== null && desk.matches) foldPanel(foldedBeforeHistory);
     foldedBeforeHistory = null;
     render();
-    if (event.detail?.latest && event.detail.latest !== sheet.dataset.version) showNewFile();
+    if (event.detail?.openLatest) showNewFile();
     else armRefreshRetry();
   });
 
@@ -1470,7 +1479,7 @@
   const panelStyle = document.body.style;
   const preferredWidth = "--panel-preferred";
   const collapseZone = 32;
-  const widthOfPanel = () => Math.round((historyOpen() ? $("viewer-history") : sheet).getBoundingClientRect().width);
+  const widthOfPanel = () => Math.round(visibleSheet().getBoundingClientRect().width);
   const setPanelWidth = (width) => panelStyle.setProperty(preferredWidth, `${width}px`);
   let panelDrag = null;
   let skipPanelClick = false;
@@ -2313,7 +2322,7 @@
   });
   // Others may have commented while this tab was in the background.
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") load();
+    if (!historyOpen() && document.visibilityState === "visible") load();
   });
 
   // --- Live: the agent's progress and a replaced file ---------------------------
@@ -2425,6 +2434,10 @@
     if (sheet.dataset.version) {
       if (!/^[A-Za-z0-9_-]{22}$/.test(nextVersion || "")) {
         toast("Could not load the new file. Try again.", { error: true });
+        return;
+      }
+      if (nextVersion === sheet.dataset.version) {
+        banner.hidden = true;
         return;
       }
       nextRaw = `/a/${artifact}/versions/${nextVersion}/raw`;

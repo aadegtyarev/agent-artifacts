@@ -161,7 +161,8 @@ html:has(> body > .stage.zooms) { touch-action: pan-x pan-y; }
 .history-panel .history-latest, .history-panel .it { text-decoration: none; }
 .history-panel summary.sec-fold { display: list-item; align-content: center; }
 .history-versions { max-height: min(196px, calc(var(--viewport-height) * .2)); overflow: auto; padding: 2px; }
-.stage[data-history] #comments, body:has(.stage[data-history]) .banner { display: none; }
+.stage[data-history] #comments,
+body:has(.stage[data-history]) :is(.banner, .fan-item[data-act="comment"]) { display: none; }
 #viewer-history .history-list .it { align-items: center; margin-block: 4px; }
 #viewer-history .history-error { padding: 4px 0; }
 #viewer-history .history-thread { padding-bottom: 8px; box-shadow: inset 0 -0.5px 0 var(--hair); }

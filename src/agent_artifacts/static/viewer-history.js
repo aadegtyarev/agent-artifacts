@@ -41,6 +41,7 @@
     toggle.setAttribute("aria-pressed", String(expanded() && tab === "list"));
     comments.setAttribute("aria-expanded", String(expanded() && tab === "comments"));
     heading.textContent = tab === "list" ? "Versions" : "Comments";
+    panel.setAttribute("aria-label", tab === "list" ? "Version history" : "Recorded comments");
     list.hidden = tab !== "list";
     capture.hidden = tab !== "comments";
     latestButton.hidden = !exact;
@@ -68,11 +69,12 @@
     panel.hidden = true;
     panel.removeAttribute("aria-busy");
     frame.hidden = false;
+    stage.classList.toggle("zooms", Boolean(live.dataset.pin));
     delete stage.dataset.history;
     $("viewer-version").textContent = liveLabel;
     if (download) download.href = liveDownload;
     toggle.setAttribute("aria-pressed", "false");
-    document.dispatchEvent(new CustomEvent("aa:history", { detail: { latest: openLatest ? latest : null } }));
+    document.dispatchEvent(new CustomEvent("aa:history", { detail: { openLatest } }));
     const target = [previousFocus, toggle, $("float-button")].find(node => node?.getClientRects().length);
     if (focus) target?.focus({ preventScroll: true });
   }
@@ -117,6 +119,7 @@
     exact = main;
     exactPins = new AbortController();
     frame.hidden = true;
+    stage.classList.toggle("zooms", Boolean(metadata.pin));
     stage.prepend(exact);
     $("viewer-version").textContent = `· Version ${metadata.number}`;
     if (download) download.href = base + revision + "/download";
@@ -142,9 +145,14 @@
       const parsed = new DOMParser().parseFromString(await response.text(), "text/html");
       if (request !== controller) return;
       const data = parsed.getElementById("version-history")?.dataset;
-      if (!response.ok || data?.version !== revision || data.workspaceMarker !== live.dataset.workspaceMarker) {
-        throw new Error("Version unavailable");
+      const signedOut = response.status === 401 ||
+        (response.redirected && Boolean(parsed.querySelector('form[action="/auth/start"]')));
+      if (signedOut || (data?.version === revision && data.workspaceMarker !== live.dataset.workspaceMarker)) {
+        close(false);
+        document.dispatchEvent(new CustomEvent("aa:workspace-session", { detail: { signedOut } }));
+        return;
       }
+      if (!response.ok || data?.version !== revision) throw new Error("Version unavailable");
       latest = data.latest;
       const entries = parsed.querySelector(".history-versions");
       const currentVersion = selecting ? revision : live.dataset.version;
