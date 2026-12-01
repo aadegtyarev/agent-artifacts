@@ -144,7 +144,12 @@ async function checkMarker(frame, count, { dot }) {
         assert(clock.width >= 32 && clock.width <= 42);
         assert(await p.locator('#viewer-version').evaluate(e => e.tagName === 'SPAN' && e.tabIndex < 0));
         assert.match(await p.locator('#viewer-version').textContent(), /Version 7/);
-        if (touch) assert((await p.locator('#files-button .pt').boundingBox()).width >= 40);
+        if (touch) {
+          const compact = p.locator('#viewer-version .version-compact');
+          assert(await compact.isVisible());
+          assert.equal(await compact.textContent(), '· v7');
+          assert((await p.locator('#files-button .pt').boundingBox()).width >= 40);
+        }
         if (!await p.locator('#sheet-body').isVisible()) {
           await click(touch ? p.locator('#strip-text') : p.locator('#comments-toggle'));
         }
