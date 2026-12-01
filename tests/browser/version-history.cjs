@@ -171,17 +171,70 @@ async function checkMarker(frame, count, { dot }) {
           await handle.press('ArrowRight');
         }
         if (process.env.SHOTS) await p.screenshot({path: path.join(process.env.SHOTS, `list-${width}-${colorScheme}-${text}.png`)});
-        if (width === 320 && colorScheme === 'light' && text === 'large') {
-          await p.route(origin + fixture.second, route => route.fulfill({status: 503}), {times: 1});
-          await click(second);
-          const retry = pane.getByRole('button', {name: 'Retry'});
-          await retry.waitFor();
-          assert(await retry.evaluate(e => e === document.activeElement));
+        const target = pane.locator(`a[href="${fixture.second}"]`);
+        const displayed = pane.locator('[aria-current="true"]');
+        const status = target.getByRole('status');
+        await target.scrollIntoViewIfNeeded();
+        const bounds = await target.boundingBox();
+        const selectedBackground = await displayed.evaluate(e => getComputedStyle(e).backgroundColor);
+        let finishMetadata, finishFile;
+        const metadataGate = new Promise(resolve => { finishMetadata = resolve; });
+        const fileGate = new Promise(resolve => { finishFile = resolve; });
+        let requests = 0;
+        const failFirst = width === 320 && colorScheme === 'light' && text === 'large';
+        const resume = async route => {
+          const saved = fixture.records[new URL(route.request().url()).pathname];
+          await route.fulfill({status: 200, headers: saved.headers, body: Buffer.from(saved.body, 'base64')});
+        };
+        await p.route(origin + fixture.second, async route => {
+          requests++;
+          if (failFirst && requests === 1) return route.fulfill({status: 503});
+          await metadataGate;
+          await resume(route);
+        });
+        await p.route(origin + fixture.second + '/raw', async route => {
+          await fileGate;
+          await resume(route);
+        }, {times: 1});
+        try {
+          if (failFirst) {
+            await click(second);
+            const retry = pane.getByRole('button', {name: 'Retry'});
+            await retry.waitFor();
+            assert(await retry.evaluate(e => e === document.activeElement));
+            assert(await displayed.evaluate(e => e.classList.contains('cur')));
+            assert.equal(await status.count(), 0);
+            assert.equal(await area.inputValue(), 'My unsent response stays in this tab.');
+            await click(retry);
+            assert(await target.evaluate(e => e === document.activeElement));
+          } else await click(second);
+          await status.waitFor();
+          assert.equal(await status.textContent(), 'Loading…');
+          assert.equal(await target.getAttribute('aria-disabled'), 'true');
+          assert(await displayed.evaluate(e => !e.classList.contains('cur')));
+          assert.equal((await target.boundingBox()).height, bounds.height);
+          await p.waitForFunction(({href, background}) => {
+            const row = [...document.querySelectorAll('#viewer-history .it')].find(e => e.getAttribute('href') === href);
+            return getComputedStyle(row).backgroundColor === background;
+          }, {href: fixture.second, background: selectedBackground});
+          if (touch) {
+            const box = await target.boundingBox();
+            await p.touchscreen.tap(box.x + 12, box.y + box.height / 2);
+          } else await p.keyboard.press('Enter');
+          const fileRequest = p.waitForRequest(origin + fixture.second + '/raw');
+          finishMetadata();
+          await fileRequest;
+          assert.equal(requests, failFirst ? 2 : 1);
+          assert(await status.isVisible());
           assert.match(await p.locator('#viewer-version').textContent(), /Version 7/);
-          assert.equal(await area.inputValue(), 'My unsent response stays in this tab.');
-          await click(retry);
-        } else await click(second);
+          assert.equal(await p.frameLocator('#frame').locator('p').textContent(), 'Exact bytes of version 7');
+          if (process.env.SHOTS) await p.screenshot({path: path.join(process.env.SHOTS, `loading-${width}-${colorScheme}-${text}.png`)});
+        } finally {
+          finishMetadata();
+          finishFile();
+        }
         await pane.getByRole('heading', {name: 'Comments', exact: true}).waitFor();
+        await p.unroute(origin + fixture.second);
         assert.equal(await pane.locator('h2').evaluate(e => e === document.activeElement), true);
         assert.equal(p.url(), origin + fixture.stable);
         assert.equal(p.context().pages().length, 1);
@@ -199,6 +252,31 @@ async function checkMarker(frame, count, { dot }) {
         assert.equal(await p.frameLocator('#frame').locator('p').textContent(), 'Exact bytes of version 7');
         assert.match(await p.locator('#viewer-version').textContent(), /Version 7/);
         assert.equal(await p.locator('#share-download').getAttribute('href'), fixture.latest + '/download');
+        if (width === 1280 && colorScheme === 'dark' && text === 'larger') {
+          let releaseSlowFile;
+          const slowFile = new Promise(resolve => { releaseSlowFile = resolve; });
+          await p.route(origin + fixture.second + '/raw', async route => {
+            await slowFile;
+            await route.abort().catch(() => {}); // The next selection already removed this frame.
+          }, {times: 1});
+          try {
+            await click(toolbar);
+            await second.waitFor();
+            const fileRequest = p.waitForRequest(origin + fixture.second + '/raw');
+            await click(second);
+            await fileRequest;
+            await status.waitFor();
+            await click(first);
+            await pane.getByRole('heading', {name: 'Comments', exact: true}).waitFor();
+            assert.match(await p.locator('#viewer-version').textContent(), /Version 1/);
+            assert.equal(await p.frameLocator('#history-frame').locator('p').textContent(), 'Exact old bytes');
+            assert.equal(await p.locator('.stage > main').count(), 2);
+          } finally {
+            releaseSlowFile();
+          }
+          await click(pane.getByRole('button', {name: 'Open latest'}));
+          assert.equal(await area.inputValue(), 'My unsent response stays in this tab.');
+        }
         await click(p.getByRole('button', { name: 'Menu', exact: true }));
         const versions = p.getByRole('menuitem', { name: 'Version history', exact: true });
         assert.equal(await versions.getAttribute('href'), fixture.latest);

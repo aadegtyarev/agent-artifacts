@@ -384,9 +384,12 @@ room for the project name. The list shares the panel's scroll area and uses the
 standard row and selected state. Use the same panel divider on desktop and
 the same sheet grip on a phone.
 
-Choosing an older version shows its exact file and the published threads
-recorded on it, using the same space for **Comments**. The version number
-changes in the header. The comment area shows the capture's scope and a
+Choosing an older version highlights its row immediately and shows
+**Loading…** at the right. Repeating the same selection during that request
+keeps it in progress. The file and the version number in the header change
+when the selected file loads, and **Comments** shows the recorded threads in
+the same space. If loading fails, restore the displayed version's selection
+and offer **Retry**. The comment area shows the capture's scope and a
 muted empty state when there are no threads. A thread and its replies use
 separate `.msg` rows. **Open latest** returns to the live discussion and its
 drafts. **Show on file** reveals the saved pin in its historical content.

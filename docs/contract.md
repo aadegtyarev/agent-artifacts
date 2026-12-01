@@ -654,8 +654,11 @@ of the displayed version. Choosing an older version switches the same tab to
 its exact file and its recorded discussion. **Open latest** restores the live
 discussion, its drafts and any text in progress. The download follows the
 displayed version. Exact links remain available at `/a/{id}/versions/{version}`
-as read-only views. If a revision is unavailable, the viewer keeps the page
-in place and offers a retry.
+as read-only views. The selected row shows **Loading…** immediately and
+ignores repeat activation while loading. Another selection supersedes it.
+Until the selected content loads, the header and download describe the
+displayed file. If loading fails, the viewer restores that file's selection
+and offers **Retry**.
 
 The history view shows visible published threads recorded in rounds on the
 selected version, through their known reply boundaries. It does not load
