@@ -403,6 +403,30 @@
     area.style.height = `${Math.max(area.scrollHeight, 40)}px`;
   }
 
+  function typingAtEnd(area) {
+    return area.selectionStart === area.value.length;
+  }
+
+  function growWhileTyping(area) {
+    if (desk.matches || document.activeElement !== area) {
+      grow(area);
+      return;
+    }
+    const box = area.closest(".sbody, .sfoot");
+    const scroll = box.scrollTop;
+    const fieldScroll = area.scrollTop;
+    const previousHeight = area.offsetHeight;
+    const before = area.getBoundingClientRect();
+    const viewport = box.getBoundingClientRect();
+    const followEnd = typingAtEnd(area) && before.bottom >= viewport.top && before.bottom <= viewport.bottom + 1;
+    // The measurement briefly shrinks the scroller. Keep its position and
+    // follow a new line at the end, including when the field reaches its cap.
+    grow(area);
+    const added = followEnd ? Math.max(0, area.offsetHeight - previousHeight) : 0;
+    box.scrollTop = scroll + added;
+    area.scrollTop = typingAtEnd(area) ? area.scrollHeight : fieldScroll;
+  }
+
   // The fields are made once and kept, so a redraw keeps what is typed.
   function field(placeholder, label, className = "") {
     const area = el("textarea", className);
@@ -563,7 +587,7 @@
     if (!desk.matches && S.pos === "f") {
       if (S.view === "compose") sheet.dataset.fullEditor = "compose";
       if (S.view === "finish" || S.view === "close") sheet.dataset.fullEditor = "review";
-      if (S.view === "item" && itemOf(S.sel)?.draft && S.edit) sheet.dataset.fullEditor = "draft";
+      if (S.view === "item" && S.edit) sheet.dataset.fullEditor = "draft";
     }
     // Off one item, ‹ › take the list's order afresh next time.
     if (S.view !== "item") S.order = null;
@@ -730,7 +754,7 @@
     item() {
       const it = itemOf(S.sel);
       if (!it) return views.list();
-      const fullDraftEditor = !desk.matches && S.pos === "f" && it.draft && S.edit === it.d.id;
+      const fullDraftEditor = sheet.dataset.fullEditor === "draft";
       // ‹ › and the rows under it go in the list's order, as it was.
       const all = inOrder();
       const at = all.findIndex((i) => i.key === it.key);
@@ -1001,12 +1025,13 @@
       out.push(line);
     }
     for (const d of repliesOn(c.n)) {
-      const m = el("div", "msg unsent");
+      const editing = S.edit === d.id;
+      const m = el("div", editing ? "msg unsent editing-draft" : "msg unsent");
       const rb = el("div", "bd");
       const rw = el("span", "who", "Your reply");
       rw.append(el("span", "when", when(d.updated_at)));
       rb.append(rw);
-      if (S.edit === d.id) rb.append(...editor(d));
+      if (editing) rb.append(...editor(d));
       else {
         rb.append(el("div", "text", d.text));
         const acts = el("div", "acts");
@@ -1038,7 +1063,7 @@
     fields.reply.placeholder = c.by_agent || c.agent ? "Reply to the agent…" : c.mine ? "Add a reply…" : `Reply to ${c.author}…`;
     fields.reply.setAttribute("aria-label", fields.reply.placeholder.replace("…", ""));
     replyFor = c.n;
-    const pill = el("div", "pill");
+    const pill = el("div", "pill reply-editor");
     pill.append(fields.reply, replyButton);
     replyButton.disabled = savingReply || !fields.reply.value.trim();
     return pill;
@@ -2045,7 +2070,7 @@
 
   // --- Fields ------------------------------------------------------------------
   fields.compose.addEventListener("input", () => {
-    grow(fields.compose);
+    growWhileTyping(fields.compose);
     sendButton.disabled = savingDraft || !fields.compose.value.trim();
   });
   // The frame holds back a tap only while the comment would let go: told
@@ -2054,7 +2079,7 @@
     const now = keeps();
     if (now !== kept) { kept = now; drawPins(); }
   };
-  fields.edit.addEventListener("input", () => { grow(fields.edit); keptChanged(); });
+  fields.edit.addEventListener("input", () => { growWhileTyping(fields.edit); keptChanged(); });
   // While a reply is typed, Finish review steps aside: no tap meant for the
   // send arrow lands on it.
   fields.reply.addEventListener("focus", () => {
@@ -2066,7 +2091,7 @@
   // finger, and the keyboard stays up.
   replyButton.addEventListener("mousedown", (e) => e.preventDefault());
   fields.reply.addEventListener("input", () => {
-    grow(fields.reply);
+    growWhileTyping(fields.reply);
     keptChanged();
     replyButton.disabled = savingReply || !fields.reply.value.trim();
   });
@@ -2083,25 +2108,11 @@
     }
   });
   fields.general.addEventListener("input", () => {
-    const area = fields.general;
-    if (!desk.matches && document.activeElement === area) {
-      // Measuring with height:auto briefly shrinks the scrollable sheet.
-      // Restore its position instead of relying on the IME to reveal the
-      // caret again after it commits a word. Follow a newly wrapped line at
-      // the end, but don't pull someone editing earlier text to the end.
-      const scroll = body.scrollTop;
-      const before = area.getBoundingClientRect();
-      const viewport = body.getBoundingClientRect();
-      const followEnd = area.selectionStart === area.value.length
-        && before.bottom >= viewport.top && before.bottom <= viewport.bottom + 1;
-      grow(area);
-      const added = followEnd ? Math.max(0, area.getBoundingClientRect().height - before.height) : 0;
-      body.scrollTop = scroll + added;
-    } else grow(area);
+    growWhileTyping(fields.general);
     const done = finishButton;
     if (done && done.isConnected) done.disabled = sendBlocked(false);
   });
-  fields.finalNote.addEventListener("input", () => grow(fields.finalNote));
+  fields.finalNote.addEventListener("input", () => growWhileTyping(fields.finalNote));
   fields.compose.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
     if (!desk.matches) {
@@ -2227,12 +2238,26 @@
   // Some mobile browsers resize only the visual viewport for the keyboard.
   // Ignore pinch zoom, and remove the override when returning to desktop.
   const visual = window.visualViewport;
+  let visualFrame = 0;
   function syncVisualHeight() {
     const usable = visual && !desk.matches && Math.abs(visual.scale - 1) < 0.01;
     const height = usable ? Math.round(visual.height) : 0;
     if (height > 0) document.body.style.setProperty("--visual-height", `${height}px`);
     else document.body.style.removeProperty("--visual-height");
     document.body.classList.toggle("visual-compact", height > 0 && height <= 400);
+    cancelAnimationFrame(visualFrame);
+    const area = document.activeElement;
+    if (height && Object.values(fields).includes(area)) {
+      visualFrame = requestAnimationFrame(() => {
+        if (document.activeElement !== area || !typingAtEnd(area)) return;
+        const scroller = area.closest(".sbody, .sfoot");
+        const room = Math.min(visual.offsetTop + visual.height, scroller.getBoundingClientRect().bottom);
+        const areaBox = area.getBoundingClientRect();
+        const covered = areaBox.bottom - room;
+        if (covered > 1) scroller.scrollTop += covered / (areaBox.height / area.offsetHeight || 1);
+        area.scrollTop = area.scrollHeight;
+      });
+    }
   }
   if (visual) visual.addEventListener("resize", syncVisualHeight);
   window.addEventListener("resize", syncVisualHeight);

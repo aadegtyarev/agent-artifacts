@@ -33,10 +33,11 @@ test('completed poll does not acknowledge; explicit visible open redraws strip a
 test('visual height override follows visual-only resize, zoom and desktop', () => {
   const properties = {}, classes = new Set();
   const context = { visual: { height: 240, scale: 1 }, desk: { matches: false },
+    cancelAnimationFrame() {}, fields: {},
     document: { body: { style: { setProperty: (k, v) => { properties[k] = v; }, removeProperty: k => { delete properties[k]; } },
       classList: { toggle: (k, on) => on ? classes.add(k) : classes.delete(k) } } } };
   vm.createContext(context);
-  vm.runInContext(part('  function syncVisualHeight()', '  if (visual) visual.addEventListener'), context);
+  vm.runInContext(part('  let visualFrame =', '  if (visual) visual.addEventListener'), context);
   context.syncVisualHeight(); assert.equal(properties['--visual-height'], '240px'); assert.ok(classes.has('visual-compact'));
   context.visual.scale = 2; context.syncVisualHeight(); assert.equal(properties['--visual-height'], undefined); assert.equal(classes.size, 0);
   context.visual.scale = 1; context.desk.matches = true; context.syncVisualHeight(); assert.equal(properties['--visual-height'], undefined);

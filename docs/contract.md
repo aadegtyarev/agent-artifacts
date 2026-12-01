@@ -773,9 +773,9 @@ and a toast says so. A comment that already has a decision or a reply draft
 of the person's is skipped; the agent's questions (`asked`) are left to be
 answered. One **Undo** in the toast takes them all back, again in one call.
 A publication cannot be sent again while its call is in flight. With
-drafts, **Review drafts · N** sits at the bottom of an item too. A saved
-comment draft's editor spans the narrow sheet and grows with it when pulled
-fully open, keeping the current text and caret. On a computer the same
+drafts, **Review drafts · N** sits at the bottom of an item too. Comment and reply editors
+span the narrow sheet and grow with it when pulled fully open, keeping the
+current text and caret. Collapse the sheet to see the thread again. On a computer the same
 views sit in a panel at the right, and the strip's line heads it. At 900 px
 and wider, drag the side handle to resize the panel; release within 32 px
 of the right edge to fold it. Clicking the tab, or pressing Enter or Space

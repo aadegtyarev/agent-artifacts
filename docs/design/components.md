@@ -295,7 +295,7 @@ last).
 | Own draft | `--tint`, "Your draft" + time, text, Edit / Delete; editing: field, Save (primary), Cancel |
 | Reply field | pill field in the footer: "Reply to the agent…", "Add a reply…" or "Reply to {name}…"; not shown on a rejected comment or with an accept draft |
 
-On a phone, editing a saved comment draft puts the editor across the sheet,
+On a phone, editing a saved comment or reply draft puts the editor across the sheet,
 below its author line. The middle sheet caps the field and scrolls long text
 inside it. Pull the sheet fully open to give the field the remaining height,
 with **Save** and **Cancel** below it. The same field keeps its text and
@@ -311,8 +311,10 @@ An agent-authored proposal says "Awaiting approval" and offers only **✓ Accept
 when it can be approved. Approval keeps the thread and its pin. It does not
 send work to the agent unless the same review sends a reply.
 
-The phone grip expands the active new draft, saved draft edit, general
-comment, or final note. The field uses the available width and height,
+The phone grip expands the active new draft, reply, saved draft edit, general
+comment, or final note. While composing a reply or editing a saved reply in
+the full sheet, the thread gives its space to the editor. Pull the sheet back
+down to read the thread. The field uses the available width and height,
 and actions remain reachable above the keyboard. Resizing keeps focus,
 selection, and text.
 

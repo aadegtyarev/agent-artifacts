@@ -6,6 +6,7 @@ Add --port 8768 to keep the same disposable app on the loopback interface.
 
 import argparse
 import base64
+import hashlib
 import json
 import re
 import struct
@@ -86,8 +87,17 @@ def seeded_workspace():
                             anchor=None, kind='reply', of_n=point.n)
             store.publish(image['id'], 'fixture-peer', author='Colleague', text=None,
                 submission=ReviewSubmission('author', 'u' * 22, image_paths[-1].rsplit('/', 1)[-1], False))
+            mobile = upload(client, keys['author'], 'mobile-editor.html', original, project=project.id).json()
+            mid = mobile['id']
+            store.add_draft(mid, 'fixture-peer', author='Colleague', text='A thread for a long reply', anchor=None)
+            (thread,) = store.publish(mid, 'fixture-peer', author='Colleague', text=None)
+            browser_key = hashlib.sha256(b'workspace-google-sub\0author').hexdigest()
+            store.add_draft(mid, browser_key, author='Author', text='A saved reply', anchor=None, kind='reply',
+                            of_n=thread.n)
+            store.add_draft(mid, browser_key, author='Author', text='A saved comment', anchor=None)
             yield client, {'old': old, 'second': versions[1], 'latest': versions[-1], 'versions': versions,
-                           'images': image_paths, 'stable': f'/a/{aid}'}
+                           'images': image_paths, 'stable': f'/a/{aid}',
+                           'mobile_editor': f'/a/{mid}', 'mobile_raw': urlsplit(mobile['version_url']).path + '/raw'}
         finally:
             mock.close()
 
@@ -123,7 +133,9 @@ def main():
         stable = info['stable']
         marker = page_marker(client, stable)
         records = {}
-        paths = [stable, stable + '/comments', stable + '/drafts']
+        editor = info['mobile_editor']
+        paths = [stable, stable + '/comments', stable + '/drafts',
+                 editor, editor + '/comments', editor + '/drafts', info['mobile_raw']]
         paths += [path + suffix for path in info['versions'] + info['images'] for suffix in ('', '/raw')]
         keys = {'content-type', 'content-security-policy', 'cache-control', 'cross-origin-opener-policy',
                 'x-artifact-version', 'x-review-state'}
