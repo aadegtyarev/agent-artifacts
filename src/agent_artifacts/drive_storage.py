@@ -115,6 +115,10 @@ class DriveAuthorizedSession(AuthorizedSession):
         return iter(())
 
 
+def _revision_url(revision: DriveRevision) -> str:
+    return f"{_API}/{_segment(revision.file_id)}/revisions/{_segment(revision.revision_id)}"
+
+
 class DriveStorage:
     """Use DriveAuthorizedSession or an equivalent injected transport.
 
@@ -441,13 +445,24 @@ class DriveStorage:
         if not isinstance(capabilities, dict) or capabilities.get("canDownload") is not True:
             raise DriveAccessError("this user cannot download the Drive file")
 
+    def check_revision_access(
+        self, revision: DriveRevision, *, control: DriveReadControl | None = None,
+    ) -> None:
+        self.check_read_access(revision.file_id, control=control)
+        response = self._request("GET", _revision_url(revision), params={"fields": "id"},
+                                 headers={"Accept-Encoding": "identity"}, control=control)
+        try:
+            if self._json(response, control=control).get("id") != revision.revision_id:
+                raise DriveProtocolError("unexpected Drive revision")
+        finally:
+            response.close()
+
     @contextmanager
     def open_revision(self, revision: DriveRevision, *,
                       control: DriveReadControl | None = None) -> Iterator[Iterator[bytes]]:
         drive_id = self.validate_folder(write=False, control=control)
         self._validate_file(revision.file_id, drive_id, edit=False, control=control)
-        url = f"{_API}/{_segment(revision.file_id)}/revisions/{_segment(revision.revision_id)}"
-        response = self._request("GET", url, params={"alt": "media"},
+        response = self._request("GET", _revision_url(revision), params={"alt": "media"},
                                  headers={"Accept-Encoding": "identity"}, control=control)
 
         def chunks() -> Iterator[bytes]:

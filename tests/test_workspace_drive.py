@@ -40,7 +40,7 @@ def reply(status, payload):
 def env(tmp_path, monkeypatch):
     store = Store(tmp_path, max_total_bytes=100_000)
     folder = LayoutDrive("my-drive", root=ROOT)
-    calls = {"exchanges": [], "refreshes": [], "operations": [], "closed": []}
+    calls = {"exchanges": [], "refreshes": [], "operations": [], "revision_reads": [], "closed": []}
     can_refresh = set(REFRESH)
     logins_without_token = set()
 
@@ -82,6 +82,9 @@ def env(tmp_path, monkeypatch):
                 with store._conn() as db:
                     assert db.execute("SELECT folder_id, folder_kind FROM drive_destination").fetchone() == (ROOT, "my-drive")
             calls["operations"].append((self.who, method, urlsplit(url).path))
+            if "/revisions/" in urlsplit(url).path:
+                params = kwargs.get("params", {})
+                calls["revision_reads"].append(params.get("alt", params.get("fields")))
             if self.who == "denied":
                 return Response(status=403)
             if url.endswith("/" + ROOT):
@@ -271,6 +274,36 @@ def test_exact_history_opens_recorded_comments_and_preserves_live_viewer(env):
     assert 'Recorded on old revision' not in recent.text
     login(client, "denied")
     assert client.get(old).status_code == 403 and "Recorded on old revision" not in client.get(old).text
+
+
+def test_version_pane_checks_drive_metadata_while_the_viewer_downloads_once(env):
+    client, store, drive, keys, _, calls, _, _, _ = env
+    login(client, "author")
+    project = store.add_project("agent-author", "History fixture")
+    item = upload(client, keys["author"], "first.html", b"<p>Old copy</p>", project=project.id).json()
+    old = urlsplit(item["version_url"]).path
+    replacement = upload(client, keys["author"], "next.html", b"<p>New copy</p>", item["id"]).json()
+    new = urlsplit(replacement["version_url"]).path
+
+    calls["revision_reads"].clear()
+    viewer = client.get(f"/a/{item['id']}")
+    assert viewer.status_code == 200 and f'href="{old}"' in viewer.text
+    assert calls["revision_reads"] == ["media"]
+
+    calls["revision_reads"].clear()
+    pane = client.get(old, params={"pane": "1"})
+    assert pane.status_code == 200 and 'data-number="1"' in pane.text
+    assert 'id="historical-discussion"' in pane.text and f'src="{old}/raw"' not in pane.text
+    assert pane.headers["Cache-Control"] == "no-store"
+    assert calls["revision_reads"] == ["id"]
+    assert b"Old copy" in client.get(old + "/raw").content
+    assert calls["revision_reads"] == ["id", "media"]
+
+    file_id = store.get_drive_version(item["id"], new.rsplit("/", 1)[-1])[1].file_id
+    drive.revisions[file_id].pop()
+    assert client.get(new, params={"pane": "1"}).status_code == 403
+    login(client, "denied")
+    assert client.get(old, params={"pane": "1"}).status_code == 403
 
 
 def test_workspace_pin_placement_keeps_displayed_version_across_replace_and_publication(env):

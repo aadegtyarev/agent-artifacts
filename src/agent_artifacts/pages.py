@@ -22,7 +22,7 @@ from .api import iso
 from .store import Artifact, Invite, Project
 
 if TYPE_CHECKING:
-    from .version_history import VersionHistory
+    from .version_history import DriveVersion, VersionHistory
 
 HERE = Path(__file__).parent
 STATIC_DIR = HERE / "static"
@@ -42,6 +42,8 @@ def _static_url(name: str) -> str:
     digest = hashlib.sha256((STATIC_DIR / name).read_bytes()).hexdigest()[:12]
     return f"/static/{name}?v={digest}"
 
+
+_env.globals["kind_of"] = kinds.get
 
 _env.globals["static"] = {
     n: _static_url(n)
@@ -137,6 +139,8 @@ def viewer_page(
     version_id: str | None = None,
     version_number: int | None = None,
     *,
+    versions: tuple[DriveVersion, ...] = (),
+    latest_version: str | None = None,
     accounts: bool = False,
 ) -> HTMLResponse:
     """The page at /a/{id}: a one-line header and the content below.
@@ -163,6 +167,7 @@ def viewer_page(
         download=f"{content_path}/download",
         version_id=version_id,
         version_number=version_number,
+        versions=versions, latest_version=latest_version,
         kind=kinds.get(a.kind),
         sandbox=SANDBOX,
         size=size(a.size),
@@ -178,7 +183,7 @@ def viewer_page(
 
 
 def version_history_page(
-    a: Artifact, history: VersionHistory, workspace_marker: str | None = None,
+    a: Artifact, history: VersionHistory, workspace_marker: str | None = None, *, pane: bool = False,
 ) -> HTMLResponse:
     # Later captures of the same thread replace earlier prefixes in this
     # version's list. A thread and its anchor are not copied or recreated.
@@ -193,7 +198,7 @@ def version_history_page(
     page = _page("version-history.html", VIEWER_CSP, title=a.name, history_view=True,
                  a=a, kind=kinds.get(a.kind), sandbox=SANDBOX, raw=content + "/raw",
                  download=content + "/download", history=history, threads=threads,
-                 number=len(history.versions) - index, pins=pins, workspace_marker=workspace_marker)
+                 number=len(history.versions) - index, pins=pins, workspace_marker=workspace_marker, pane=pane)
     page.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     return page
 

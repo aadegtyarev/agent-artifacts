@@ -658,7 +658,10 @@ as read-only views. The selected row shows **Loading…** immediately and
 ignores repeat activation while loading. Another selection supersedes it.
 Until the selected content loads, the header and download describe the
 displayed file. If loading fails, the viewer restores that file's selection
-and offers **Retry**.
+and offers **Retry**. The opened viewer includes the version list from the
+same authorized Drive file. A historical selection reads the protected
+review capture and the exact file in parallel. The capture request verifies
+Drive access and revision metadata without fetching the file bytes.
 
 The history view shows visible published threads recorded in rounds on the
 selected version, through their known reply boundaries. It does not load

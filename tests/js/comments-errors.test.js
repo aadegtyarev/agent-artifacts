@@ -184,6 +184,8 @@ test('stale Workspace review sends the page marker, preserves text and never ret
 function refreshAction(context) {
   context.historyOpen = () => false;
   context.document.addEventListener ??= () => {};
+  context.document.dispatchEvent ??= () => {};
+  context.CustomEvent ??= class { constructor(type, options) { this.type = type; this.detail = options?.detail; } };
   context.setTimeout ??= setTimeout;
   context.clearTimeout ??= clearTimeout;
   context.AbortController = AbortController;

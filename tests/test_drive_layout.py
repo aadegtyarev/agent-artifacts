@@ -69,7 +69,13 @@ class LayoutDrive:
                 raise requests.Timeout("response lost")
             file_id = meta["id"]
         elif "revisions" in parts:
-            return Response(content=self.revisions[parts[-3]][int(parts[-1]) - 1])
+            revisions = self.revisions[parts[-3]]
+            index = int(parts[-1]) - 1
+            if index >= len(revisions):
+                return Response(status=404)
+            if kw.get("params", {}).get("alt") == "media":
+                return Response(content=revisions[index])
+            return Response(data={"id": parts[-1]})
         else:
             assert method == "GET"
             file_id = parts[-1]

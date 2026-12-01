@@ -2476,6 +2476,8 @@
         if (sheet.dataset.version === nextVersion) pinVersion = nextVersion;
       }, { once: true });
       for (const comment of S.comments) delete comment.pin_history;
+      const versionList = fresh.querySelector("#viewer-history .history-list");
+      if (versionList) document.dispatchEvent(new CustomEvent("aa:version-list", { detail: versionList }));
       const versionLink = document.querySelector("[data-versions-link]");
       if (versionLink) versionLink.href = `/a/${artifact}/versions/${nextVersion}`;
       const label = $("viewer-version");
@@ -2505,6 +2507,7 @@
   // between opening the page and the very first discussion poll.
   function noteFile(at, latest) {
     if (sheet.dataset.version && latest) {
+      document.dispatchEvent(new CustomEvent("aa:latest-version", { detail: latest }));
       if (latest !== sheet.dataset.version) { placeBanner(); banner.hidden = false; }
     } else if (at && fileAt === null) fileAt = at;
     else if (at && at !== fileAt) { placeBanner(); banner.hidden = false; }

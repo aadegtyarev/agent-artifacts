@@ -134,12 +134,15 @@ def main():
         marker = page_marker(client, stable)
         records = {}
         editor = info['mobile_editor']
+        image = info['images'][-1].split('/versions/')[0]
         paths = [stable, stable + '/comments', stable + '/drafts',
-                 editor, editor + '/comments', editor + '/drafts', info['mobile_raw']]
+                 editor, editor + '/comments', editor + '/drafts', info['mobile_raw'],
+                 image, image + '/comments', image + '/drafts']
         paths += [path + suffix for path in info['versions'] + info['images'] for suffix in ('', '/raw')]
         keys = {'content-type', 'content-security-policy', 'cache-control', 'cross-origin-opener-policy',
                 'x-artifact-version', 'x-review-state'}
-        for path in paths:
+        variants = [path + "?pane=1" for path in info['versions'] + info['images']]
+        for path in paths + variants:
             params = {'version': info['latest'].rsplit('/', 1)[-1]} if path == stable + '/comments' else None
             r = client.get(path, headers={'X-Workspace-Session': marker}, params=params)
             assert r.status_code == 200, path

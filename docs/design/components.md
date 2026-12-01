@@ -382,7 +382,8 @@ on a computer and **Full screen** on a phone. The current version number is
 muted header metadata, abbreviated to “v2” at very narrow widths to leave
 room for the project name. The list shares the panel's scroll area and uses the
 standard row and selected state. Use the same panel divider on desktop and
-the same sheet grip on a phone.
+the same sheet grip on a phone. Opening the list uses the versions already
+included with the file while any known update is checked in the background.
 
 Choosing an older version highlights its row immediately and shows
 **Loading…** at the right. Repeating the same selection during that request
