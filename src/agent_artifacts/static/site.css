@@ -450,20 +450,26 @@ body.account-dashboard { height: auto; min-height: var(--viewport-height); }
     overflow-y: auto; overscroll-behavior: contain;
   }
   .sheet[data-pos="f"] .sbody:has(> .editing-draft) { display: flex; flex-direction: column; }
+  .sheet[data-pos="f"] .sbody:has(> .editing-draft) > :not(.nav, .editing-draft) { display: none; }
   .sheet[data-pos="f"] .sbody:has(> .editing-draft) .nav { flex: none; }
   .sheet[data-pos="f"] .editing-draft { flex: 1; grid-template-rows: auto minmax(40px, 1fr) auto; }
   .sheet[data-pos="f"] .editing-draft textarea { field-sizing: fixed; max-height: none; }
-  .sheet[data-full-editor="compose"] .sbody { flex: none; min-height: 0; }
-  .sheet[data-full-editor="compose"] .sfoot,
-  .sheet[data-full-editor="compose"] .pill,
+  .sheet:is([data-full-editor="compose"], [data-pos="f"]:has(.reply-editor:focus-within,
+    .reply-editor textarea:not(:placeholder-shown))) .sbody { flex: none; min-height: 0; }
+  .sheet[data-pos="f"]:has(.reply-editor:focus-within, .reply-editor textarea:not(:placeholder-shown))
+    .sbody > :not(.handle) { display: none; }
+  .sheet:is([data-full-editor="compose"], [data-pos="f"]:has(.reply-editor:focus-within,
+    .reply-editor textarea:not(:placeholder-shown))) :is(.sfoot, .pill),
   .sheet[data-full-editor="review"] :is(.sbody, .general) {
     display: flex; flex: 1; flex-direction: column; min-height: 0; max-height: none;
   }
-  .sheet[data-full-editor="compose"] .sfoot,
+  .sheet:is([data-full-editor="compose"], [data-pos="f"]:has(.reply-editor:focus-within,
+    .reply-editor textarea:not(:placeholder-shown))) .sfoot,
   .sheet[data-full-editor="review"] .sbody { padding-inline: 8px; }
   .sheet[data-full-editor="review"] .sbody > :not(.handle, .general) { display: none; }
   .sheet[data-full-editor="review"] .general { margin: 4px 0 0; }
-  .sheet[data-full-editor] :is(.pill, .general) textarea {
+  .sheet[data-full-editor] :is(.pill, .general) textarea,
+  .sheet[data-pos="f"] .reply-editor:is(:focus-within, :has(textarea:not(:placeholder-shown))) textarea {
     flex: 1 1 0; height: auto; min-height: 40px; max-height: none;
     overflow-y: auto; overscroll-behavior: contain;
   }
@@ -474,6 +480,11 @@ body.account-dashboard { height: auto; min-height: var(--viewport-height); }
 }
 @media (max-width: 899px) {
   body.visual-compact .sbody > .handle { position: static; }
+  body.visual-compact .sheet[data-full-editor="draft"] :is(.nav, .editing-draft .pin, .editing-draft .av,
+    .editing-draft .who) { display: none; }
+  body.visual-compact .sheet[data-full-editor="draft"] .editing-draft {
+    grid-template-rows: minmax(40px, 1fr) auto; padding-block: 4px;
+  }
 }
 .panel-handle { display: none; }
 @media (min-width: 900px) {
