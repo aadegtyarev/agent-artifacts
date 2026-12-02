@@ -267,6 +267,8 @@ component instead of setting every visible control to 44 px.
 | List row | min h 44 | the row |
 | Folded group title | min h 44 | the row |
 | Project row | min h 60 | the row |
+| Account row actions (•••) | 32 × 32, round | 44 × 44 |
+| Account fold (Add an agent, Account recovery) | min h 44 | the line |
 | Toast action | h 30 | h 44 |
 | Banner Show | h 32 | h 44 |
 | Dialog or account text field / sheet textarea | min h 40, padding 10 12; a pill changes the horizontal padding | the field |

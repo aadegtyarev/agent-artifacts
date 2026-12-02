@@ -15,7 +15,7 @@ from starlette.routing import Route
 
 from . import pages
 from .accounts import CLAIM_TTL, DEVICE_TTL, AccountFull, AgentNameUnavailable, ClaimPreview, ClaimUnavailable, Device
-from .api import error, iso
+from .api import error
 from .config import Config
 from .google_oidc import GoogleIdentity
 from .store import ID_RE, NAME_RE, Store, hash_key
@@ -295,6 +295,7 @@ class AccountPages:
         setup: str | None = None,
     ) -> Response:
         def collect():
+            now = self.store.clock()
             agents = self.accounts.linked_agents(principal.account_id)
             projects, standalone, grouped = [], [], defaultdict(list)
             for agent in agents:
@@ -305,26 +306,25 @@ class AccountPages:
             if principal.device:
                 token = request.cookies[DEVICE_COOKIE]
                 devices = [
-                    {"id": d.id, "current": d.id == principal.device.id, "since": iso(d.created_at, human=True)}
+                    {"id": d.id, "current": d.id == principal.device.id, "since": d.created_at}
                     for d in self.accounts.devices(token)
                 ]
                 has_recovery = self.accounts.has_recovery_code(token)
             else:
                 assert self.workspace and principal.google
                 devices = [
-                    {"id": d.id, "current": d.current, "since": iso(d.created_at, human=True)}
+                    {"id": d.id, "current": d.current, "since": d.created_at}
                     for d in self.workspace.devices(request, principal.google.subject)
                 ]
             pending = self.store.trash.pending(principal.account_id)
-            now = self.store.clock()
             deletions = [(d, int((d.deadline - now) * 1000)) for d in pending if d.can_undo and d.deadline > now]
             return {
                 "agents": agents,
-                "projects": [(p, grouped[p.id]) for p in projects],
+                "projects": [(p, pages.file_rows(grouped[p.id], now)) for p in projects],
                 "project_scopes": {
                     p.id: project_delete_scope(p.title, (a.id for a in grouped[p.id])).fingerprint for p in projects
                 },
-                "standalone": standalone,
+                "standalone": pages.file_rows(standalone, now),
                 "devices": devices,
                 "has_recovery": has_recovery,
                 "deletions": deletions,

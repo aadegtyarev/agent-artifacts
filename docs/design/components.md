@@ -481,8 +481,23 @@ keyboard order; from 900 px they sit in a narrower column to the right.
 An empty account stays in one column, starts with agent setup and doesn't
 reserve a column for an empty file list.
 
+The lists reuse the [project page](#project-page) row: the type square,
+the title, and the size and time under it, in the text colour, not as
+underlined links. A project's row has the `files` icon in its square, its
+title in 600 and its file count; its files follow, indented to the title
+(20 px on a phone). In the account a title takes up to two lines. The row,
+not the link, carries the hairline and the hover, so both reach under the
+actions; projects are 12 px apart. Section titles (**Projects**, **Files
+without a project**, **Agent keys**, **Devices**) are
+[group titles](#groups-in-the-list) without a count. An agent or a device is
+a line of 16 px text with a muted status under it ("Key revoked",
+"Connected Dec 2, 15:05" in the browser's time zone) and its action at the
+right. **Add an agent**, **Show setup text** and **Account recovery** unfold
+in place: 16/600 `--blue`, min h 44, a chevron turned right while folded.
+
 Each project or file has a three-dot **Actions for …** button (32 visual,
-44 × 44 touch). **Share…** and **Delete** are 44 px rows. They open in a
+44 × 44 touch): the round icon button of the sheet, muted and without a fill
+until it is hovered, pressed or open. **Share…** and **Delete** are 44 px rows. They open in a
 popover next to the button from 900 px; on a phone use a bottom sheet. Opening
 or dismissing actions does not move the list; Escape returns focus to the
 trigger. Without the menu script the two actions remain in the row.
@@ -496,8 +511,9 @@ Use the `.join` column for other account forms, the compact `.btn` from the
 sheet and the existing short dialog field. Keep the same pre-Text dimensions
 in both entry modes and the account at narrow and desktop widths. A larger tap target is not a larger
 drawn button. The key setup text is the shared read-only multi-line field.
-With Google, use the company sign-in screen above. Without Google, **Connect
-a device** shows the code field when a connection code is active, or explains
+With Google, use the company sign-in screen above. Without Google,
+**Connect another device** follows the list of devices, and **Connect a
+device** shows the code field when a connection code is active, or explains
 how to get one. Keep the setup-code confirmation separate from the short
 connection code. In **Devices**, label this session **This device** and sign
 out one session at a time. Without Google, **Account recovery** explains
