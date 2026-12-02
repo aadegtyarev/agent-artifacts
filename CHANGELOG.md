@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-02
 
 - Connect an agent from the browser: `artifacts_cli.py login <url>` opens
   **Connect an agent?**, the person signs in and presses **Connect agent**,
