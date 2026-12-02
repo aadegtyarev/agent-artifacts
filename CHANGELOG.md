@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 - 2026-12-02
+
+- Your account looks like the rest of the service: projects and files use
+  the project page's rows with their type, size and time, section titles
+  and the row menu follow the lists, and device times are local.
+- Projects in the account start folded: the square before a project's title
+  shows its files in place, the title opens the project, and open projects
+  stay open across Delete and Undo. Other devices fold under This device.
+  On a computer the lists are denser, one line per file.
+
 ## 0.3.0 - 2026-12-02
 
 - Connect an agent from the browser: `artifacts_cli.py login <url>` opens
