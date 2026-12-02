@@ -779,9 +779,7 @@ def signed_in_browser(app, public, store):
     key = store.add_agent("first")
     claim = browser.post("/api/v1/me/account-claim", headers={"Authorization": f"Bearer {key}"})
     code, origin = claim.json()["code"], {"Origin": public}
-    preview = browser.post(
-        "/account/claim", data={"code": code}, headers=origin | {"Accept": "application/json"}
-    )
+    preview = browser.post("/account/claim", data={"code": code}, headers=origin | {"Accept": "application/json"})
     claimed = browser.post(
         "/account/claim",
         data={"code": code, "confirm": "1", "proof": preview.json()["proof"]},
@@ -815,8 +813,12 @@ def test_login_connects_a_new_agent_and_saves_its_key(account_server):
     assert re.fullmatch(r"http://127\.0\.0\.1:\d+/callback", query["redirect_uri"])
     page = open_page(browser, address)
     proof = re.search(r'name="proof" value="([a-f0-9]{64})"', page.text)[1]
-    done = browser.post("/account/agents/connect", data={"name": "laptop", "proof": proof},
-                        headers={"Origin": public}, follow_redirects=False)
+    done = browser.post(
+        "/account/agents/connect",
+        data={"name": "laptop", "proof": proof},
+        headers={"Origin": public},
+        follow_redirects=False,
+    )
     location = done.headers["location"]
     assert location.startswith(query["redirect_uri"] + "?")
     # Another state is not this sign-in: the CLI keeps waiting.
@@ -841,8 +843,12 @@ def test_login_connects_a_new_agent_and_saves_its_key(account_server):
     process, address = start_login(home, url)
     page = open_page(browser, address)
     proof = re.search(r'name="proof" value="([a-f0-9]{64})"', page.text)[1]
-    done = browser.post("/account/agents/connect", data={"name": "laptop-2", "proof": proof},
-                        headers={"Origin": public}, follow_redirects=False)
+    done = browser.post(
+        "/account/agents/connect",
+        data={"name": "laptop-2", "proof": proof},
+        headers={"Origin": public},
+        follow_redirects=False,
+    )
     deliver(done.headers["location"])
     out, _ = process.communicate(timeout=30)
     (backup,) = env_file.parent.glob("env.bak-*")
@@ -972,6 +978,7 @@ def test_cli_says_when_nothing_watches_or_work_waits(server, monkeypatch):
     monkeypatch.syspath_prepend(str(CLI.parent))
     mod = _load_cli(monkeypatch, url, key, lambda _: None)
     client = mod.Client(url, key)
+
     def replace():
         return cli(home, "replace", art["id"], str(page), env=env)[2]
 

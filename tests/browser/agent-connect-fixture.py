@@ -28,9 +28,7 @@ class SimulatedGoogle:
         self.callbacks = {url + "/auth/callback" for url in (public_url, raw_url) if url}
 
     def authorization_url(self, *, state, **kwargs):
-        return f"{self.public_url}/auth/callback?" + urlencode(
-            {"state": state, "code": "fixture-subject"}
-        )
+        return f"{self.public_url}/auth/callback?" + urlencode({"state": state, "code": "fixture-subject"})
 
     def exchange(self, *, code, **kwargs):
         return GoogleIdentity(code, "person@company.example", "Person")
@@ -65,9 +63,7 @@ def main() -> None:
             accounts=True,
         )
         app = web.create_app(config, store)
-        Path(args.out).write_text(
-            json.dumps({"base": base, "mode": "google", "cert": cert.read_text()})
-        )
+        Path(args.out).write_text(json.dumps({"base": base, "mode": "google", "cert": cert.read_text()}))
         print(f"serving {base}", file=sys.stderr, flush=True)
         uvicorn.run(
             app,

@@ -250,9 +250,13 @@ class Accounts:
 
     def _check_new_agent(self, db: sqlite3.Connection, account_id: str, name: str) -> None:
         """Raise unless a new agent ``name`` could join the account now."""
-        if db.execute("SELECT 1 FROM agents WHERE name = ?", (name,)).fetchone() or db.execute(
-            "SELECT 1 FROM invites WHERE name = ? AND expires_at > ?", (name, self._clock()),
-        ).fetchone():
+        if (
+            db.execute("SELECT 1 FROM agents WHERE name = ?", (name,)).fetchone()
+            or db.execute(
+                "SELECT 1 FROM invites WHERE name = ? AND expires_at > ?",
+                (name, self._clock()),
+            ).fetchone()
+        ):
             raise AgentNameUnavailable
         count = db.execute("SELECT count(*) FROM account_agents WHERE account_id = ?", (account_id,)).fetchone()[0]
         if count >= MAX_AGENTS:
@@ -295,11 +299,17 @@ class Accounts:
         if not key or len(key) > 512:
             return False
         with self._conn(write=True) as db:
-            return db.execute("UPDATE agents SET key_hash = ? WHERE key_hash = ? AND admin = 0",
-                              (revoked_key_marker(), hash_key(key))).rowcount > 0
+            return (
+                db.execute(
+                    "UPDATE agents SET key_hash = ? WHERE key_hash = ? AND admin = 0",
+                    (revoked_key_marker(), hash_key(key)),
+                ).rowcount
+                > 0
+            )
 
-    def revoke_agent_key(self, name: str, *, device_token: str | None = None,
-                         google_subject: str | None = None) -> bool:
+    def revoke_agent_key(
+        self, name: str, *, device_token: str | None = None, google_subject: str | None = None
+    ) -> bool:
         with self._conn(write=True) as db:
             account_id = self.bound_account(db, device_token, google_subject)
             if account_id is None:

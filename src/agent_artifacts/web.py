@@ -41,8 +41,8 @@ from starlette.staticfiles import StaticFiles
 
 from . import kinds, pages
 from .account_pages import AccountPages
-from .agent_oauth import AgentOAuth
 from .admin import admin_routes
+from .agent_oauth import AgentOAuth
 from .api import ApiError, error, iso, json_body, on_api_error, require_agent, user_json
 from .comments import _workspace_author, comment_routes, one_line
 from .config import Config, normal_host
@@ -1029,11 +1029,17 @@ def create_app(
             Route("/join/{token:invite_token}", join, methods=["GET", "POST"]),
             Mount("/static", StaticFiles(directory=pages.STATIC_DIR), name="static"),
             *admin_routes(store, config.public_url),
-            *comment_routes(store, drive_viewer=delegated is not None,
-                            versioned_reviews=config.review_docs and delegated is not None,
-                            read_only=config.drive_read_only),
-            *(report_routes(store, config.public_url, delegated, read_only=config.drive_read_only)
-              if config.review_docs and delegated is not None else []),
+            *comment_routes(
+                store,
+                drive_viewer=delegated is not None,
+                versioned_reviews=config.review_docs and delegated is not None,
+                read_only=config.drive_read_only,
+            ),
+            *(
+                report_routes(store, config.public_url, delegated, read_only=config.drive_read_only)
+                if config.review_docs and delegated is not None
+                else []
+            ),
             *(_account_routes(store, config, main_auth) if config.accounts else []),
         ],
         middleware=middleware,

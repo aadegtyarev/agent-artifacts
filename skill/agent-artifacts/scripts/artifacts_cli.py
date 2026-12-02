@@ -414,8 +414,9 @@ class _Callback(http.server.BaseHTTPRequestHandler):
             self._answer(404, "This address is not waiting for a sign-in.")
             return
         if self.server.result is None:
-            self.server.result = ("code", query["code"]) if "code" in query else (
-                "error", query.get("error", "unknown"))
+            self.server.result = (
+                ("code", query["code"]) if "code" in query else ("error", query.get("error", "unknown"))
+            )
         if self.server.result[0] == "code":
             self._answer(200, "Done. You can close this tab and return to your agent.")
         else:
@@ -443,9 +444,7 @@ class _CallbackServer(http.server.HTTPServer):
         self.timeout = 1  # handle_request returns at least every second
 
 
-def login(
-    url: str, *, open_browser: bool = True, timeout: float = LOGIN_TIMEOUT
-) -> tuple[str, str]:
+def login(url: str, *, open_browser: bool = True, timeout: float = LOGIN_TIMEOUT) -> tuple[str, str]:
     """A new agent of the person who signs in to ``url`` in the browser on
     this computer: its key and name. OAuth 2.0 for native apps: the code
     comes back to a loopback address and only this process, holding the
@@ -469,19 +468,28 @@ def login(
     challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
     with _CallbackServer(secrets.token_urlsafe(24)) as server:
         redirect_uri = f"http://127.0.0.1:{server.server_address[1]}/callback"
-        address = base + "/oauth/authorize?" + urllib.parse.urlencode({
-            "response_type": "code",
-            "client_id": LOGIN_CLIENT,
-            "redirect_uri": redirect_uri,
-            "state": server.state,
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-        })
+        address = (
+            base
+            + "/oauth/authorize?"
+            + urllib.parse.urlencode(
+                {
+                    "response_type": "code",
+                    "client_id": LOGIN_CLIENT,
+                    "redirect_uri": redirect_uri,
+                    "state": server.state,
+                    "code_challenge": challenge,
+                    "code_challenge_method": "S256",
+                }
+            )
+        )
         how = "Open this address in a browser on this computer"
         if open_browser and webbrowser.open(address):
             how = "Opened the browser; if it shows nothing, open this address on this computer"
-        print(f"{how}, sign in and press Connect agent:\n{address}\n"
-              f"Waiting up to {round(timeout / 60)} minutes...", file=sys.stderr, flush=True)
+        print(
+            f"{how}, sign in and press Connect agent:\n{address}\nWaiting up to {round(timeout / 60)} minutes...",
+            file=sys.stderr,
+            flush=True,
+        )
         end = time.monotonic() + timeout
         while server.result is None and time.monotonic() < end:
             server.handle_request()
@@ -492,13 +500,15 @@ def login(
     if kind == "error":
         why = "cancelled in the browser" if value == "access_denied" else value
         sys.exit(f"artifacts_cli: the agent was not connected ({why})")
-    form = urllib.parse.urlencode({
-        "grant_type": "authorization_code",
-        "code": value,
-        "redirect_uri": redirect_uri,
-        "client_id": LOGIN_CLIENT,
-        "code_verifier": verifier,
-    }).encode()
+    form = urllib.parse.urlencode(
+        {
+            "grant_type": "authorization_code",
+            "code": value,
+            "redirect_uri": redirect_uri,
+            "client_id": LOGIN_CLIENT,
+            "code_verifier": verifier,
+        }
+    ).encode()
     request = urllib.request.Request(base + "/oauth/token", data=form, method="POST")  # noqa: S310
     request.add_header("Content-Type", "application/x-www-form-urlencoded")
     try:
@@ -929,9 +939,7 @@ def _watched(c: Client, targets: list[tuple[str, str]]) -> bool | None:
         for kind, target in targets:
             key = hashlib.sha256(json.dumps([origin, kind, target]).encode()).hexdigest()
             collector = _state_dir() / "reliable-watch" / f"{key}.lock"
-            if _held(_marker(origin, target), probe_shared=False) or _held(
-                collector, probe_shared=True
-            ):
+            if _held(_marker(origin, target), probe_shared=False) or _held(collector, probe_shared=True):
                 return True
     except (ImportError, OSError, ValueError, RuntimeError):  # RuntimeError: no home directory
         return None

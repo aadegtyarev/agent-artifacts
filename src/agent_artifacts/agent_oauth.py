@@ -189,17 +189,12 @@ class Codes:
 
 
 def _oauth_error(code: str, description: str, status: int = 400) -> JSONResponse:
-    return JSONResponse(
-        {"error": code, "error_description": description}, status_code=status, headers=_HEADERS
-    )
+    return JSONResponse({"error": code, "error_description": description}, status_code=status, headers=_HEADERS)
 
 
 async def _token_form(request: Request) -> dict[str, str] | None:
     """A URL-encoded form with each field at most once, or None."""
-    if (
-        request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-        != "application/x-www-form-urlencoded"
-    ):
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/x-www-form-urlencoded":
         return None
     body = bytearray()
     async for chunk in request.stream():
@@ -392,11 +387,7 @@ class AgentOAuth:
             return await self._exchange(form)
         if grant_type == "refresh_token":
             key = form.get("refresh_token", "")
-            name = (
-                await run_in_threadpool(self.store.agent_for_key, key)
-                if 0 < len(key) <= 512
-                else None
-            )
+            name = await run_in_threadpool(self.store.agent_for_key, key) if 0 < len(key) <= 512 else None
             if name is None:
                 return _oauth_error(
                     "invalid_grant",
@@ -426,17 +417,11 @@ class AgentOAuth:
         ):
             return _oauth_error("invalid_grant", "the code is invalid, expired or already used")
         try:
-            key = await run_in_threadpool(
-                self.store.accounts.create_consented_agent, grant.account_id, grant.name
-            )
+            key = await run_in_threadpool(self.store.accounts.create_consented_agent, grant.account_id, grant.name)
         except AgentNameUnavailable:
-            return _oauth_error(
-                "invalid_grant", "the agent name is no longer available; connect again"
-            )
+            return _oauth_error("invalid_grant", "the agent name is no longer available; connect again")
         except AccountFull:
-            return _oauth_error(
-                "invalid_grant", "the account already has the maximum number of agents"
-            )
+            return _oauth_error("invalid_grant", "the account already has the maximum number of agents")
         return JSONResponse(
             {
                 "access_token": key,

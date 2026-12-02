@@ -27,9 +27,7 @@ FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 
 def pkce():
     verifier = secrets.token_urlsafe(48)
-    challenge = (
-        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    )
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     return verifier, challenge
 
 
@@ -102,10 +100,7 @@ def test_workspace_person_connects_agent_and_helper_gets_its_key(tmp_path, monke
     verifier, challenge = pkce()
     with TestClient(app, base_url=BASE) as browser, TestClient(app, base_url=BASE) as helper:
         response, params = start(browser, challenge)
-        assert (
-            response.status_code == 303
-            and response.headers["location"] == "/account/agents/connect"
-        )
+        assert response.status_code == 303 and response.headers["location"] == "/account/agents/connect"
         cookie = response.headers["set-cookie"].lower()
         assert all(
             part in cookie
@@ -122,13 +117,9 @@ def test_workspace_person_connects_agent_and_helper_gets_its_key(tmp_path, monke
         google_login(browser, "verified-subject", "/account/agents/connect")
         page = browser.get("/account/agents/connect")
         assert page.status_code == 200 and "Connect an agent?" in page.text
-        assert "person@company.example" in page.text and re.search(
-            r'id="agent-name"[^>]+value="Agent"', page.text
-        )
+        assert "person@company.example" in page.text and re.search(r'id="agent-name"[^>]+value="Agent"', page.text)
         csp = page.headers["content-security-policy"]
-        assert (
-            "form-action 'self' http://127.0.0.1:47900" in csp and "frame-ancestors 'none'" in csp
-        )
+        assert "form-action 'self' http://127.0.0.1:47900" in csp and "frame-ancestors 'none'" in csp
         assert page.headers["cache-control"] == "no-store"
         cancel = re.search(r'<a href="([^"]+)">Cancel</a>', page.text)[1].replace("&amp;", "&")
         assert parse_qs(urlsplit(cancel).query) == {
@@ -160,9 +151,7 @@ def test_workspace_person_connects_agent_and_helper_gets_its_key(tmp_path, monke
             "agent": "laptop",
         }
         me = helper.get("/api/v1/me", headers={"Authorization": f"Bearer {key}"})
-        assert (
-            me.status_code == 200 and me.json()["name"] == "laptop" and me.json()["admin"] is False
-        )
+        assert me.status_code == 200 and me.json()["name"] == "laptop" and me.json()["admin"] is False
         assert exchange(helper, answer["code"], verifier).json()["error"] == "invalid_grant"
         assert "laptop" in browser.get("/account").text
         assert key not in browser.get("/account").text
@@ -184,12 +173,8 @@ def test_workspace_person_connects_agent_and_helper_gets_its_key(tmp_path, monke
         }
 
         assert helper.post("/oauth/revoke", data={"token": key}).status_code == 200
-        assert (
-            helper.get("/api/v1/me", headers={"Authorization": f"Bearer {key}"}).status_code == 401
-        )
-        gone = helper.post(
-            "/oauth/token", data={"grant_type": "refresh_token", "refresh_token": key}
-        )
+        assert helper.get("/api/v1/me", headers={"Authorization": f"Bearer {key}"}).status_code == 401
+        gone = helper.post("/oauth/token", data={"grant_type": "refresh_token", "refresh_token": key})
         assert gone.status_code == 400 and gone.json()["error"] == "invalid_grant"
         assert helper.post("/oauth/revoke", data={"token": key}).status_code == 200
         assert "laptop" in browser.get("/account").text  # revoked, still listed with its files
@@ -234,9 +219,7 @@ def test_checked_request_errors_go_back_to_the_helper(tmp_path, monkeypatch):
             assert callback_params(response) == {"error": error, "state": params["state"]}
             assert "set-cookie" not in response.headers
         twice = client.get(
-            "/oauth/authorize?"
-            + "&".join(f"{k}={v}" for k, v in authorize_params(pkce()[1]).items())
-            + "&state=again",
+            "/oauth/authorize?" + "&".join(f"{k}={v}" for k, v in authorize_params(pkce()[1]).items()) + "&state=again",
             follow_redirects=False,
         )
         assert twice.status_code == 400 and "location" not in twice.headers
@@ -256,9 +239,7 @@ def test_consent_checks_name_proof_and_expiry(tmp_path, monkeypatch):
             refused = connect(browser, page, name)
             assert refused.status_code == status and "location" not in refused.headers
             assert 'role="status"' in refused.text
-        stale = browser.post(
-            "/account/agents/connect", data={"name": "fine", "proof": "0" * 64}, headers=ORIGIN
-        )
+        stale = browser.post("/account/agents/connect", data={"name": "fine", "proof": "0" * 64}, headers=ORIGIN)
         assert stale.status_code == 409 and "This request changed" in stale.text
         # Another account cannot use this account's form.
         google_login(other, "subject-b", "/account")
@@ -275,9 +256,7 @@ def test_consent_checks_name_proof_and_expiry(tmp_path, monkeypatch):
         assert browser.get("/oauth/authorize", follow_redirects=False).status_code == 400
 
         start(browser, challenge)
-        code = callback_params(connect(browser, browser.get("/account/agents/connect"), "fine"))[
-            "code"
-        ]
+        code = callback_params(connect(browser, browser.get("/account/agents/connect"), "fine"))["code"]
         now[0] += CODE_TTL + 1
         assert exchange(browser, code, verifier).json()["error"] == "invalid_grant"
         assert store.agent_info("fine") is None
@@ -291,9 +270,7 @@ def test_exchange_checks_the_consented_request(tmp_path, monkeypatch):
         def code_for(name):
             verifier, challenge = pkce()
             start(browser, challenge)
-            return callback_params(connect(browser, browser.get("/account/agents/connect"), name))[
-                "code"
-            ], verifier
+            return callback_params(connect(browser, browser.get("/account/agents/connect"), name))["code"], verifier
 
         for wrong in (
             {"code_verifier": pkce()[0]},
@@ -315,29 +292,14 @@ def test_exchange_checks_the_consented_request(tmp_path, monkeypatch):
         assert exchange(browser, code, "short").json()["error"] == "invalid_request"
         assert exchange(browser, code, verifier).status_code == 200
 
-        assert (
-            browser.post("/oauth/token", json={"grant_type": "refresh_token"}).json()["error"]
-            == "invalid_request"
-        )
-        assert (
-            browser.post("/oauth/token", data={"grant_type": "password"}).json()["error"]
-            == "unsupported_grant_type"
-        )
-        assert (
-            browser.post(
-                "/oauth/token", content="grant_type=a&grant_type=b", headers=FORM
-            ).status_code
-            == 400
-        )
+        assert browser.post("/oauth/token", json={"grant_type": "refresh_token"}).json()["error"] == "invalid_request"
+        assert browser.post("/oauth/token", data={"grant_type": "password"}).json()["error"] == "unsupported_grant_type"
+        assert browser.post("/oauth/token", content="grant_type=a&grant_type=b", headers=FORM).status_code == 400
         assert browser.post("/oauth/token", content="x" * 5000, headers=FORM).status_code == 400
         assert browser.post("/oauth/revoke", data={}).status_code == 400
         admin = store.add_agent("boss", admin=True)
         assert browser.post("/oauth/revoke", data={"token": admin}).status_code == 200
-        assert (
-            browser.get("/api/v1/me", headers={"Authorization": f"Bearer {admin}"}).status_code
-            == 200
-        )
-
+        assert browser.get("/api/v1/me", headers={"Authorization": f"Bearer {admin}"}).status_code == 200
 
 
 def test_one_account_cannot_hold_every_pending_code():
@@ -363,10 +325,7 @@ def test_device_account_connects_and_signed_out_browser_goes_home(tmp_path):
     verifier, challenge = pkce()
     with TestClient(app, base_url=BASE) as browser:
         start(browser, challenge)
-        assert (
-            browser.get("/account/agents/connect", follow_redirects=False).headers["location"]
-            == "/"
-        )
+        assert browser.get("/account/agents/connect", follow_redirects=False).headers["location"] == "/"
         assert use_claim(browser, request_claim(browser, key)).status_code == 303
         page = browser.get("/account/agents/connect")
         assert page.status_code == 200 and "this account" in page.text
@@ -382,19 +341,10 @@ def test_device_account_connects_and_signed_out_browser_goes_home(tmp_path):
             )
         code = callback_params(connect(browser, page, "second"))["code"]
         token = exchange(browser, code, verifier).json()["access_token"]
-        assert (
-            browser.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"}).json()["name"]
-            == "second"
-        )
+        assert browser.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"}).json()["name"] == "second"
         assert "second" in browser.get("/account").text
-        assert (
-            browser.get(RAW + "/oauth/authorize", params=authorize_params(challenge)).status_code
-            == 404
-        )
-        assert (
-            browser.post(RAW + "/oauth/token", data={"grant_type": "refresh_token"}).status_code
-            == 404
-        )
+        assert browser.get(RAW + "/oauth/authorize", params=authorize_params(challenge)).status_code == 404
+        assert browser.post(RAW + "/oauth/token", data={"grant_type": "refresh_token"}).status_code == 404
 
 
 def test_without_accounts_there_is_no_agent_connection(tmp_path):
