@@ -1,3 +1,4 @@
+import html
 import re
 from urllib.parse import parse_qs, urlencode, urlsplit
 
@@ -5,8 +6,11 @@ import pytest
 from starlette.testclient import TestClient
 
 from agent_artifacts.account_pages import DEVICE_COOKIE
+from agent_artifacts.accounts import AgentNameUnavailable
 from agent_artifacts.config import Config, WorkspaceConfig
+from agent_artifacts.credentials import BROWSER_NAME_PATTERN, NAME_RE, browser_agent_name
 from agent_artifacts.google_oidc import GoogleIdentity
+from agent_artifacts.pages import AGENT_NAME_HINT, AGENT_NAME_REFUSED
 from agent_artifacts.store import Store, hash_key
 from agent_artifacts.web import create_app
 
@@ -44,6 +48,14 @@ def use_claim(client, code, follow=False, *, proof=None):
     return client.post(
         "/account/claim", data={"code": code, "confirm": "1", "proof": proof}, headers=ORIGIN, follow_redirects=follow
     )
+
+
+def name_field(page):
+    """The Agent name input's tag and its note's text, or None while the note is hidden."""
+    field = re.search(r'<input id="agent-name"[^>]*>', page)[0]
+    note = re.search(r'<p id="agent-name-note"([^>]*)>([^<]*)</p>', page)
+    assert 'class="field-note"' in note[1]
+    return field, None if " hidden" in note[1] else html.unescape(note[2])
 
 
 @pytest.mark.parametrize("enabled", [False, True])
@@ -209,6 +221,82 @@ def test_prefilled_agent_name_can_only_issue_once(tmp_path):
         after = owner.get("/account")
         assert "First upload" in after.text and re.search(r'id="agent-name"[^>]+value="Agent-4"', after.text)
         assert "AGENT_ARTIFACTS_KEY=" not in after.text
+
+
+def test_create_key_turns_spaces_into_hyphens_and_notes_a_refused_name(tmp_path):
+    store = Store(tmp_path, max_total_bytes=1_000_000)
+    key = store.add_agent("existing")
+    app = create_app(Config(tmp_path, BASE, accounts=True), store)
+    with TestClient(app, base_url=BASE) as owner:
+        assert use_claim(owner, request_claim(owner, key)).status_code == 303
+        field, note = name_field(owner.get("/account").text)
+        assert note is None and "aria-invalid" not in field and 'maxlength="64"' in field
+        assert r'pattern="\s*[A-Za-z0-9_\-][A-Za-z0-9_.\-\s]*"' in field
+        assert f'title="{AGENT_NAME_HINT}"' in field and AGENT_NAME_REFUSED.endswith(AGENT_NAME_HINT)
+
+        # The script's request: the name as issued, or the refusal for the field.
+        as_json = ORIGIN | {"Accept": "application/json"}
+        issued = owner.post(
+            "/account/agents/key", headers=as_json, data={"name": "  Claude -- Code\tWork ", "purpose": "new"}
+        )
+        assert issued.status_code == 201 and issued.json()["name"] == "Claude-Code-Work"
+        assert store.agent_info("Claude-Code-Work") is not None
+        again = owner.post("/account/agents/key", headers=as_json, data={"name": "Claude Code Work", "purpose": "new"})
+        assert again.status_code == 409 and again.json()["field"] == "name"
+        refused = owner.post("/account/agents/key", headers=as_json, data={"name": "Агент", "purpose": "new"})
+        assert refused.status_code == 400 and refused.json() == {"message": AGENT_NAME_REFUSED, "field": "name"}
+
+        # Without the script: the note under the field keeps the name as checked.
+        page = owner.post("/account/agents/key", headers=ORIGIN, data={"name": "Claude Code Wörk", "purpose": "new"})
+        field, note = name_field(page.text)
+        assert page.status_code == 400 and note == AGENT_NAME_REFUSED and 'value="Claude-Code-Wörk"' in field
+        assert 'aria-describedby="agent-name-note"' in field and 'aria-invalid="true"' in field
+        assert " autofocus" in field
+        assert page.text.count(AGENT_NAME_REFUSED) == 1
+        page = owner.post("/account/agents/key", headers=ORIGIN, data={"name": "Claude Code Work", "purpose": "new"})
+        field, note = name_field(page.text)
+        assert page.status_code == 409 and note.startswith("This agent name is not available.")
+        # Issue new key names a listed agent, not the field: its answer stays above.
+        page = owner.post(
+            "/account/agents/key", headers=ORIGIN, data={"name": "Claude-Code-Work", "purpose": "reissue"}
+        )
+        field, note = name_field(page.text)
+        assert page.status_code == 409 and note is None and "aria-invalid" not in field
+        assert '<p role="status">This agent name is not available.' in page.text
+
+
+def test_only_the_browser_forms_turn_spaces_into_hyphens(tmp_path, monkeypatch):
+    cases = {"Claude Code Work": "Claude-Code-Work", " a \t\u00a0b ": "a-b", " ": "", "Claude - Code": "Claude-Code"}
+    cases |= {"a--b": "a-b", "  Claude   Code Work ": "Claude-Code-Work", "-x -": "-x-", " _a.-.b": "_a.-.b"}
+    for typed, name in cases.items():
+        assert browser_agent_name(typed) == name
+    # The browser's pattern lets through what the server takes after the hyphens.
+    samples = ("Claude Code Work", " x ", "a.b c", "-x", "_", "a  .", "", "  ")
+    samples += ("Агент", ".hidden", " .x", "a/b", "a b!", "a - b", "--x", "a--b", " - ")
+    for typed in samples:
+        expected = bool(re.fullmatch(NAME_RE, browser_agent_name(typed)))
+        assert bool(re.fullmatch(BROWSER_NAME_PATTERN, typed)) == expected, typed
+
+    # Everywhere else the name is an identifier, taken as it is.
+    store = Store(tmp_path, max_total_bytes=1_000_000)
+    root = store.add_agent("root", admin=True)
+    for refuse in (
+        lambda: store.accounts.check_new_agent("account", "Claude Code Work"),
+        lambda: store.accounts.create_consented_agent("account", "Claude Code Work"),
+        lambda: store.accounts.issue_agent_key("Claude Code Work"),
+    ):
+        with pytest.raises(AgentNameUnavailable):
+            refuse()
+    with TestClient(create_app(Config(tmp_path, BASE), store), base_url=BASE) as client:
+        invite = client.post(
+            "/api/v1/admin/invites", headers={"Authorization": f"Bearer {root}"}, json={"name": "Claude Code Work"}
+        )
+        assert invite.status_code == 400
+    from agent_artifacts.cli import main
+
+    monkeypatch.setenv("AA_DATA_DIR", str(tmp_path))
+    assert main(["agent", "add", "Claude Code Work"]) == 2
+    assert store.agent_info("Claude-Code-Work") is None and store.agent_info("Claude Code Work") is None
 
 
 def google_login(client, subject, dest):

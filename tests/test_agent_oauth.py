@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from starlette.testclient import TestClient
-from test_account_pages import BASE, ORIGIN, RAW, FakeGoogle, google_login, request_claim, use_claim
+from test_account_pages import BASE, ORIGIN, RAW, FakeGoogle, google_login, name_field, request_claim, use_claim
 
 from agent_artifacts.agent_oauth import (
     CODE_TTL,
@@ -18,6 +18,7 @@ from agent_artifacts.agent_oauth import (
     Grant,
 )
 from agent_artifacts.config import Config, WorkspaceConfig
+from agent_artifacts.pages import AGENT_NAME_REFUSED
 from agent_artifacts.store import Store
 from agent_artifacts.web import create_app
 
@@ -260,6 +261,56 @@ def test_consent_checks_name_proof_and_expiry(tmp_path, monkeypatch):
         now[0] += CODE_TTL + 1
         assert exchange(browser, code, verifier).json()["error"] == "invalid_grant"
         assert store.agent_info("fine") is None
+
+
+def test_spaces_in_the_name_become_hyphens_and_the_helper_gets_that_name(tmp_path, monkeypatch):
+    store, app = workspace_app(tmp_path, monkeypatch)
+    verifier, challenge = pkce()
+    with TestClient(app, base_url=BASE) as browser:
+        google_login(browser, "subject-a", "/account")
+        start(browser, challenge)
+        page = browser.get("/account/agents/connect")
+        field, note = name_field(page.text)
+        assert note is None and "aria-invalid" not in field and "aria-describedby" not in field
+        code = callback_params(connect(browser, page, " Claude - Code\u00a0 Work "))["code"]
+        assert exchange(browser, code, verifier).json()["agent"] == "Claude-Code-Work"
+        assert store.agent_info("Claude-Code-Work") is not None and store.agent_info("Claude Code Work") is None
+
+
+def test_an_answer_about_the_name_is_the_note_under_the_field(tmp_path, monkeypatch):
+    store = Store(tmp_path, max_total_bytes=1_000_000)
+    store.add_agent("Taken-Name")
+    _, app = workspace_app(tmp_path, monkeypatch, store)
+    with TestClient(app, base_url=BASE) as browser:
+        google_login(browser, "subject-a", "/account")
+        start(browser, pkce()[1])
+        page = browser.get("/account/agents/connect")
+        cases = (
+            ("Агент Claude", 400, AGENT_NAME_REFUSED, "Агент-Claude"),
+            ("Taken Name", 409, "This agent name is not available. Choose another name.", "Taken-Name"),
+        )
+        for typed, status, text, kept in cases:
+            refused = connect(browser, page, typed)
+            assert refused.status_code == status and "location" not in refused.headers
+            field, note = name_field(refused.text)
+            assert note == text and f'value="{kept}"' in field
+            assert 'aria-describedby="agent-name-note"' in field and 'aria-invalid="true"' in field
+            assert " autofocus" in field
+            # Under the field, before the action; the text above it is unchanged.
+            order = [refused.text.index(part) for part in ("An agent on your computer", field, text, "Connect agent<")]
+            assert order == sorted(order)
+            assert refused.text.count(text) == 1
+
+        # The page's other answers take the same place, without marking the name.
+        for _ in range(MAX_CODES_PER_ACCOUNT):
+            start(browser, pkce()[1])
+            callback_params(connect(browser, browser.get("/account/agents/connect"), "spare"))
+        start(browser, pkce()[1])
+        busy = connect(browser, browser.get("/account/agents/connect"), "spare")
+        field, note = name_field(busy.text)
+        assert busy.status_code == 503 and note == "Too many connections are waiting. Try again in a minute."
+        assert 'aria-describedby="agent-name-note"' in field and "aria-invalid" not in field
+        assert 'value="spare"' in field
 
 
 def test_exchange_checks_the_consented_request(tmp_path, monkeypatch):

@@ -1,11 +1,27 @@
 """Agent key format and storage. Browser credentials use a separate namespace."""
 
 import hashlib
+import re
 import secrets
 
 # Not starting with a dot: "." and ".." would never reach the app in a URL.
 NAME_RE = r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}"
+# NAME_RE for the browser to check in Create key and Connect an agent?, where
+# whitespace may also pass (see browser_agent_name); the field's maxlength
+# holds the length. An HTML pattern compiles with the v flag, so "-" is
+# escaped inside a class.
+BROWSER_NAME_PATTERN = r"\s*[A-Za-z0-9_\-][A-Za-z0-9_.\-\s]*"
 _REVOKED_PREFIX = "revoked:"
+
+
+def browser_agent_name(value: str) -> str:
+    """A name typed into a browser form: trimmed of whitespace, then each run
+    of whitespace and hyphens one hyphen ("Claude - Code Work" becomes
+    Claude-Code-Work, "a--b" a-b). Dots, underscores and a leading hyphen stay
+    as typed; NAME_RE still decides. Only Create key and Connect an agent? do
+    this. The API, CLI, admin and invites take the name as it is: it is an
+    identifier, compared exactly."""
+    return re.sub(r"[\s-]+", "-", value.strip())
 
 
 def new_key() -> str:
