@@ -257,6 +257,9 @@ def test_create_key_turns_spaces_into_hyphens_and_notes_a_refused_name(tmp_path)
         page = owner.post("/account/agents/key", headers=ORIGIN, data={"name": "Claude Code Wörk", "purpose": "new"})
         field, note = name_field(page.text)
         assert page.status_code == 400 and note == AGENT_NAME_REFUSED and 'value="Claude-Code-Wörk"' in field
+        page = owner.post("/account/agents/key", headers=ORIGIN, data={"name": "   ", "purpose": "new"})
+        field, note = name_field(page.text)  # an empty name stays empty, not the suggested one
+        assert page.status_code == 400 and note == AGENT_NAME_REFUSED and 'value=""' in field
         assert 'aria-describedby="agent-name-note"' in field and 'aria-invalid="true"' in field
         assert " autofocus" in field
         assert page.text.count(AGENT_NAME_REFUSED) == 1
@@ -327,16 +330,19 @@ def test_spaces_with_the_hyphens_next_to_them_become_one_hyphen():
         "a . b": "a-.-b",
         " \t ": "",
         "Агент Claude": "Агент-Claude",
+        "\ufeffClaude Code": "Claude-Code",
+        "Claude\ufeffCode": "Claude-Code",
     }
     assert {typed: browser_agent_name(typed) for typed in cases} == cases
     # A name the rule already takes is left as it is: every one up to 6 characters of a, -, . and _.
     names = ("".join(chars) for n in range(1, 7) for chars in itertools.product("a-._", repeat=n))
     for name in (*filter(lambda name: re.fullmatch(NAME_RE, name), names), "-" * 64, "a-" * 32):
         assert browser_agent_name(name) == name
-    # The browser's pattern lets through what the server takes after the hyphens.
+    # The browser's pattern lets through what the server takes after the hyphens. The browser's \s
+    # also takes U+FEFF, which Python's does not: as a space here, as in browser_agent_name.
     for typed in (*cases, "a/b", "a b!", ".hidden", " .x", "", "a" * 64):
         expected = bool(re.fullmatch(NAME_RE, browser_agent_name(typed)))
-        assert bool(re.fullmatch(BROWSER_NAME_PATTERN, typed)) == expected, typed
+        assert bool(re.fullmatch(BROWSER_NAME_PATTERN, typed.replace("\ufeff", " "))) == expected, typed
 
 
 def test_only_the_browser_forms_turn_spaces_into_hyphens(tmp_path, monkeypatch):

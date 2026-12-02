@@ -24,7 +24,9 @@ def browser_agent_name(value: str) -> str:
     is an identifier, compared exactly."""
     # The lookbehind starts a match only where a hyphen run starts, so a long
     # run of hyphens alone is not rescanned from each of its hyphens.
-    return re.sub(r"(?<!-)-*\s[\s-]*", "-", value.strip())
+    # U+FEFF is whitespace to the browser's pattern but not to Python: treat
+    # it as a space, or the browser would pass a name the server refuses.
+    return re.sub(r"(?<!-)-*\s[\s-]*", "-", value.replace("\ufeff", " ").strip())
 
 
 def new_key() -> str:

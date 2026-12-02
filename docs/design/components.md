@@ -550,8 +550,8 @@ agent** opens one panel; it is already open in an account with no agents. The
 change. Prefill a free name that the person can edit; spaces in it, with any
 hyphens next to them, become one hyphen. A refused or taken name is the
 [field note](#text-fields) under the name. A full account is said in the
-panel's status line, or at the top of the page without scripts, as are
-refusals of **Issue new key**. **Create key** shows
+panel's status line, or at the top of the page without scripts. Refusals of
+**Issue new key** are at the top of the page. **Create key** shows
 **Copy setup** in the same panel, with **Show setup text** for a manual copy.
 **Key issued** is not a claim that the agent has used the key.
 
