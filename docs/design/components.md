@@ -483,16 +483,26 @@ reserve a column for an empty file list.
 
 The lists reuse the [project page](#project-page) row: the type square,
 the title, and the size and time under it, in the text colour, not as
-underlined links. A project's row has the `files` icon in its square, its
-title in 600 and its file count; its files follow, indented to the title
-(20 px on a phone). In the account a title takes up to two lines. The row,
-not the link, carries the hairline and the hover, so both reach under the
-actions; projects are 12 px apart. Section titles (**Projects**, **Files
+underlined links. A project's row has its title in 600 and its file count.
+Projects start folded: the square before the title is a button
+(**Files in …**, `aria-expanded`) with the `down` chevron, turned right while
+folded, that shows the files in place, indented to the title (20 px on a
+phone); the title still opens the project page. Opening never moves the row
+pressed; 12 px follow an open project's files. Open projects are kept in the
+tab (`sessionStorage`), so the reload after Delete or Undo keeps them.
+Without scripts, or for an empty project, the square holds the `files` icon
+and the files stay listed. On a phone a title takes up to two lines. From
+900 px rows are denser, as the service is on a computer: 44 px rows, 28 px
+squares, one line per file with its size and time at the right, 15 px
+titles and 14 px controls. The row, not the link, carries the hairline and
+the hover, so both reach under the actions. Section titles (**Projects**, **Files
 without a project**, **Agent keys**, **Devices**) are
 [group titles](#groups-in-the-list) without a count. An agent or a device is
 a line of 16 px text with a muted status under it ("Key revoked",
 "Connected Dec 2, 15:05" in the browser's time zone) and its action at the
-right. **Add an agent**, **Show setup text** and **Account recovery** unfold
+right. **This device** stays in sight; the others fold under **Other devices
+· N**, a folded group title, however many there are. Their **Sign out**
+reads "Sign out device" to a screen reader. **Add an agent**, **Show setup text** and **Account recovery** unfold
 in place: 16/600 `--blue`, min h 44, a chevron turned right while folded.
 
 Each project or file has a three-dot **Actions for …** button (32 visual,

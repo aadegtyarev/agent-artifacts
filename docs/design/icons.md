@@ -28,7 +28,7 @@ Sizes below are before Text scaling.
 | ![send](icons/send.svg) | `send` | comments.js | 18, stroke 2.4 | the round send button in the comment and reply fields |
 | ![left](icons/left.svg) | `left` | comments.js | 18 | item view: previous |
 | ![right](icons/right.svg) | `right` | comments.js | 18 item view, 15 group title | item view: next; a folded group title |
-| ![down](icons/down.svg) | `down` | comments.js | 18 fold, 15 group title | fold button (⌄) on a phone; an open group title |
+| ![down](icons/down.svg) | `down` | comments.js, icons.html | 18 fold, 15 group title | fold button (⌄) on a phone; an open group title; a project's fold square and Other devices in Your account, turned right while folded |
 | ![star](icons/star.svg) | `star` | pin-marks.js | 12 × 12 grid, filled `currentColor`; 20 in a normal pin, 18 in a normal list pin, 19 in the agent avatar | agent pins, avatar and Settings preview |
 | ![approved proposal](icons/approved-proposal.svg) | `approved` | pin-marks.js | same grid and size as `star`; the scaled star and check share one mark | approved agent proposal; leaves the badge position free |
 
