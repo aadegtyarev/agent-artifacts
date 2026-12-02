@@ -100,6 +100,10 @@ need the old one-result behavior must add `--once`.
 
 In Claude Code, use [Monitor](https://code.claude.com/docs/en/tools-reference#monitor-tool)
 for the stream. It forwards each line without waiting for the command to exit.
+When the agent does all the review work on the file or project, add
+`--take` so each request shows as being done the moment it arrives;
+`upload` and `replace` say on stderr when nothing on the computer watches
+the file.
 When Claude's deadline ends the watch, renew it if feedback is still expected.
 With no Monitor tool, use a background Bash task for `wait ID --once` and
 renew it after the result. Neither route needs Pi.

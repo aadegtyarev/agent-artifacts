@@ -20,6 +20,7 @@ AGENT_ARTIFACTS_ENV points to another file. The file is written with mode
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import http.client
 import http.server
@@ -77,7 +78,8 @@ USAGE = """usage: artifacts_cli.py <command> [args]
   project-delete ID         delete a project with every file in it
   list                      your live files, with comments and open_comments counts
   delete ID                 delete one now
-  comments ID               the comments on a file, oldest first
+  comments ID               the comments on a file, oldest first; says on
+                            stderr when some wait for the agent (take them)
   review-notes-source ID      read the next ordinary round awaiting notes
   review-notes-evidence ID SUBMISSION N read one captured thread from an ordinary round
   review-notes-update ID JSON_FILE update the living Doc; does not reply to threads
@@ -93,7 +95,7 @@ USAGE = """usage: artifacts_cli.py <command> [args]
                             Default: done; --wrote: answer with a note;
                             --asked: need an answer to continue. Does not
                             resolve the thread. Option goes after TEXT or before ID.
-  wait ID [--once] [--every S] [--timeout S]
+  wait ID [--once] [--take] [--every S] [--timeout S]
                             subscribe to a file or project (including new files)
                             and flush one JSON line per review_closed, waiting or
                             accepted event (IDs, comment numbers or counts only).
@@ -101,6 +103,11 @@ USAGE = """usage: artifacts_cli.py <command> [args]
                             Stop on gone, Ctrl+C, or --timeout (default 0: none).
                             --once: return the first event with the full legacy
                             payload and exit (default timeout: 6 hours).
+                            --take: take the waiting threads of each waiting
+                            event before printing it; "taken" lists them, or
+                            is null when that failed (run take then).
+                            upload and replace say on stderr when no wait or
+                            watch collector here covers the file or its project.
   resolve ID N              mark comment N done
   reopen ID N               mark comment N open again
   delete-comment ID N       delete comment N; the other numbers stay
@@ -808,6 +815,157 @@ def subscribe(
     yield {"event": "timeout"}
 
 
+def _taken(c: Client, artifact_id: str) -> list[int] | None:
+    """Take the waiting threads of a file: their numbers, None on failure."""
+    try:
+        rows = json.loads(c.send("POST", f"/api/v1/artifacts/{artifact_id}/take"))
+    except urllib.error.HTTPError as e:
+        e.close()
+        return None
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+    if not isinstance(rows, list):
+        return None
+    return sorted(r["n"] for r in rows if isinstance(r, dict) and type(r.get("n")) is int)
+
+
+def _claim(c: Client, target: str, event: dict) -> dict:
+    """wait --take: the person sees the work started as soon as the agent
+    is told, without a separate take the agent could forget."""
+    if event.get("event") == "waiting":
+        if "files" in event:
+            for row in event["files"]:
+                fid = row.get("id")
+                valid = isinstance(fid, str) and ID_RE.fullmatch(fid)
+                row["taken"] = _taken(c, fid) if valid else None
+        else:
+            event["taken"] = _taken(c, target)
+    return event
+
+
+def _state_dir() -> Path:
+    if os.name == "nt":
+        default = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    else:
+        default = Path.home() / ".local" / "state"
+    return Path(os.environ.get("XDG_STATE_HOME") or default) / "agent-artifacts"
+
+
+def _origin_of(url: str) -> str:
+    """scheme://host[:port], as the reliable watch keys its collectors. A
+    service under a path prefix has no collector; its wait markers are
+    keyed by the host alone."""
+    parts = urllib.parse.urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if ":" in host:
+        host = f"[{ipaddress.IPv6Address(host).compressed}]"
+    port, default = parts.port, {"http": 80, "https": 443}.get(parts.scheme)
+    return f"{parts.scheme}://{host}" + (f":{port}" if port and port != default else "")
+
+
+def _marker(origin: str, target: str) -> Path:
+    name = hashlib.sha256(json.dumps([origin, target]).encode()).hexdigest()
+    return _state_dir() / "wait" / f"{name}.lock"
+
+
+@contextlib.contextmanager
+def _watching(c: Client, target: str) -> Iterator[None]:
+    """While a wait runs, a shared lock on its target's marker tells upload
+    and replace on this computer that the target is watched."""
+    fd = None
+    try:
+        from watch_lock import acquire
+
+        path = _marker(_origin_of(c.url), target)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+        acquire(fd, shared=True, wait=True)
+    except (ImportError, OSError, ValueError, RuntimeError):  # RuntimeError: no home directory
+        pass  # watch anyway; only the hints suffer
+    try:
+        yield
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def _held(path: Path, *, probe_shared: bool) -> bool:
+    """Whether a process holds a lock on ``path``. A wait holds a shared
+    lock, so probe exclusively; a collector holds an exclusive one, so
+    probe shared, as its own status check does."""
+    from watch_lock import acquire, release
+
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except FileNotFoundError:
+        return False
+    try:
+        if acquire(fd, shared=probe_shared):
+            release(fd)
+            return False
+        return True
+    finally:
+        os.close(fd)
+
+
+def _watched(c: Client, targets: list[tuple[str, str]]) -> bool | None:
+    """Whether a wait or a reliable watch collector on this computer covers
+    one of these (kind, ID) targets; None when this copy cannot tell."""
+    try:
+        origin = _origin_of(c.url)
+        for kind, target in targets:
+            key = hashlib.sha256(json.dumps([origin, kind, target]).encode()).hexdigest()
+            collector = _state_dir() / "reliable-watch" / f"{key}.lock"
+            if _held(_marker(origin, target), probe_shared=False) or _held(
+                collector, probe_shared=True
+            ):
+                return True
+    except (ImportError, OSError, ValueError, RuntimeError):  # RuntimeError: no home directory
+        return None
+    return False
+
+
+def _hint(text: str) -> None:
+    print(f"artifacts_cli: {text}", file=sys.stderr, flush=True)
+
+
+def _watch_hint(c: Client, answer: str) -> str:
+    """After upload or replace: say so when nothing here watches the file
+    or its project, so the agent starts a watcher before it forgets."""
+    try:
+        art = json.loads(answer)
+        fid, link, project = art["id"], art["url"], art.get("project")
+    except (ValueError, KeyError, TypeError):
+        return answer
+    if not isinstance(fid, str) or not isinstance(link, str):
+        return answer
+    targets = [("a", fid)] + ([("p", project)] if isinstance(project, str) else [])
+    if _watched(c, targets) is False:
+        if isinstance(project, str):
+            link = link.rsplit("/a/", 1)[0] + f"/p/{project}"
+        _hint(
+            f"nothing on this computer watches {link} for review comments; start"
+            f" `wait {link} --take` in the background now"
+        )
+    return answer
+
+
+def _take_hint(answer: str, ref: str) -> None:
+    """After comments: name the threads waiting for the agent."""
+    try:
+        data = json.loads(answer)
+        rows = data.get("comments") if isinstance(data, dict) else data
+        waiting = [r["n"] for r in rows if r.get("agent") == "waiting" and not r.get("resolved")]
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return
+    if waiting:
+        numbers = ", ".join(str(n) for n in waiting)
+        _hint(
+            f"threads {numbers} wait for the agent; before working on them run"
+            f" `take {ref}`, so the person sees the work started"
+        )
+
+
 def event_line(event: dict) -> None:
     print(json.dumps(event), flush=True)
 
@@ -928,7 +1086,7 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
         case "upload":
             need(1, f"FILE [NAME] {opts}", 2)
             name = args[1] if len(args) > 1 else None
-            return c.upload("POST", api, args[0], {"name": name, **details})
+            return _watch_hint(c, c.upload("POST", api, args[0], {"name": name, **details}))
         case "download":
             output, args = _option(args, "--output")
             need(1, "ID --output PATH")
@@ -944,7 +1102,8 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             if revision is not None:
                 artifact += "/content"
             name = args[2] if len(args) > 2 else None
-            return c.upload("PUT", artifact, args[1], {"name": name, **details}, if_revision=revision)
+            fields = {"name": name, **details}
+            return _watch_hint(c, c.upload("PUT", artifact, args[1], fields, if_revision=revision))
         case "set":
             how = "ID [--title TEXT] [--project ID|none] [--section TEXT|none]"
             need(1, how)
@@ -978,7 +1137,9 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             return "deleted"
         case "comments":
             need(1, "ID")
-            return c.call("GET", f"{api}/{_id(args[0])}/comments")
+            answer = c.call("GET", f"{api}/{_id(args[0])}/comments")
+            _take_hint(answer, args[0])
+            return answer
         case "review-source" | "review-notes-source":
             need(1, "ID")
             base = "notes/" if cmd == "review-notes-source" else ""
@@ -1042,10 +1203,9 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
         case "wait":
             every_arg, args = _option(args, "--every")
             limit_arg, args = _option(args, "--timeout")
-            once = "--once" in args
-            if once:
-                args.remove("--once")
-            need(1, "ID [--once] [--every SECONDS] [--timeout SECONDS]")
+            once, take = "--once" in args, "--take" in args
+            args = [a for a in args if a not in ("--once", "--take")]
+            need(1, "ID [--once] [--take] [--every SECONDS] [--timeout SECONDS]")
             every = float(every_arg or WATCH_EVERY)
             limit = float(limit_arg if limit_arg is not None else 6 * HOUR if once else 0)
             if not (math.isfinite(every) and math.isfinite(limit) and every >= 5 and limit >= 0):
@@ -1053,14 +1213,21 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             # A link says which; a bare id is a project's if the server
             # knows such a project of ours, else a file's.
             target, kind = _wait_target(args[0])
-            if not once:
-                for event in subscribe(c, target, kind, every, limit):
-                    emit(event)
-                return None
-            event = None
-            if kind != "a":
-                event = wait_project(c, target, every, limit, maybe_file=kind is None)
-            return json.dumps(event or wait(c, target, every, limit))
+            again = f"the watch of {args[0]} ended; start it again while review work goes on"
+            with _watching(c, target):
+                if not once:
+                    for event in subscribe(c, target, kind, every, limit):
+                        if event["event"] == "timeout":
+                            _hint(again)
+                        emit(_claim(c, target, event) if take else event)
+                    return None
+                event = None
+                if kind != "a":
+                    event = wait_project(c, target, every, limit, maybe_file=kind is None)
+                event = event or wait(c, target, every, limit)
+            if event["event"] == "timeout":
+                _hint(again)
+            return json.dumps(_claim(c, target, event) if take else event)
         case "resolve" | "reopen":
             need(2, "ID N")
             return c.json(

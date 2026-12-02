@@ -1,5 +1,6 @@
 """The skill's artifacts_cli.py against a real server on a free port."""
 
+import hashlib
 import html
 import json
 import os
@@ -895,3 +896,154 @@ def test_login_without_browser_sign_in_points_to_setup(server):
 def test_login_needs_an_address(tmp_path):
     code, _, err = cli(tmp_path, "login", "--no-browser")
     assert code == 2 and "login needs the service's address" in err
+
+
+def send_to_agent(store, aid, text="fix it"):
+    store.add_draft(aid, "h", author="p", text=text, anchor=None)
+    store.publish(aid, "h", author="p", text=None, for_agent=True)
+
+
+def agent_states(home, aid, env):
+    return [c["agent"] for c in json.loads(cli(home, "comments", aid, env=env)[1])]
+
+
+def test_wait_take_claims_the_work_it_reports(server, monkeypatch):
+    url, store, home = server
+    key = store.add_agent("alice")
+    env = {"AGENT_ARTIFACTS_URL": url, "AGENT_ARTIFACTS_KEY": key}
+    page = home / "a.html"
+    page.write_text("<p>hi</p>")
+    art = json.loads(cli(home, "upload", str(page), env=env)[1])
+    send_to_agent(store, art["id"])
+    code, out, _ = cli(home, "wait", art["id"], "--once", "--take", env=env)
+    event = json.loads(out)
+    assert code == 0 and (event["event"], event["taken"]) == ("waiting", [1])
+    assert agent_states(home, art["id"], env) == ["working"]
+
+    # A project's watcher takes the work of each file it reports.
+    pid = json.loads(cli(home, "project-new", "Site", env=env)[1])["id"]
+    aid = json.loads(cli(home, "upload", str(page), "--project", pid, env=env)[1])["id"]
+    send_to_agent(store, aid)
+    event = json.loads(cli(home, "wait", pid, "--once", "--take", env=env)[1])
+    assert [(f["id"], f["taken"]) for f in event["files"]] == [(aid, [1])]
+    assert agent_states(home, aid, env) == ["working"]
+
+    # The subscription takes each new request, the person's answer too.
+    aid = json.loads(cli(home, "upload", str(page), env=env)[1])["id"]
+    send_to_agent(store, aid)
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 1:
+            store.add_draft(aid, "h", author="p", text="and", anchor=None, kind="reply", of_n=1)
+            store.publish(aid, "h", author="p", text=None, for_agent=True)
+        if len(sleeps) == 3:
+            store.delete(aid, owner="alice")
+
+    mod = _load_cli(monkeypatch, url, key, sleep)
+    events = []
+    assert mod.run(["wait", aid, "--take"], emit=events.append) is None
+    assert events == [
+        {"event": "waiting", "comments": [{"n": 1}], "taken": [1]},
+        {"event": "waiting", "comments": [{"n": 1}], "taken": [1]},
+        {"event": "gone"},
+    ]
+
+    # A failed take still reports the work, so the agent takes it itself.
+    aid = json.loads(cli(home, "upload", str(page), env=env)[1])["id"]
+    send_to_agent(store, aid)
+    real = mod.Client.send
+
+    def send(self, method, path, *args, **kwargs):
+        if path.endswith("/take"):
+            raise OSError("down")
+        return real(self, method, path, *args, **kwargs)
+
+    monkeypatch.setattr(mod.Client, "send", send)
+    event = json.loads(mod.run(["wait", aid, "--once", "--take"]))
+    assert event["event"] == "waiting" and event["taken"] is None
+    assert agent_states(home, aid, env) == ["waiting"]
+
+
+def test_cli_says_when_nothing_watches_or_work_waits(server, monkeypatch):
+    url, store, home = server
+    key = store.add_agent("alice")
+    env = {"AGENT_ARTIFACTS_URL": url, "AGENT_ARTIFACTS_KEY": key}
+    page = home / "a.html"
+    page.write_text("<p>hi</p>")
+    code, out, err = cli(home, "upload", str(page), env=env)
+    art = json.loads(out)
+    assert code == 0 and f"nothing on this computer watches {art['url']} " in err
+    assert f"`wait {art['url']} --take`" in err
+
+    # A wait running here covers its file, a project's wait the project's files.
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    monkeypatch.syspath_prepend(str(CLI.parent))
+    mod = _load_cli(monkeypatch, url, key, lambda _: None)
+    client = mod.Client(url, key)
+    def replace():
+        return cli(home, "replace", art["id"], str(page), env=env)[2]
+
+    with mod._watching(client, art["id"]):
+        assert "nothing on this computer" not in replace()
+    assert "nothing on this computer" in replace()
+    pid = json.loads(cli(home, "project-new", "Site", env=env)[1])["id"]
+    err = cli(home, "upload", str(page), "--project", pid, env=env)[2]
+    assert f"watches {url}/p/{pid} " in err
+    with mod._watching(client, pid):
+        assert "nothing on" not in cli(home, "upload", str(page), "--project", pid, env=env)[2]
+
+    # So does a reliable watch collector, which holds its lock exclusively.
+    from watch_lock import acquire
+
+    name = hashlib.sha256(json.dumps([url, "a", art["id"]]).encode()).hexdigest()
+    lock = home / ".local" / "state" / "agent-artifacts" / "reliable-watch" / f"{name}.lock"
+    lock.parent.mkdir(parents=True)
+    fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        assert acquire(fd)
+        assert "nothing on this computer" not in replace()
+    finally:
+        os.close(fd)
+
+    # comments names the work waiting to be taken, until it is taken.
+    send_to_agent(store, art["id"])
+    err = cli(home, "comments", art["id"], env=env)[2]
+    assert f"threads 1 wait for the agent; before working on them run `take {art['id']}`" in err
+    cli(home, "take", art["id"], env=env)
+    assert cli(home, "comments", art["id"], env=env)[2] == ""
+
+    # A wait that ends at its time limit says to start it again.
+    code, out, err = cli(home, "wait", art["id"], "--timeout", "1", env=env)
+    assert json.loads(out) == {"event": "timeout"} and "start it again" in err
+
+
+def test_watch_hints_never_break_a_command(server, monkeypatch, capsys):
+    url, store, home = server
+    key = store.add_agent("alice")
+    page = home / "a.html"
+    page.write_text("<p>hi</p>")
+    mod = _load_cli(monkeypatch, url, key, lambda _: None)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    # A copy of the CLI without its sibling modules: no marker, no hint.
+    monkeypatch.setitem(sys.modules, "watch_lock", None)
+    art = json.loads(mod.run(["upload", str(page)]))
+    send_to_agent(store, art["id"])
+    event = json.loads(mod.run(["wait", art["id"], "--once", "--take"]))
+    assert event["taken"] == [1]
+    assert "nothing on this computer" not in capsys.readouterr().err
+    # No home directory to keep the markers in.
+    monkeypatch.delitem(sys.modules, "watch_lock")
+    monkeypatch.syspath_prepend(str(CLI.parent))
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+
+    def no_home():
+        raise RuntimeError("Could not determine home directory.")
+
+    monkeypatch.setattr(mod.Path, "home", staticmethod(no_home))
+    assert json.loads(mod.run(["replace", art["id"], str(page)]))["id"] == art["id"]
+    ended = json.loads(mod.run(["wait", art["id"], "--once", "--timeout", "1"]))
+    assert ended == {"event": "timeout"}
+    assert "nothing on this computer" not in capsys.readouterr().err
