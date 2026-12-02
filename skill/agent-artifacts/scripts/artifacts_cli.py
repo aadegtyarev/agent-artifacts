@@ -168,10 +168,7 @@ def _id(value: str, kind: str = "a") -> str:
         bare = m.group(1) if m else ""
     if not ID_RE.fullmatch(bare):
         what = "file" if kind == "a" else "project"
-        raise Usage(
-            f"not a {what} id: {value}; an id is 22 letters, digits, - or _,"
-            f" or give the link .../{kind}/ID"
-        )
+        raise Usage(f"not a {what} id: {value}; an id is 22 letters, digits, - or _, or give the link .../{kind}/ID")
     return bare
 
 
@@ -264,9 +261,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     would turn an upload into a GET and send the key to another address."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001, ANN201, PLR0913
-        raise urllib.error.HTTPError(
-            req.full_url, code, f"redirected to {newurl}; fix {URL_VAR}", headers, fp
-        )
+        raise urllib.error.HTTPError(req.full_url, code, f"redirected to {newurl}; fix {URL_VAR}", headers, fp)
 
 
 _opener = urllib.request.build_opener(_NoRedirect)
@@ -283,8 +278,13 @@ class Client:
         self.key = key
 
     def _request(
-        self, method: str, path: str, body: bytes | None = None, ctype: str = "",
-        *, if_revision: str | None = None,
+        self,
+        method: str,
+        path: str,
+        body: bytes | None = None,
+        ctype: str = "",
+        *,
+        if_revision: str | None = None,
     ) -> urllib.request.Request:
         req = urllib.request.Request(self.url + path, data=body, method=method)  # noqa: S310 (checked above)
         req.add_header("Authorization", f"Bearer {self.key}")
@@ -295,8 +295,13 @@ class Client:
         return req
 
     def send(
-        self, method: str, path: str, body: bytes | None = None, ctype: str = "",
-        *, if_revision: str | None = None,
+        self,
+        method: str,
+        path: str,
+        body: bytes | None = None,
+        ctype: str = "",
+        *,
+        if_revision: str | None = None,
     ) -> str:
         """The answer's body; raises HTTPError or OSError."""
         req = self._request(method, path, body, ctype, if_revision=if_revision)
@@ -304,8 +309,13 @@ class Client:
             return r.read().decode()
 
     def call(
-        self, method: str, path: str, body: bytes | None = None, ctype: str = "",
-        *, if_revision: str | None = None,
+        self,
+        method: str,
+        path: str,
+        body: bytes | None = None,
+        ctype: str = "",
+        *,
+        if_revision: str | None = None,
     ) -> str:
         """The answer's body; an HTTP error prints it and exits with 1."""
         try:
@@ -345,8 +355,13 @@ class Client:
         return self.call(method, path, json.dumps(data).encode(), "application/json")
 
     def upload(
-        self, method: str, path: str, file: str, fields: dict[str, str | None],
-        *, if_revision: str | None = None,
+        self,
+        method: str,
+        path: str,
+        file: str,
+        fields: dict[str, str | None],
+        *,
+        if_revision: str | None = None,
     ) -> str:
         p = Path(file)
         if not p.is_file():
@@ -362,12 +377,12 @@ class Client:
         for field, value in fields.items():
             if value is not None:
                 parts.append(
-                    f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"\r\n\r\n'
-                    f"{value}\r\n".encode()
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"\r\n\r\n{value}\r\n'.encode()
                 )
         parts.append(f"--{boundary}--\r\n".encode())
-        return self.call(method, path, b"".join(parts), f"multipart/form-data; boundary={boundary}",
-                         if_revision=if_revision)
+        return self.call(
+            method, path, b"".join(parts), f"multipart/form-data; boundary={boundary}", if_revision=if_revision
+        )
 
 
 def _fail(e: urllib.error.HTTPError) -> NoReturn:
@@ -399,8 +414,9 @@ class _Callback(http.server.BaseHTTPRequestHandler):
             self._answer(404, "This address is not waiting for a sign-in.")
             return
         if self.server.result is None:
-            self.server.result = ("code", query["code"]) if "code" in query else (
-                "error", query.get("error", "unknown"))
+            self.server.result = (
+                ("code", query["code"]) if "code" in query else ("error", query.get("error", "unknown"))
+            )
         if self.server.result[0] == "code":
             self._answer(200, "Done. You can close this tab and return to your agent.")
         else:
@@ -428,9 +444,7 @@ class _CallbackServer(http.server.HTTPServer):
         self.timeout = 1  # handle_request returns at least every second
 
 
-def login(
-    url: str, *, open_browser: bool = True, timeout: float = LOGIN_TIMEOUT
-) -> tuple[str, str]:
+def login(url: str, *, open_browser: bool = True, timeout: float = LOGIN_TIMEOUT) -> tuple[str, str]:
     """A new agent of the person who signs in to ``url`` in the browser on
     this computer: its key and name. OAuth 2.0 for native apps: the code
     comes back to a loopback address and only this process, holding the
@@ -454,19 +468,28 @@ def login(
     challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
     with _CallbackServer(secrets.token_urlsafe(24)) as server:
         redirect_uri = f"http://127.0.0.1:{server.server_address[1]}/callback"
-        address = base + "/oauth/authorize?" + urllib.parse.urlencode({
-            "response_type": "code",
-            "client_id": LOGIN_CLIENT,
-            "redirect_uri": redirect_uri,
-            "state": server.state,
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-        })
+        address = (
+            base
+            + "/oauth/authorize?"
+            + urllib.parse.urlencode(
+                {
+                    "response_type": "code",
+                    "client_id": LOGIN_CLIENT,
+                    "redirect_uri": redirect_uri,
+                    "state": server.state,
+                    "code_challenge": challenge,
+                    "code_challenge_method": "S256",
+                }
+            )
+        )
         how = "Open this address in a browser on this computer"
         if open_browser and webbrowser.open(address):
             how = "Opened the browser; if it shows nothing, open this address on this computer"
-        print(f"{how}, sign in and press Connect agent:\n{address}\n"
-              f"Waiting up to {round(timeout / 60)} minutes...", file=sys.stderr, flush=True)
+        print(
+            f"{how}, sign in and press Connect agent:\n{address}\nWaiting up to {round(timeout / 60)} minutes...",
+            file=sys.stderr,
+            flush=True,
+        )
         end = time.monotonic() + timeout
         while server.result is None and time.monotonic() < end:
             server.handle_request()
@@ -477,13 +500,15 @@ def login(
     if kind == "error":
         why = "cancelled in the browser" if value == "access_denied" else value
         sys.exit(f"artifacts_cli: the agent was not connected ({why})")
-    form = urllib.parse.urlencode({
-        "grant_type": "authorization_code",
-        "code": value,
-        "redirect_uri": redirect_uri,
-        "client_id": LOGIN_CLIENT,
-        "code_verifier": verifier,
-    }).encode()
+    form = urllib.parse.urlencode(
+        {
+            "grant_type": "authorization_code",
+            "code": value,
+            "redirect_uri": redirect_uri,
+            "client_id": LOGIN_CLIENT,
+            "code_verifier": verifier,
+        }
+    ).encode()
     request = urllib.request.Request(base + "/oauth/token", data=form, method="POST")  # noqa: S310
     request.add_header("Content-Type", "application/x-www-form-urlencoded")
     try:
@@ -577,9 +602,7 @@ def wait(c: Client, artifact_id: str, every: float, timeout: float) -> dict:
     return _watch(c, lambda: path, every, timeout, check)
 
 
-def wait_project(
-    c: Client, project_id: str, every: float, timeout: float, *, maybe_file: bool
-) -> dict | None:
+def wait_project(c: Client, project_id: str, every: float, timeout: float, *, maybe_file: bool) -> dict | None:
     """The same for every file of a project, files added later too, in one
     request per poll: the files with comments waiting for the agent, or
     with comments resolved since the first poll (by the server's clock), the
@@ -695,10 +718,16 @@ class _Subscription:
 
     def review_updates(self, pending: dict[str, str], notes: dict[str, str]) -> list[dict]:
         project = self.target if self.kind == "p" else None
-        events = [_notes_event(fid, submission, project=project) for fid, submission in notes.items()
-                  if self.review_notes.get(fid) != submission]
-        events.extend(_closing_event(fid, closure, project=project) for fid, closure in pending.items()
-                      if self.review_closures.get(fid) != closure)
+        events = [
+            _notes_event(fid, submission, project=project)
+            for fid, submission in notes.items()
+            if self.review_notes.get(fid) != submission
+        ]
+        events.extend(
+            _closing_event(fid, closure, project=project)
+            for fid, closure in pending.items()
+            if self.review_closures.get(fid) != closure
+        )
         self.review_closures, self.review_notes = pending, notes
         return events
 
@@ -719,9 +748,7 @@ class _Subscription:
         for row in summary["files"]:
             if not isinstance(row, dict) or not isinstance(fid := row.get("id"), str):
                 raise ValueError("no file ID")
-            if not ID_RE.fullmatch(fid) or any(
-                type(row.get(k)) is not int or row[k] < 0 for k in news
-            ):
+            if not ID_RE.fullmatch(fid) or any(type(row.get(k)) is not int or row[k] < 0 for k in news):
                 raise ValueError("bad project file summary")
             if row["waiting"]:
                 pending.append(fid)
@@ -743,9 +770,7 @@ class _Subscription:
         self.accepted = accepted
         news["waiting"] = self.project_waiting(pending, deadline)
         return self.review_updates(closures, notes) + [
-            {"event": event, "project": self.target, "files": files}
-            for event, files in news.items()
-            if files
+            {"event": event, "project": self.target, "files": files} for event, files in news.items() if files
         ]
 
     def project_waiting(self, pending: list[str], deadline: float | None) -> list[dict]:
@@ -789,9 +814,7 @@ class _Subscription:
         return news
 
 
-def subscribe(
-    c: Client, target: str, kind: str | None, every: float, timeout: float
-) -> Iterator[dict]:
+def subscribe(c: Client, target: str, kind: str | None, every: float, timeout: float) -> Iterator[dict]:
     state = _Subscription(c, target, kind)
     end = time.monotonic() + timeout if timeout else None
     while end is None or time.monotonic() < end:
@@ -916,9 +939,7 @@ def _watched(c: Client, targets: list[tuple[str, str]]) -> bool | None:
         for kind, target in targets:
             key = hashlib.sha256(json.dumps([origin, kind, target]).encode()).hexdigest()
             collector = _state_dir() / "reliable-watch" / f"{key}.lock"
-            if _held(_marker(origin, target), probe_shared=False) or _held(
-                collector, probe_shared=True
-            ):
+            if _held(_marker(origin, target), probe_shared=False) or _held(collector, probe_shared=True):
                 return True
     except (ImportError, OSError, ValueError, RuntimeError):  # RuntimeError: no home directory
         return None
@@ -1054,9 +1075,7 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
     if len(in_env) == 1:
         (has,) = in_env
         missing = KEY_VAR if has == URL_VAR else URL_VAR
-        raise Usage(
-            f"{has} is set but {missing} is not: set both, or unset it to use the saved ones"
-        )
+        raise Usage(f"{has} is set but {missing} is not: set both, or unset it to use the saved ones")
     from_env = bool(in_env)
     source = in_env or (parse_settings(path.read_text()) if path.is_file() else {})
     url, key = source.get(URL_VAR), source.get(KEY_VAR)
@@ -1149,8 +1168,11 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             need(3, "ID SUBMISSION N" if notes else "ID CLOSURE N")
             artifact, record, thread = _id(args[0]), args[1], _number(args[2])
             if not ID_RE.fullmatch(record):
-                raise Usage("expected the submission ID from review-notes-source" if notes
-                            else "expected the closure ID from review-source")
+                raise Usage(
+                    "expected the submission ID from review-notes-source"
+                    if notes
+                    else "expected the closure ID from review-source"
+                )
             base, key = ("notes/", "submission_id") if notes else ("", "closure_id")
             return c.call("GET", f"{api}/{artifact}/review-report/{base}evidence/{thread}?{key}={record}")
         case "review-finalize" | "review-notes-update":

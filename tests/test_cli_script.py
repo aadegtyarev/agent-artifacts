@@ -58,9 +58,7 @@ def test_setup_upload_and_new_key(server):
     url, store, home = server
     key = store.add_agent("alice")
     assert cli(home, "me")[0] == 2  # no key yet
-    code, out, _ = cli(
-        home, "setup", stdin=f"AGENT_ARTIFACTS_URL={url}\nAGENT_ARTIFACTS_KEY={key}\n"
-    )
+    code, out, _ = cli(home, "setup", stdin=f"AGENT_ARTIFACTS_URL={url}\nAGENT_ARTIFACTS_KEY={key}\n")
     env_file = home / ".config" / "agent-artifacts" / "env"
     assert code == 0 and str(env_file) in out
     assert env_file.stat().st_mode & 0o777 == 0o600
@@ -103,8 +101,12 @@ def test_cli_download_and_guarded_replace(server):
     copy = home / "edit.png"
     code, out, error = cli(home, "download", source["url"], "--output", str(copy), env=env)
     assert code == 0, error
-    assert json.loads(out) == {"id": source["id"], "path": str(copy),
-                               "revision": source["revision"], "size": file.stat().st_size}
+    assert json.loads(out) == {
+        "id": source["id"],
+        "path": str(copy),
+        "revision": source["revision"],
+        "size": file.stat().st_size,
+    }
     assert copy.read_bytes() == file.read_bytes()
     copy.write_bytes(copy.read_bytes() + b"edited")
     code, _, error = cli(home, "download", source["id"], "--output", str(copy), env=env)
@@ -130,9 +132,7 @@ def test_projects(server):
     assert (art["project"], art["section"], art["expires_at"]) == (p["id"], "Mockups", None)
     out = cli(home, "replace", art["id"], str(page), "--section", "Docs", env=env)[1]
     assert (json.loads(out)["project"], json.loads(out)["section"]) == (p["id"], "Docs")
-    assert (
-        json.loads(cli(home, "set", art["id"], "--section", "none", env=env)[1])["section"] is None
-    )
+    assert json.loads(cli(home, "set", art["id"], "--section", "none", env=env)[1])["section"] is None
     out = json.loads(cli(home, "set", art["id"], "--project", "none", env=env)[1])
     assert out["project"] is None and out["expires_at"] is not None
     cli(home, "set", art["id"], "--project", p["id"], "--title", "Hero", env=env)
@@ -159,9 +159,7 @@ def test_setup_keeps_a_different_key(server):
 
 def test_setup_refuses_a_wrong_key(server):
     url, _, home = server
-    code, _, err = cli(
-        home, "setup", stdin=f"AGENT_ARTIFACTS_URL={url}\nAGENT_ARTIFACTS_KEY=nope\n"
-    )
+    code, _, err = cli(home, "setup", stdin=f"AGENT_ARTIFACTS_URL={url}\nAGENT_ARTIFACTS_KEY=nope\n")
     assert code == 1 and "unauthorized" in err
     assert not (home / ".config" / "agent-artifacts" / "env").exists()
 
@@ -183,10 +181,7 @@ def test_help_admin_and_env_key(server):
     root = store.add_agent("root", admin=True)
     env = {"AGENT_ARTIFACTS_URL": url, "AGENT_ARTIFACTS_KEY": root}
     code, out, _ = cli(home, "invite", "petrov", "2", env=env)
-    assert (
-        json.loads(out)["expires_at"]
-        < json.loads(cli(home, "invite", "ivanov", env=env)[1])["expires_at"]
-    )
+    assert json.loads(out)["expires_at"] < json.loads(cli(home, "invite", "ivanov", env=env)[1])["expires_at"]
     assert code == 0 and json.loads(out)["url"].startswith(f"{url}/join/")
     assert json.loads(cli(home, "quota", "root", "10", env=env)[1])["quota_bytes"] == 10 * 1024**2
     out = json.loads(cli(home, "settings", "ttl-hours", "24", env=env)[1])
@@ -296,9 +291,7 @@ def test_wait_waiting_gone_and_timeout(server):
     page.write_text("<p>hi</p>")
     art_id = json.loads(cli(home, "upload", str(page), env=env)[1])["id"]
     start = time.monotonic()
-    assert json.loads(cli(home, "wait", art_id, "--timeout", "1", env=env)[1]) == {
-        "event": "timeout"
-    }
+    assert json.loads(cli(home, "wait", art_id, "--timeout", "1", env=env)[1]) == {"event": "timeout"}
     assert time.monotonic() - start < 5  # the timeout cuts the poll sleep short
     store.add_draft(art_id, "h", author="p", text="plain", anchor=None)
     store.publish(art_id, "h", author="p", text=None)
@@ -376,9 +369,7 @@ def test_wait_on_a_project(server, monkeypatch):
         "files": [{"id": a, "title": "a.html", "accepted": 1}],
     }
     # Nothing new: the comment accepted before the start does not count.
-    assert json.loads(cli(home, "wait", p["url"], "--timeout", "1", env=env)[1]) == {
-        "event": "timeout"
-    }
+    assert json.loads(cli(home, "wait", p["url"], "--timeout", "1", env=env)[1]) == {"event": "timeout"}
     cli(home, "project-delete", p["id"], env=env)
     for target in (p["url"], p["id"]):
         assert json.loads(cli(home, "wait", target, env=env)[1]) == {"event": "gone"}
@@ -403,9 +394,7 @@ def test_subscription_reports_new_file_events_without_restarting(server, monkeyp
     def sleep(seconds):
         sleeps.append(seconds)
         if len(sleeps) == 2:
-            store.add_draft(
-                aid, "h", author="p", text="untrusted reply", anchor=None, kind="reply", of_n=3
-            )
+            store.add_draft(aid, "h", author="p", text="untrusted reply", anchor=None, kind="reply", of_n=3)
             store.publish(aid, "h", author="p", text=None, for_agent=True)
             store.resolve_comment(aid, 2, True, owner="alice")
         if len(sleeps) == 4:
@@ -790,9 +779,7 @@ def signed_in_browser(app, public, store):
     key = store.add_agent("first")
     claim = browser.post("/api/v1/me/account-claim", headers={"Authorization": f"Bearer {key}"})
     code, origin = claim.json()["code"], {"Origin": public}
-    preview = browser.post(
-        "/account/claim", data={"code": code}, headers=origin | {"Accept": "application/json"}
-    )
+    preview = browser.post("/account/claim", data={"code": code}, headers=origin | {"Accept": "application/json"})
     claimed = browser.post(
         "/account/claim",
         data={"code": code, "confirm": "1", "proof": preview.json()["proof"]},
@@ -826,8 +813,12 @@ def test_login_connects_a_new_agent_and_saves_its_key(account_server):
     assert re.fullmatch(r"http://127\.0\.0\.1:\d+/callback", query["redirect_uri"])
     page = open_page(browser, address)
     proof = re.search(r'name="proof" value="([a-f0-9]{64})"', page.text)[1]
-    done = browser.post("/account/agents/connect", data={"name": "laptop", "proof": proof},
-                        headers={"Origin": public}, follow_redirects=False)
+    done = browser.post(
+        "/account/agents/connect",
+        data={"name": "laptop", "proof": proof},
+        headers={"Origin": public},
+        follow_redirects=False,
+    )
     location = done.headers["location"]
     assert location.startswith(query["redirect_uri"] + "?")
     # Another state is not this sign-in: the CLI keeps waiting.
@@ -852,8 +843,12 @@ def test_login_connects_a_new_agent_and_saves_its_key(account_server):
     process, address = start_login(home, url)
     page = open_page(browser, address)
     proof = re.search(r'name="proof" value="([a-f0-9]{64})"', page.text)[1]
-    done = browser.post("/account/agents/connect", data={"name": "laptop-2", "proof": proof},
-                        headers={"Origin": public}, follow_redirects=False)
+    done = browser.post(
+        "/account/agents/connect",
+        data={"name": "laptop-2", "proof": proof},
+        headers={"Origin": public},
+        follow_redirects=False,
+    )
     deliver(done.headers["location"])
     out, _ = process.communicate(timeout=30)
     (backup,) = env_file.parent.glob("env.bak-*")
@@ -983,6 +978,7 @@ def test_cli_says_when_nothing_watches_or_work_waits(server, monkeypatch):
     monkeypatch.syspath_prepend(str(CLI.parent))
     mod = _load_cli(monkeypatch, url, key, lambda _: None)
     client = mod.Client(url, key)
+
     def replace():
         return cli(home, "replace", art["id"], str(page), env=env)[2]
 
