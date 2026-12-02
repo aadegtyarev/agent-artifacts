@@ -1,6 +1,7 @@
 """The skill's artifacts_cli.py against a real server on a free port."""
 
 import hashlib
+import html
 import json
 import os
 import re
@@ -9,6 +10,9 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -741,6 +745,157 @@ def test_owner_comment_command(server):
     assert code == 0 and json.loads(out)["text"] == "--anchor"
     assert json.loads(cli(home, "take", art["id"], env=env)[1]) == []
     assert cli(home, "comment", art["id"], "A", "--anchor", "bad", env=env)[0] == 2
+
+
+@pytest.fixture
+def account_server(tmp_path):
+    """An accounts server on a free port: the CLI talks plain HTTP to it, the
+    browser (a TestClient on the same app) as https, so Secure cookies work."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    public = f"https://127.0.0.1:{port}"
+    store = Store(tmp_path / "data", max_total_bytes=10**6)
+    app = create_app(Config(data_dir=tmp_path / "data", public_url=public, accounts=True), store)
+    srv = uvicorn.Server(uvicorn.Config(app, port=port, log_level="error"))
+    thread = threading.Thread(target=srv.run, daemon=True)
+    thread.start()
+    while not srv.started:
+        time.sleep(0.01)
+    yield f"http://127.0.0.1:{port}", public, store, app, tmp_path
+    srv.should_exit = True
+    thread.join()
+
+
+def start_login(home, url):
+    """Run `login URL --no-browser`; the process and the address it asks to open."""
+    process = subprocess.Popen(  # noqa: S603 (our own script)
+        [sys.executable, str(CLI), "login", url, "--no-browser"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env={"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config")},
+    )
+    for line in process.stderr:
+        if line.startswith(url + "/oauth/authorize?"):
+            return process, line.strip()
+    raise AssertionError(process.communicate())
+
+
+def signed_in_browser(app, public, store):
+    """A browser whose device is linked to an account (no Google here)."""
+    from starlette.testclient import TestClient
+
+    browser = TestClient(app, base_url=public)
+    key = store.add_agent("first")
+    claim = browser.post("/api/v1/me/account-claim", headers={"Authorization": f"Bearer {key}"})
+    code, origin = claim.json()["code"], {"Origin": public}
+    preview = browser.post(
+        "/account/claim", data={"code": code}, headers=origin | {"Accept": "application/json"}
+    )
+    claimed = browser.post(
+        "/account/claim",
+        data={"code": code, "confirm": "1", "proof": preview.json()["proof"]},
+        headers=origin,
+        follow_redirects=False,
+    )
+    assert claimed.status_code == 303
+    return browser, key
+
+
+def open_page(browser, address):
+    parts = urllib.parse.urlsplit(address)
+    assert browser.get(f"{parts.path}?{parts.query}", follow_redirects=False).status_code == 303
+    page = browser.get("/account/agents/connect")
+    assert page.status_code == 200 and "Connect an agent?" in page.text
+    return page
+
+
+def deliver(location):
+    """The browser following the redirect back to the CLI's loopback address."""
+    with urllib.request.urlopen(location, timeout=10) as response:  # noqa: S310 (loopback)
+        return response.status, response.read().decode()
+
+
+def test_login_connects_a_new_agent_and_saves_its_key(account_server):
+    url, public, store, app, home = account_server
+    browser, first = signed_in_browser(app, public, store)
+    process, address = start_login(home, url)
+    query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(address).query))
+    assert query["client_id"] == "artifacts-cli" and query["code_challenge_method"] == "S256"
+    assert re.fullmatch(r"http://127\.0\.0\.1:\d+/callback", query["redirect_uri"])
+    page = open_page(browser, address)
+    proof = re.search(r'name="proof" value="([a-f0-9]{64})"', page.text)[1]
+    done = browser.post("/account/agents/connect", data={"name": "laptop", "proof": proof},
+                        headers={"Origin": public}, follow_redirects=False)
+    location = done.headers["location"]
+    assert location.startswith(query["redirect_uri"] + "?")
+    # Another state is not this sign-in: the CLI keeps waiting.
+    wrong = location.replace(f"state={query['state']}", "state=other")
+    with pytest.raises(urllib.error.HTTPError) as stale:
+        deliver(wrong)
+    assert stale.value.code == 404
+    # A connection that sends nothing, like a browser's preconnect, does not
+    # hold up the real one for long.
+    with socket.create_connection(("127.0.0.1", urllib.parse.urlsplit(location).port)):
+        assert deliver(location)[0] == 200
+    out, err = process.communicate(timeout=30)
+    env_file = home / ".config" / "agent-artifacts" / "env"
+    assert process.returncode == 0, err
+    assert out.startswith("connected as laptop; saved to ") and str(env_file) in out
+    saved = env_file.read_text()
+    assert f"AGENT_ARTIFACTS_URL={url}\n" in saved and first not in saved
+    key = saved.split("AGENT_ARTIFACTS_KEY=")[1].strip()
+    assert key not in out + err
+    assert json.loads(cli(home, "me")[1])["name"] == "laptop"
+    # Connecting again keeps the previous key in a backup.
+    process, address = start_login(home, url)
+    page = open_page(browser, address)
+    proof = re.search(r'name="proof" value="([a-f0-9]{64})"', page.text)[1]
+    done = browser.post("/account/agents/connect", data={"name": "laptop-2", "proof": proof},
+                        headers={"Origin": public}, follow_redirects=False)
+    deliver(done.headers["location"])
+    out, _ = process.communicate(timeout=30)
+    (backup,) = env_file.parent.glob("env.bak-*")
+    assert key in backup.read_text() and "the previous one is kept in" in out
+
+
+def test_login_cancelled_in_the_browser_saves_nothing(account_server):
+    url, public, store, app, home = account_server
+    browser, _ = signed_in_browser(app, public, store)
+    process, address = start_login(home, url)
+    page = open_page(browser, address)
+    cancel = html.unescape(re.search(r'href="(http://127\.0\.0\.1:[^"]+)"', page.text)[1])
+    assert "error=access_denied" in cancel
+    assert deliver(cancel)[0] == 200
+    _, err = process.communicate(timeout=30)
+    assert process.returncode == 1 and "cancelled in the browser" in err
+    assert not (home / ".config" / "agent-artifacts" / "env").exists()
+
+
+def test_login_says_what_to_do_when_the_new_key_fails(server, monkeypatch):
+    url, _, home = server
+    mod = _load_cli(monkeypatch, url, "unused", lambda _: None)
+    monkeypatch.delenv("AGENT_ARTIFACTS_URL")
+    monkeypatch.delenv("AGENT_ARTIFACTS_KEY")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setattr(mod, "login", lambda *_, **__: ("not-a-key", "laptop"))
+    with pytest.raises(SystemExit) as failed:
+        mod.run(["login", url])
+    assert "'laptop' was connected" in str(failed.value) and "Agent keys" in str(failed.value)
+    assert "not-a-key" not in str(failed.value)
+    assert not (home / ".config" / "agent-artifacts" / "env").exists()
+
+
+def test_login_without_browser_sign_in_points_to_setup(server):
+    url, _, home = server
+    code, _, err = cli(home, "login", url)
+    assert code == 2 and "use setup" in err
+
+
+def test_login_needs_an_address(tmp_path):
+    code, _, err = cli(tmp_path, "login", "--no-browser")
+    assert code == 2 and "login needs the service's address" in err
 
 
 def send_to_agent(store, aid, text="fix it"):

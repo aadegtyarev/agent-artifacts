@@ -229,18 +229,58 @@ class Accounts:
             else:
                 if reissue is True:
                     raise AgentNameUnavailable
-                if db.execute("SELECT 1 FROM invites WHERE name = ? AND expires_at > ?",
-                              (name, self._clock())).fetchone():
-                    raise AgentNameUnavailable
-                count = db.execute("SELECT count(*) FROM account_agents WHERE account_id = ?", (account_id,)).fetchone()[0]
-                if count >= MAX_AGENTS:
-                    raise AccountFull
-                try:
-                    db.execute("INSERT INTO agents (name, key_hash) VALUES (?, ?)", (name, digest))
-                except sqlite3.IntegrityError:
-                    raise AgentNameUnavailable from None
-                db.execute("INSERT INTO account_agents VALUES (?, ?)", (name, account_id))
+                self._insert_agent(db, account_id, name, digest)
         return key
+
+    def _check_new_agent(self, db: sqlite3.Connection, account_id: str, name: str) -> None:
+        """Raise unless a new agent ``name`` could join the account now."""
+        if db.execute("SELECT 1 FROM agents WHERE name = ?", (name,)).fetchone() or db.execute(
+            "SELECT 1 FROM invites WHERE name = ? AND expires_at > ?", (name, self._clock()),
+        ).fetchone():
+            raise AgentNameUnavailable
+        count = db.execute("SELECT count(*) FROM account_agents WHERE account_id = ?", (account_id,)).fetchone()[0]
+        if count >= MAX_AGENTS:
+            raise AccountFull
+
+    def _insert_agent(self, db: sqlite3.Connection, account_id: str, name: str, digest: str) -> None:
+        self._check_new_agent(db, account_id, name)
+        try:
+            db.execute("INSERT INTO agents (name, key_hash) VALUES (?, ?)", (name, digest))
+        except sqlite3.IntegrityError:
+            raise AgentNameUnavailable from None
+        db.execute("INSERT INTO account_agents VALUES (?, ?)", (name, account_id))
+
+    def check_new_agent(self, account_id: str, name: str) -> None:
+        """Raise AgentNameUnavailable or AccountFull unless a new agent ``name``
+        could join the account now. Creating it checks again under the write lock."""
+        if not re.fullmatch(NAME_RE, name):
+            raise AgentNameUnavailable
+        with self._conn() as db:
+            self._check_new_agent(db, account_id, name)
+
+    def create_consented_agent(self, account_id: str, name: str) -> str:
+        """Create a new agent linked to ``account_id`` and return its key.
+
+        Only for an account whose signed-in owner has just approved this name
+        in the browser agent connection. Never rotates or takes over an
+        existing agent: raises AgentNameUnavailable or AccountFull instead.
+        """
+        if not re.fullmatch(NAME_RE, name):
+            raise AgentNameUnavailable
+        key = new_key()
+        with self._conn(write=True) as db:
+            if not db.execute("SELECT 1 FROM human_accounts WHERE id = ?", (account_id,)).fetchone():
+                raise AgentNameUnavailable
+            self._insert_agent(db, account_id, name, hash_key(key))
+        return key
+
+    def revoke_key(self, key: str) -> bool:
+        """Revoke a non-admin key presented by its holder. Files and projects stay."""
+        if not key or len(key) > 512:
+            return False
+        with self._conn(write=True) as db:
+            return db.execute("UPDATE agents SET key_hash = ? WHERE key_hash = ? AND admin = 0",
+                              (revoked_key_marker(), hash_key(key))).rowcount > 0
 
     def revoke_agent_key(self, name: str, *, device_token: str | None = None,
                          google_subject: str | None = None) -> bool:

@@ -45,7 +45,7 @@ _MAIN_RETURN = re.compile(
     rf"(?:/|/a/{ID_RE}(?:/versions/{ID_RE})?(?:/(?:raw|download))?|/p/{ID_RE}|/join/{TOKEN_RE})"
 )
 _RAW_RETURN = re.compile(rf"/a/{ID_RE}/raw")
-ACCOUNT_ENTRY_PATHS = frozenset(("/account", "/account/claim"))
+ACCOUNT_ENTRY_PATHS = frozenset(("/account", "/account/claim", "/account/agents/connect"))
 _AUTH_HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
 _DRIVE_LOGIN = "wdrive."
 _DRIVE_RENEW = "wdrive-renew."

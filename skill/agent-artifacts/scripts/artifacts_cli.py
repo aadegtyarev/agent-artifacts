@@ -19,9 +19,11 @@ AGENT_ARTIFACTS_ENV points to another file. The file is written with mode
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import hashlib
 import http.client
+import http.server
 import ipaddress
 import json
 import math
@@ -36,6 +38,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NoReturn
@@ -49,6 +52,12 @@ USAGE = """usage: artifacts_cli.py <command> [args]
   setup                     read AGENT_ARTIFACTS_URL=... and AGENT_ARTIFACTS_KEY=...
                             lines from stdin and save them for later calls;
                             a different key already there is copied to env.bak-*
+  login [URL] [--no-browser]
+                            connect a new agent in the browser on this computer:
+                            the person signs in and presses Connect agent, and
+                            the key is saved as setup saves it (waits up to 10
+                            minutes; URL: the saved one by default; with
+                            --no-browser only print the address to open)
   upload FILE [NAME] [--title TEXT] [--project ID] [--section TEXT]
                             upload a file, print the artifact JSON (url, id,
                             expires_at); pages show TEXT, else the name; in
@@ -237,6 +246,19 @@ def back_up(path: Path) -> Path:
     return backup
 
 
+def save_settings(path: Path, url: str, key: str) -> str:
+    """Save a checked URL and key as setup and login do; what to tell the person."""
+    found = {URL_VAR: url, KEY_VAR: key}
+    old = parse_settings(path.read_text()) if path.is_file() else {}
+    backup = back_up(path) if old and old != found else None
+    write_settings(path, url, key)
+    out = f"saved to {path}" + (f"; the previous one is kept in {backup}" if backup else "")
+    if set_in_env := [v for v in (URL_VAR, KEY_VAR) if os.environ.get(v)]:
+        names = " and ".join(set_in_env)
+        out += f"\nbut {names} in the environment win over the file: unset them to use it"
+    return out
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """A redirect means a wrong URL (http:// to https://, say). Following it
     would turn an upload into a GET and send the key to another address."""
@@ -354,6 +376,127 @@ def _fail(e: urllib.error.HTTPError) -> NoReturn:
     # page) gets the HTTP status instead.
     print(body if body.startswith("{") else f"HTTP {e.code}: {e.reason}", file=sys.stderr)
     sys.exit(1)
+
+
+LOGIN_CLIENT = "artifacts-cli"
+# The service keeps the browser's request for 10 minutes.
+LOGIN_TIMEOUT = 600
+
+
+class _Callback(http.server.BaseHTTPRequestHandler):
+    """The browser coming back to this computer with a code or an error."""
+
+    server: _CallbackServer
+    # One request at a time: a connection that sends nothing, such as a
+    # browser's preconnect, must not hold up the real one.
+    timeout = 5
+
+    def do_GET(self) -> None:  # noqa: N802 (the http.server name)
+        parts = urllib.parse.urlsplit(self.path)
+        query = dict(urllib.parse.parse_qsl(parts.query))
+        # Another page or an old sign-in: not ours, keep waiting.
+        if parts.path != "/callback" or query.get("state") != self.server.state:
+            self._answer(404, "This address is not waiting for a sign-in.")
+            return
+        if self.server.result is None:
+            self.server.result = ("code", query["code"]) if "code" in query else (
+                "error", query.get("error", "unknown"))
+        if self.server.result[0] == "code":
+            self._answer(200, "Done. You can close this tab and return to your agent.")
+        else:
+            self._answer(200, "The agent was not connected. You can close this tab.")
+
+    def _answer(self, status: int, text: str) -> None:
+        page = '<!doctype html><meta charset="utf-8"><title>Agent Artifacts</title>'
+        body = f"{page}<p>{text}</p>\n".encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002 (the http.server name)
+        pass  # the address has the code in it
+
+
+class _CallbackServer(http.server.HTTPServer):
+    def __init__(self, state: str) -> None:
+        super().__init__(("127.0.0.1", 0), _Callback)
+        self.state = state
+        self.result: tuple[str, str] | None = None
+        self.timeout = 1  # handle_request returns at least every second
+
+
+def login(
+    url: str, *, open_browser: bool = True, timeout: float = LOGIN_TIMEOUT
+) -> tuple[str, str]:
+    """A new agent of the person who signs in to ``url`` in the browser on
+    this computer: its key and name. OAuth 2.0 for native apps: the code
+    comes back to a loopback address and only this process, holding the
+    PKCE verifier, can exchange it."""
+    Client(url, "")  # the same https rule as every call
+    base = url.rstrip("/")
+    try:
+        _opener.open(urllib.request.Request(base + "/oauth/authorize"), timeout=30).close()  # noqa: S310
+    except urllib.error.HTTPError as e:
+        e.close()
+        if e.code == 404:
+            raise Usage(
+                f"{base} has no browser sign-in for agents; use setup with the two lines"
+                " from the person's account page or invite"
+            ) from None
+        # 400: it is there and wants a real request.
+    except OSError as e:
+        sys.exit(f"artifacts_cli: cannot reach {base}: {e}")
+    verifier = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(verifier.encode()).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+    with _CallbackServer(secrets.token_urlsafe(24)) as server:
+        redirect_uri = f"http://127.0.0.1:{server.server_address[1]}/callback"
+        address = base + "/oauth/authorize?" + urllib.parse.urlencode({
+            "response_type": "code",
+            "client_id": LOGIN_CLIENT,
+            "redirect_uri": redirect_uri,
+            "state": server.state,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        })
+        how = "Open this address in a browser on this computer"
+        if open_browser and webbrowser.open(address):
+            how = "Opened the browser; if it shows nothing, open this address on this computer"
+        print(f"{how}, sign in and press Connect agent:\n{address}\n"
+              f"Waiting up to {round(timeout / 60)} minutes...", file=sys.stderr, flush=True)
+        end = time.monotonic() + timeout
+        while server.result is None and time.monotonic() < end:
+            server.handle_request()
+        result = server.result
+    if result is None:
+        sys.exit("artifacts_cli: no answer from the browser in time; run login again")
+    kind, value = result
+    if kind == "error":
+        why = "cancelled in the browser" if value == "access_denied" else value
+        sys.exit(f"artifacts_cli: the agent was not connected ({why})")
+    form = urllib.parse.urlencode({
+        "grant_type": "authorization_code",
+        "code": value,
+        "redirect_uri": redirect_uri,
+        "client_id": LOGIN_CLIENT,
+        "code_verifier": verifier,
+    }).encode()
+    request = urllib.request.Request(base + "/oauth/token", data=form, method="POST")  # noqa: S310
+    request.add_header("Content-Type", "application/x-www-form-urlencoded")
+    try:
+        with _opener.open(request, timeout=120) as r:
+            tokens = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        _fail(e)
+    except (OSError, ValueError) as e:
+        sys.exit(f"artifacts_cli: no key from {base}: {e}")
+    key, name = tokens.get("access_token"), tokens.get("agent")
+    if not isinstance(key, str) or not key:
+        sys.exit(f"artifacts_cli: no key from {base}")
+    return key, str(name or "")
 
 
 def _watch(c: Client, path, every: float, timeout: float, check) -> dict:  # noqa: ANN001
@@ -883,14 +1026,27 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             raise Usage(f"expected {URL_VAR}=... and {KEY_VAR}=... on stdin")
         # A wrong key or URL stops here, before anything is saved.
         Client(found[URL_VAR], found[KEY_VAR]).call("GET", "/api/v1/me")
-        old = parse_settings(path.read_text()) if path.is_file() else {}
-        backup = back_up(path) if old and old != found else None
-        write_settings(path, found[URL_VAR], found[KEY_VAR])
-        out = f"saved to {path}" + (f"; the previous one is kept in {backup}" if backup else "")
-        if set_in_env := [v for v in (URL_VAR, KEY_VAR) if os.environ.get(v)]:
-            names = " and ".join(set_in_env)
-            out += f"\nbut {names} in the environment win over the file: unset them to use it"
-        return out
+        return save_settings(path, found[URL_VAR], found[KEY_VAR])
+    if cmd == "login":
+        no_browser = "--no-browser" in args
+        args = [a for a in args if a != "--no-browser"]
+        if len(args) > 1:
+            raise Usage("usage: artifacts_cli.py login [URL] [--no-browser]")
+        saved = parse_settings(path.read_text()) if path.is_file() else {}
+        url = args[0] if args else os.environ.get(URL_VAR) or saved.get(URL_VAR)
+        if not url:
+            raise Usage("login needs the service's address: artifacts_cli.py login https://...")
+        url = url.rstrip("/")
+        key, name = login(url, open_browser=not no_browser)
+        try:
+            Client(url, key).send("GET", "/api/v1/me")
+        except OSError as e:  # HTTPError too
+            sys.exit(
+                f"artifacts_cli: the agent {name!r} was connected, but its first call"
+                f" failed ({e}); nothing was saved. Revoke it under Agent keys on the"
+                " account page, then run login again"
+            )
+        return f"connected as {name or 'a new agent'}; " + save_settings(path, url, key)
 
     # URL and key from one place: a URL alone from a project's environment
     # with the saved key would send that key to another host.
