@@ -3,8 +3,8 @@
 ## [Unreleased]
 
 - **Create key** and **Connect an agent?** accept spaces in the agent name
-  and turn each run of spaces and hyphens into one hyphen ("Claude - Code
-  Work" becomes `Claude-Code-Work`). The browser checks the name before
+  and turn them, with any hyphens next to them, into one hyphen ("Claude -
+  Code Work" becomes `Claude-Code-Work`). The browser checks the name before
   sending, and a refused name shows in a note under the field with what to
   type instead, rather than above the page's text. The API, CLI, admin calls
   and invites keep the name as it is.

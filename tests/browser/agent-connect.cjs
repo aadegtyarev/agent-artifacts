@@ -1,5 +1,6 @@
 // Disposable HTTPS loopback fixture only (agent-connect-fixture.py): FIXTURE_JSON, CHROME,
-// NODE_PATH; optional SHOTS directory, WIDTHS and SIZES (normal, large: the default, larger).
+// NODE_PATH; optional SHOTS directory, WIDTHS and SIZES (normal, large: the default, larger;
+// storing "large" is the same as none).
 // Google is simulated; no real account is used.
 // Plays the credential helper: a loopback listener, PKCE, the code exchange.
 const assert = require('node:assert/strict');
@@ -134,9 +135,7 @@ async function focusShown(locator, label) {
       const ctx = await browser.newContext({viewport: {width, height: 800}, colorScheme, isMobile: width < 900,
         hasTouch: width < 900, ignoreHTTPSErrors: true});
       await ctx.addInitScript(({origin, size}) => {
-        if (window !== window.top || location.origin !== origin) return;
-        if (size === 'large') localStorage.removeItem('agent-artifacts:text-size');
-        else localStorage.setItem('agent-artifacts:text-size', size);
+        if (window === window.top && location.origin === origin) localStorage.setItem('agent-artifacts:text-size', size);
       }, {origin: base.origin, size});
       const p = await ctx.newPage();
       p.setDefaultTimeout(6500);
@@ -224,12 +223,24 @@ async function focusShown(locator, label) {
         await keyName.fill(name);  // taken: the agent just connected
         await create.click();
         await fieldNote(p, scale, 'This agent name is not available. Check Agent keys or choose another name.', label);
+        assert.equal(await keyName.inputValue(), issuedName);  // the name as the server checked it
         assert.equal(await p.locator('[data-key-status]').isVisible(), false);
         await p.locator('form[data-account-issue]').evaluate(form => { form.noValidate = true; });
         await keyName.fill('Агент');
         await create.click();
         await fieldNote(p, scale, REFUSED, label);
         await shot(p, `${label}-create-key-error`);
+        // A refusal not about the name (a full account): the panel's status line; the name note goes.
+        const full = 'This account already has the maximum number of agents.';
+        await p.route('**/account/agents/key', route => route.fulfill({status: 409, contentType: 'application/json',
+          body: JSON.stringify({message: full})}));
+        await keyName.fill(`Worker ${run} ${label}`);
+        await create.click();
+        await p.locator('[data-key-status]', {hasText: full}).waitFor();
+        assert.equal(await p.locator('#agent-name-note').isVisible(), false);
+        assert.equal(await keyName.getAttribute('aria-invalid'), null);
+        assert.equal(await keyName.getAttribute('aria-describedby'), null);
+        await p.unroute('**/account/agents/key');
         await keyName.fill(`Worker ${run} ${label}`);
         await create.click();
         await p.getByRole('button', {name: 'Copy setup', exact: true}).waitFor();

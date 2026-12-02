@@ -185,15 +185,18 @@ Reuse the plain dialog field for a short value: minimum height 40, padding
 with a hairline and 4 px `--tint-2` ring on focus. Comment and reply fields use
 the [compose variants](#compose), not a separate input family.
 
-When the server answers about a field, the answer is a **field note** under it
-(`.field-note`): 4 px below the field and as wide (at most 320), `--tint`
-with `--fg` text, radius 10, padding 8 × 12, 14/20 text (15 at ≤640 px), no
-border or icon; Text scales it with the page. It is a calm note: not grey, so
-it does not read as a second field, and not the red error toast. Tie it to the field with `aria-describedby`, mark a refused value
-`aria-invalid="true"`, keep the value in the field and put focus back on it.
-If the browser can check the rule first, give the field a `pattern` and a
-`title` that states the rule. `account-agent-name.html` is the agent name
-field of **Create key** and **Connect an agent?** with its note.
+The agent name field of **Create key** and **Connect an agent?**
+(`account-agent-name.html`) shows the server's answer about the name as a
+**field note** under it (`.field-note`): 4 px below the field and as wide (at
+most 320), `--tint` with `--fg` text, radius 10, padding 8 × 12, 14/20 text
+(15 at ≤640 px), no border or icon; Text scales it with the page. It is a
+calm note: not grey, so it does not read as a second field, and not the red
+error toast. It is tied to the field with `aria-describedby`; a refused name
+is marked `aria-invalid="true"` and stays in the field as checked, and the
+field gets focus back. The field's `pattern` and a `title` that states the
+rule let the browser check it first. The code fields (**Connection code**,
+**Recovery code**, **Setup code**) do not use the note yet: their answers stay
+in the notice at the top of the page or in the panel's status line.
 
 ## Segmented control
 
@@ -544,10 +547,11 @@ the person presses **Restore account**.
 Under **Agent keys**, show the agent label, not its credential. **Add an
 agent** opens one panel; it is already open in an account with no agents. The
 **New agent** and **Existing agent** choices stay in place as the fields
-change. Prefill a free name that the person can edit; each run of spaces
-and hyphens in it becomes one hyphen. A refused or taken name is the [field note](#text-fields) under the
-name. A full account is said in the panel's status line, or at the top of the
-page without scripts, as are refusals of **Issue new key**. **Create key** shows
+change. Prefill a free name that the person can edit; spaces in it, with any
+hyphens next to them, become one hyphen. A refused or taken name is the
+[field note](#text-fields) under the name. A full account is said in the
+panel's status line, or at the top of the page without scripts, as are
+refusals of **Issue new key**. **Create key** shows
 **Copy setup** in the same panel, with **Show setup text** for a manual copy.
 **Key issued** is not a claim that the agent has used the key.
 

@@ -619,15 +619,17 @@ project routes still work without signing in.
   It does not sign anyone out. To replace a revoked key, use **Issue new key**.
   Admin keys remain managed by an admin.
 - **Create key** and **Connect agent** accept spaces in the name: the service
-  trims it and turns each run of whitespace and hyphens into one hyphen
-  ("Claude - Code Work" becomes `Claude-Code-Work`, `a--b` becomes `a-b`;
-  dots, underscores and a leading hyphen stay), then applies the agent name
-  rule (Latin letters, digits, `.`, `_` and `-`, 1 to 64 characters, not
-  starting with `.`). The key is issued and shown under that name. The API, the CLI, admin
-  calls and invites take a name as it is and refuse spaces. The browser
-  checks the rule before sending (`pattern`). A refusal (`400`, or `409` for
-  a taken name) is a note under the name field that keeps the name as
-  checked; the page's script gets `{"message", "field": "name"}`.
+  trims it and turns each run of whitespace, with the hyphens touching it,
+  into one hyphen ("Claude - Code Work" becomes `Claude-Code-Work`). Hyphens
+  without spaces, dots and underscores stay as typed (`a--b`), so a name that
+  already fits the agent name rule is unchanged. The rule then applies (Latin
+  letters, digits, `.`, `_` and `-`, 1 to 64 characters, not starting with
+  `.`); the key is issued and shown under that name. **Issue new key** takes
+  the listed agent's name exactly. The API, the CLI, admin calls and invites
+  take a name as it is and refuse spaces. The browser checks the rule before
+  sending (`pattern`). A refusal (`400`, or `409` for a taken name) is a note
+  under the name field that keeps the name as checked; the page's script
+  gets `{"message", "field": "name", "name"}`.
 - Without Google, **Account recovery** generates a separate, single-use code
   to save outside the current browser. Replacing it invalidates the previous
   code. **Use a recovery code** signs out all old browsers, cancels their

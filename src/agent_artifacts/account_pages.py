@@ -422,16 +422,21 @@ class AccountPages:
             return _redirect("/")
         as_json = request.headers.get("accept") == "application/json"
         values = await _form(request, {"name", "purpose"}) or {}
-        name = browser_agent_name(values.get("name", ""))
         purpose = values.get("purpose", "new")
+        # Create key's name is typed: spaces become hyphens. Issue new key
+        # posts a listed agent's name, an identifier, taken exactly.
+        typed = values.get("name", "")
+        name = browser_agent_name(typed) if purpose == "new" else typed.strip()
 
         async def failed(message: str, status: int, *, about_name: bool = False) -> Response:
-            # A refused name is the note under Create key's name field, with
-            # the name as the server has it; the rest goes above, as before.
+            # A refused name is the note under Create key's name field, which
+            # then shows the name as checked; the rest goes to the panel's
+            # status line, or above the page without the script.
+            about_name = about_name and purpose == "new"
             if as_json:
-                body = {"message": message, **({"field": "name"} if about_name else {})}
+                body = {"message": message, **({"field": "name", "name": name} if about_name else {})}
                 return JSONResponse(body, status_code=status, headers=_HEADERS)
-            if about_name and purpose == "new":
+            if about_name:
                 return await self._render_account(
                     request, principal, status=status, setup_mode="new", name_value=name, name_note=message
                 )

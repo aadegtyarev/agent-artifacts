@@ -326,7 +326,7 @@ class AgentOAuth:
         name = browser_agent_name(values.get("name", ""))
         if not hmac.compare_digest(values.get("proof", ""), pending.proof(principal.account_id)):
             return await self._consent_page(
-                principal, pending, status=409, notice="This request changed. Check it again."
+                principal, pending, name=name, status=409, notice="This request changed. Check it again."
             )
         if not re.fullmatch(NAME_RE, name):
             return await self._consent_page(

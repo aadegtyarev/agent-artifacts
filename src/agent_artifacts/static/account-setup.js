@@ -101,8 +101,9 @@
   const nameNote = keyForm.querySelector("[data-name-note]");
   let issuing;
 
-  // A refused name is the note under the field, tied to it, as the page
-  // renders it without this script. The next attempt clears it.
+  // A refused name is the note under the field, tied to it, and the field
+  // shows the name as the server checked it, as the page renders it without
+  // this script. The next attempt clears the note.
   function refuseName(message) {
     status(nameNote, message);
     if (message) {
@@ -143,6 +144,7 @@
         const message = typeof data.message === "string" ? data.message : "Could not create the key.";
         if (data.field === "name") {
           status(note, "");
+          if (typeof data.name === "string") nameField.value = data.name;
           refuseName(message);
           nameField.focus();
         } else {

@@ -6,7 +6,7 @@
   <p>An agent on your computer asks for its own key to {% if email %}<strong>{{ email }}</strong>{% else %}this account{% endif %}. Connect it only if you started this from your agent just now.</p>
   <form method="post" action="/account/agents/connect" class="account-form">
     {# One field and one action: every answer of the server is the field's note. #}
-    {{ agent_name_field(name, note=notice, invalid=name_invalid, autofocus=notice) }}
+    {{ agent_name_field(name, note=notice, invalid=name_invalid) }}
     <input type="hidden" name="proof" value="{{ proof }}">
     <button type="submit" class="btn pri">Connect agent</button>
   </form>

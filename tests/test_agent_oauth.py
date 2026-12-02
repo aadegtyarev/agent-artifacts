@@ -9,6 +9,7 @@ import pytest
 from starlette.testclient import TestClient
 from test_account_pages import BASE, ORIGIN, RAW, FakeGoogle, google_login, name_field, request_claim, use_claim
 
+from agent_artifacts.accounts import MAX_AGENTS
 from agent_artifacts.agent_oauth import (
     CODE_TTL,
     MAX_CODES_PER_ACCOUNT,
@@ -229,20 +230,13 @@ def test_checked_request_errors_go_back_to_the_helper(tmp_path, monkeypatch):
 def test_consent_checks_name_proof_and_expiry(tmp_path, monkeypatch):
     now = [time.time()]
     store = Store(tmp_path, max_total_bytes=1_000_000, clock=lambda: now[0])
-    store.add_agent("taken")
     _, app = workspace_app(tmp_path, monkeypatch, store)
     verifier, challenge = pkce()
     with TestClient(app, base_url=BASE) as browser, TestClient(app, base_url=BASE) as other:
         google_login(browser, "subject-a", "/account")
         start(browser, challenge)
         page = browser.get("/account/agents/connect")
-        for name, status in (("taken", 409), ("bad name!", 400), ("", 400)):
-            refused = connect(browser, page, name)
-            assert refused.status_code == status and "location" not in refused.headers
-            assert 'role="status"' in refused.text
-        stale = browser.post("/account/agents/connect", data={"name": "fine", "proof": "0" * 64}, headers=ORIGIN)
-        assert stale.status_code == 409 and "This request changed" in stale.text
-        # Another account cannot use this account's form.
+        # The page's answers are in the table test below. Another account cannot use this account's form.
         google_login(other, "subject-b", "/account")
         other.cookies.set(REQUEST_COOKIE, browser.cookies.get(REQUEST_COOKIE))
         assert connect(other, page, "fine").status_code == 409
@@ -277,31 +271,41 @@ def test_spaces_in_the_name_become_hyphens_and_the_helper_gets_that_name(tmp_pat
         assert store.agent_info("Claude-Code-Work") is not None and store.agent_info("Claude Code Work") is None
 
 
-def test_an_answer_about_the_name_is_the_note_under_the_field(tmp_path, monkeypatch):
+def test_every_answer_on_the_consent_page_is_the_note_under_the_field(tmp_path, monkeypatch):
     store = Store(tmp_path, max_total_bytes=1_000_000)
     store.add_agent("Taken-Name")
     _, app = workspace_app(tmp_path, monkeypatch, store)
+    taken = "This agent name is not available. Choose another name."
+    full = "This account already has the maximum number of agents."
+    changed = "This request changed. Check it again."
     with TestClient(app, base_url=BASE) as browser:
         google_login(browser, "subject-a", "/account")
         start(browser, pkce()[1])
         page = browser.get("/account/agents/connect")
+        good = proof(page)
+        # typed, proof, agents an account may hold: status, note, the name kept, marked invalid
         cases = (
-            ("Агент Claude", 400, AGENT_NAME_REFUSED, "Агент-Claude"),
-            ("Taken Name", 409, "This agent name is not available. Choose another name.", "Taken-Name"),
+            ("Агент Claude", good, MAX_AGENTS, 400, AGENT_NAME_REFUSED, "Агент-Claude", True),
+            ("", good, MAX_AGENTS, 400, AGENT_NAME_REFUSED, "", True),
+            ("Taken - Name", good, MAX_AGENTS, 409, taken, "Taken-Name", True),
+            ("Fine  One", good, 0, 409, full, "Fine-One", False),
+            ("Fine One", "0" * 64, MAX_AGENTS, 409, changed, "Fine-One", False),
         )
-        for typed, status, text, kept in cases:
-            refused = connect(browser, page, typed)
-            assert refused.status_code == status and "location" not in refused.headers
-            field, note = name_field(refused.text)
-            assert note == text and f'value="{kept}"' in field
-            assert 'aria-describedby="agent-name-note"' in field and 'aria-invalid="true"' in field
-            assert " autofocus" in field
+        for typed, sent, limit, status, text, kept, invalid in cases:
+            monkeypatch.setattr("agent_artifacts.accounts.MAX_AGENTS", limit)
+            answer = browser.post(
+                "/account/agents/connect", data={"name": typed, "proof": sent}, headers=ORIGIN, follow_redirects=False
+            )
+            assert answer.status_code == status and "location" not in answer.headers, typed
+            field, note = name_field(answer.text)
+            assert note == text and f'value="{kept}"' in field, typed
+            assert 'aria-describedby="agent-name-note"' in field and " autofocus" in field
+            assert ('aria-invalid="true"' in field) is invalid, typed
             # Under the field, before the action; the text above it is unchanged.
-            order = [refused.text.index(part) for part in ("An agent on your computer", field, text, "Connect agent<")]
-            assert order == sorted(order)
-            assert refused.text.count(text) == 1
+            order = [answer.text.index(part) for part in ("An agent on your computer", field, text, "Connect agent<")]
+            assert order == sorted(order) and answer.text.count(text) == 1
 
-        # The page's other answers take the same place, without marking the name.
+        monkeypatch.setattr("agent_artifacts.accounts.MAX_AGENTS", MAX_AGENTS)
         for _ in range(MAX_CODES_PER_ACCOUNT):
             start(browser, pkce()[1])
             callback_params(connect(browser, browser.get("/account/agents/connect"), "spare"))

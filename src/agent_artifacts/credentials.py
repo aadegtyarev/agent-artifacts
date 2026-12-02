@@ -16,12 +16,15 @@ _REVOKED_PREFIX = "revoked:"
 
 def browser_agent_name(value: str) -> str:
     """A name typed into a browser form: trimmed of whitespace, then each run
-    of whitespace and hyphens one hyphen ("Claude - Code Work" becomes
-    Claude-Code-Work, "a--b" a-b). Dots, underscores and a leading hyphen stay
-    as typed; NAME_RE still decides. Only Create key and Connect an agent? do
-    this. The API, CLI, admin and invites take the name as it is: it is an
-    identifier, compared exactly."""
-    return re.sub(r"[\s-]+", "-", value.strip())
+    of whitespace, with the hyphens touching it, one hyphen ("Claude - Code
+    Work" becomes Claude-Code-Work, "a -- b" a-b). Hyphens without whitespace,
+    dots and underscores stay as typed ("a--b"), so a name that NAME_RE already
+    takes is unchanged; NAME_RE still decides. Only Create key and Connect an
+    agent? do this. The API, CLI, admin and invites take the name as it is: it
+    is an identifier, compared exactly."""
+    # The lookbehind starts a match only where a hyphen run starts, so a long
+    # run of hyphens alone is not rescanned from each of its hyphens.
+    return re.sub(r"(?<!-)-*\s[\s-]*", "-", value.strip())
 
 
 def new_key() -> str:
