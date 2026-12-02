@@ -41,6 +41,7 @@ from starlette.staticfiles import StaticFiles
 
 from . import kinds, pages
 from .account_pages import AccountPages
+from .agent_oauth import AgentOAuth
 from .admin import admin_routes
 from .api import ApiError, error, iso, json_body, on_api_error, require_agent, user_json
 from .comments import _workspace_author, comment_routes, one_line
@@ -930,7 +931,7 @@ def create_app(
                             read_only=config.drive_read_only),
             *(report_routes(store, config.public_url, delegated, read_only=config.drive_read_only)
               if config.review_docs and delegated is not None else []),
-            *(AccountPages(store, config, main_auth).routes() if config.accounts else []),
+            *(_account_routes(store, config, main_auth) if config.accounts else []),
         ],
         middleware=middleware,
         exception_handlers={ApiError: on_api_error},
@@ -1163,6 +1164,11 @@ def _host(scope) -> str:  # noqa: ANN001
             host = host[1:].split("]")[0] if host.startswith("[") else host.rsplit(":", 1)[0]
             return normal_host(host)
     return ""
+
+
+def _account_routes(store: Store, config: Config, workspace: WorkspaceAuth | None) -> list:
+    account = AccountPages(store, config, workspace)
+    return [*account.routes(), *AgentOAuth(store, account).routes()]
 
 
 class _CommonHeaders:

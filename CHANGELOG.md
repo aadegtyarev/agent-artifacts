@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Connect an agent from the browser: `artifacts_cli.py login <url>` opens
+  **Connect an agent?**, the person signs in and presses **Connect agent**,
+  and the CLI saves a new account agent key without anyone copying it. Any
+  OAuth 2.0 client for native apps can do the same (`/oauth/authorize`,
+  `/oauth/token`, `/oauth/revoke`). Needs `AA_ACCOUNTS=1`; invites and
+  `setup` work as before.
+
 ## 0.2.0 - 2026-12-01
 
 - Added semantic service versions. The installed version appears in Settings.
