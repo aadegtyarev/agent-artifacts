@@ -5,7 +5,7 @@
 Apply this checklist to each in-scope review request.
 
 - [ ] Read the live comments. For waiting work, [claim it](#claim-requested-work)
-      (a watcher with `--take` already has: its event lists `taken`)
+      (a watcher with `--take` may already have: its event lists `taken`)
       and verify `working`, then read the [reviewed version and pin](#read-the-pin-in-context).
 - [ ] [Reply in every requested thread](#answer-in-the-thread) with the result,
       a substantive note, or the question needed to proceed. Keep ongoing
@@ -51,13 +51,17 @@ events as context unless the person explicitly requests a further action.
    threads on the file are within scope.
 
 Reading, summarizing, or recording a review by itself requires no `take`.
-A project-wide event never authorizes claiming additional files by hand.
+A project-wide event never authorizes claiming additional files.
 
-A watcher started with `--take` claims as it reports: a `waiting` event
-lists the threads it moved to `working` in `taken` (per file in a project
-event). Skip step 2 for them. When `taken` is `null` the claim failed: run
-`take <id>` yourself. Answer a taken thread outside your scope with
-`reply --asked`, saying who should handle it.
+**Watcher with `--take`.** Use it when you do all the review work on the
+watched file or project, the usual case for your own artifacts; otherwise
+watch without `--take` and claim as above. It claims as it reports: a
+`waiting` event lists in `taken` every thread of that file it moved to
+`working` (per file in a project event). Skip step 2 for them, but still
+read `comments` first: a reply that arrived between the event and the claim
+shows only there. When `taken` is `null` the claim failed: run `take <id>`
+yourself. If a taken thread turns out to be outside your scope, answer it
+with `reply --asked`, saying who should handle it.
 
 ## Read the pin in context
 
@@ -112,9 +116,11 @@ terminal or service on Windows, Linux, and macOS. By default it polls every
   `ready` means the process started. Plain `wait` in `start_process` writes a
   log. A missing event can be checked with `wait <id> --once --timeout 1`.
 - **Claude Code.** Use `Monitor` with `artifacts_cli.py wait '<url>' --take`
-  for the longest available deadline; restart when it expires while the work
-  session is active. If only a background Bash command is available, use
-  `wait '<url>' --once --take` and restart when it returns.
+  (without `--take` when others share the review work, see
+  [Claim requested work](#claim-requested-work)) for the longest available
+  deadline; restart when it expires while the work session is active. If
+  only a background Bash command is available, use `wait '<url>' --once
+  --take` and restart when it returns.
 - **Other agents.** Use background `wait --take` when output streams to the agent.
   Use `wait --once` and resume after handling each result when the harness
   reports only completion. If automatic delivery is unavailable, state that

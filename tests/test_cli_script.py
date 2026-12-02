@@ -863,3 +863,32 @@ def test_cli_says_when_nothing_watches_or_work_waits(server, monkeypatch):
     # A wait that ends at its time limit says to start it again.
     code, out, err = cli(home, "wait", art["id"], "--timeout", "1", env=env)
     assert json.loads(out) == {"event": "timeout"} and "start it again" in err
+
+
+def test_watch_hints_never_break_a_command(server, monkeypatch, capsys):
+    url, store, home = server
+    key = store.add_agent("alice")
+    page = home / "a.html"
+    page.write_text("<p>hi</p>")
+    mod = _load_cli(monkeypatch, url, key, lambda _: None)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    # A copy of the CLI without its sibling modules: no marker, no hint.
+    monkeypatch.setitem(sys.modules, "watch_lock", None)
+    art = json.loads(mod.run(["upload", str(page)]))
+    send_to_agent(store, art["id"])
+    event = json.loads(mod.run(["wait", art["id"], "--once", "--take"]))
+    assert event["taken"] == [1]
+    assert "nothing on this computer" not in capsys.readouterr().err
+    # No home directory to keep the markers in.
+    monkeypatch.delitem(sys.modules, "watch_lock")
+    monkeypatch.syspath_prepend(str(CLI.parent))
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+
+    def no_home():
+        raise RuntimeError("Could not determine home directory.")
+
+    monkeypatch.setattr(mod.Path, "home", staticmethod(no_home))
+    assert json.loads(mod.run(["replace", art["id"], str(page)]))["id"] == art["id"]
+    ended = json.loads(mod.run(["wait", art["id"], "--once", "--timeout", "1"]))
+    assert ended == {"event": "timeout"}
+    assert "nothing on this computer" not in capsys.readouterr().err

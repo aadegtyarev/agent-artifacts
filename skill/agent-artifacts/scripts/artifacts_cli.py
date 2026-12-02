@@ -692,7 +692,9 @@ def _claim(c: Client, target: str, event: dict) -> dict:
     if event.get("event") == "waiting":
         if "files" in event:
             for row in event["files"]:
-                row["taken"] = _taken(c, row["id"])
+                fid = row.get("id")
+                valid = isinstance(fid, str) and ID_RE.fullmatch(fid)
+                row["taken"] = _taken(c, fid) if valid else None
         else:
             event["taken"] = _taken(c, target)
     return event
@@ -707,7 +709,9 @@ def _state_dir() -> Path:
 
 
 def _origin_of(url: str) -> str:
-    """scheme://host[:port], as the reliable watch keys its collectors."""
+    """scheme://host[:port], as the reliable watch keys its collectors. A
+    service under a path prefix has no collector; its wait markers are
+    keyed by the host alone."""
     parts = urllib.parse.urlsplit(url)
     host = (parts.hostname or "").lower()
     if ":" in host:
@@ -733,7 +737,7 @@ def _watching(c: Client, target: str) -> Iterator[None]:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
         acquire(fd, shared=True, wait=True)
-    except (ImportError, OSError, ValueError):
+    except (ImportError, OSError, ValueError, RuntimeError):  # RuntimeError: no home directory
         pass  # watch anyway; only the hints suffer
     try:
         yield
@@ -773,7 +777,7 @@ def _watched(c: Client, targets: list[tuple[str, str]]) -> bool | None:
                 collector, probe_shared=True
             ):
                 return True
-    except (ImportError, OSError, ValueError):
+    except (ImportError, OSError, ValueError, RuntimeError):  # RuntimeError: no home directory
         return None
     return False
 
