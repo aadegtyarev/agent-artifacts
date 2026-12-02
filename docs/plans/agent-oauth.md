@@ -59,7 +59,8 @@ Installations without accounts are unchanged: the `/oauth` paths answer
 - **Connect agent** checks the name now and again at the exchange. The code is
   256 random bits, single use, valid 2 minutes, kept only as a hash in the
   service process memory (the service runs one process; a restart cancels
-  pending codes and the client retries). No key exists until the exchange.
+  pending codes and the client retries). At most 5 codes of one account and
+  1000 in all wait at a time. No key exists until the exchange.
 - `POST /oauth/token` (form-encoded, at most 4 KB):
   - `authorization_code`: `code`, `redirect_uri`, `client_id` and
     `code_verifier` must match the consent. In one transaction it creates the

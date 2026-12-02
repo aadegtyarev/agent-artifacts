@@ -9,7 +9,14 @@ import pytest
 from starlette.testclient import TestClient
 from test_account_pages import BASE, ORIGIN, RAW, FakeGoogle, google_login, request_claim, use_claim
 
-from agent_artifacts.agent_oauth import CODE_TTL, REQUEST_COOKIE, REQUEST_TTL
+from agent_artifacts.agent_oauth import (
+    CODE_TTL,
+    MAX_CODES_PER_ACCOUNT,
+    REQUEST_COOKIE,
+    REQUEST_TTL,
+    Codes,
+    Grant,
+)
 from agent_artifacts.config import Config, WorkspaceConfig
 from agent_artifacts.store import Store
 from agent_artifacts.web import create_app
@@ -330,6 +337,23 @@ def test_exchange_checks_the_consented_request(tmp_path, monkeypatch):
             browser.get("/api/v1/me", headers={"Authorization": f"Bearer {admin}"}).status_code
             == 200
         )
+
+
+
+def test_one_account_cannot_hold_every_pending_code():
+    now = [1000.0]
+    codes = Codes(lambda: now[0])
+
+    def grant(account):
+        return Grant(account, "n", "c", "http://127.0.0.1:5000/cb", "x" * 43, now[0] + CODE_TTL)
+
+    held = [codes.issue(grant("a")) for _ in range(MAX_CODES_PER_ACCOUNT)]
+    assert all(held) and codes.issue(grant("a")) is None
+    assert codes.issue(grant("b"))  # other accounts still connect
+    assert codes.take(held[0]).account_id == "a"
+    assert codes.issue(grant("a"))  # an exchanged code frees its place
+    now[0] += CODE_TTL
+    assert all(codes.issue(grant("a")) for _ in range(MAX_CODES_PER_ACCOUNT))
 
 
 def test_device_account_connects_and_signed_out_browser_goes_home(tmp_path):

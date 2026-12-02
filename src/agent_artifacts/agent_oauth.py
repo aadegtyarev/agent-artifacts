@@ -46,6 +46,8 @@ CODE_TTL = 2 * 60
 # then answers invalid_grant.
 TOKEN_EXPIRES_IN = 24 * 60 * 60
 MAX_CODES = 1000
+# One account cannot use up the shared limit.
+MAX_CODES_PER_ACCOUNT = 5
 _TOKEN_FORM_LIMIT = 4096
 
 _CLIENT_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
@@ -173,7 +175,8 @@ class Codes:
             now = self._clock()
             for key in [k for k, g in self._grants.items() if g.expires_at <= now]:
                 del self._grants[key]
-            if len(self._grants) >= MAX_CODES:
+            mine = sum(g.account_id == grant.account_id for g in self._grants.values())
+            if len(self._grants) >= MAX_CODES or mine >= MAX_CODES_PER_ACCOUNT:
                 return None
             self._grants[self._hash(code)] = grant
         return code

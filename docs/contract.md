@@ -670,7 +670,9 @@ Without accounts these paths answer `404`.
 - **Connect agent** checks the name like **Create key** (`400` or `409` on
   the page; nothing goes to the helper). The code is 256 random bits, used
   once, valid 2 minutes, and kept only as a hash in the service process; a
-  restart cancels pending codes. No key exists until the exchange.
+  restart cancels pending codes. An account has at most 5 codes waiting;
+  another **Connect agent** then answers `503` on the page. No key exists
+  until the exchange.
 - The exchange must repeat the `client_id` and `redirect_uri` and present the
   PKCE verifier; any mismatch uses the code up. In one transaction it creates
   the agent under the approved name, links it to the account and answers

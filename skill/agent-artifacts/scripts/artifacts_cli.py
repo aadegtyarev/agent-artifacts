@@ -380,6 +380,9 @@ class _Callback(http.server.BaseHTTPRequestHandler):
     """The browser coming back to this computer with a code or an error."""
 
     server: _CallbackServer
+    # One request at a time: a connection that sends nothing, such as a
+    # browser's preconnect, must not hold up the real one.
+    timeout = 5
 
     def do_GET(self) -> None:  # noqa: N802 (the http.server name)
         parts = urllib.parse.urlsplit(self.path)
@@ -877,7 +880,14 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             raise Usage("login needs the service's address: artifacts_cli.py login https://...")
         url = url.rstrip("/")
         key, name = login(url, open_browser=not no_browser)
-        Client(url, key).call("GET", "/api/v1/me")
+        try:
+            Client(url, key).send("GET", "/api/v1/me")
+        except OSError as e:  # HTTPError too
+            sys.exit(
+                f"artifacts_cli: the agent {name!r} was connected, but its first call"
+                f" failed ({e}); nothing was saved. Revoke it under Agent keys on the"
+                " account page, then run login again"
+            )
         return f"connected as {name or 'a new agent'}; " + save_settings(path, url, key)
 
     # URL and key from one place: a URL alone from a project's environment

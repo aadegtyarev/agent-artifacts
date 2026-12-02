@@ -834,7 +834,10 @@ def test_login_connects_a_new_agent_and_saves_its_key(account_server):
     with pytest.raises(urllib.error.HTTPError) as stale:
         deliver(wrong)
     assert stale.value.code == 404
-    assert deliver(location)[0] == 200
+    # A connection that sends nothing, like a browser's preconnect, does not
+    # hold up the real one for long.
+    with socket.create_connection(("127.0.0.1", urllib.parse.urlsplit(location).port)):
+        assert deliver(location)[0] == 200
     out, err = process.communicate(timeout=30)
     env_file = home / ".config" / "agent-artifacts" / "env"
     assert process.returncode == 0, err
@@ -866,6 +869,20 @@ def test_login_cancelled_in_the_browser_saves_nothing(account_server):
     assert deliver(cancel)[0] == 200
     _, err = process.communicate(timeout=30)
     assert process.returncode == 1 and "cancelled in the browser" in err
+    assert not (home / ".config" / "agent-artifacts" / "env").exists()
+
+
+def test_login_says_what_to_do_when_the_new_key_fails(server, monkeypatch):
+    url, _, home = server
+    mod = _load_cli(monkeypatch, url, "unused", lambda _: None)
+    monkeypatch.delenv("AGENT_ARTIFACTS_URL")
+    monkeypatch.delenv("AGENT_ARTIFACTS_KEY")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setattr(mod, "login", lambda *_, **__: ("not-a-key", "laptop"))
+    with pytest.raises(SystemExit) as failed:
+        mod.run(["login", url])
+    assert "'laptop' was connected" in str(failed.value) and "Agent keys" in str(failed.value)
+    assert "not-a-key" not in str(failed.value)
     assert not (home / ".config" / "agent-artifacts" / "env").exists()
 
 
