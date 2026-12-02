@@ -111,6 +111,13 @@ class AccountPages:
         origins = request.headers.getlist("origin")
         return len(origins) == 1 and same_origin(origins[0], self.origin)
 
+    same_origin = _same_origin
+
+    @staticmethod
+    async def form(request: Request, allowed: set[str]) -> dict[str, str] | None:
+        """A same-origin account form with only ``allowed`` fields, each once."""
+        return await _form(request, allowed)
+
     def _forbidden(self) -> Response:
         return Response(status_code=403, headers=_HEADERS)
 

@@ -19,7 +19,11 @@ AGENT_ARTIFACTS_ENV points to another file. The file is written with mode
 
 from __future__ import annotations
 
+import base64
+import contextlib
+import hashlib
 import http.client
+import http.server
 import ipaddress
 import json
 import math
@@ -34,19 +38,26 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NoReturn
 
 # The date of the last change to this script or the skill; bump it with
 # every such change. `version` prints it.
-VERSION = "2026-11-30"
+VERSION = "2026-12-02"
 
 USAGE = """usage: artifacts_cli.py <command> [args]
 
   setup                     read AGENT_ARTIFACTS_URL=... and AGENT_ARTIFACTS_KEY=...
                             lines from stdin and save them for later calls;
                             a different key already there is copied to env.bak-*
+  login [URL] [--no-browser]
+                            connect a new agent in the browser on this computer:
+                            the person signs in and presses Connect agent, and
+                            the key is saved as setup saves it (waits up to 10
+                            minutes; URL: the saved one by default; with
+                            --no-browser only print the address to open)
   upload FILE [NAME] [--title TEXT] [--project ID] [--section TEXT]
                             upload a file, print the artifact JSON (url, id,
                             expires_at); pages show TEXT, else the name; in
@@ -67,7 +78,8 @@ USAGE = """usage: artifacts_cli.py <command> [args]
   project-delete ID         delete a project with every file in it
   list                      your live files, with comments and open_comments counts
   delete ID                 delete one now
-  comments ID               the comments on a file, oldest first
+  comments ID               the comments on a file, oldest first; says on
+                            stderr when some wait for the agent (take them)
   review-notes-source ID      read the next ordinary round awaiting notes
   review-notes-evidence ID SUBMISSION N read one captured thread from an ordinary round
   review-notes-update ID JSON_FILE update the living Doc; does not reply to threads
@@ -83,7 +95,7 @@ USAGE = """usage: artifacts_cli.py <command> [args]
                             Default: done; --wrote: answer with a note;
                             --asked: need an answer to continue. Does not
                             resolve the thread. Option goes after TEXT or before ID.
-  wait ID [--once] [--every S] [--timeout S]
+  wait ID [--once] [--take] [--every S] [--timeout S]
                             subscribe to a file or project (including new files)
                             and flush one JSON line per review_closed, waiting or
                             accepted event (IDs, comment numbers or counts only).
@@ -91,6 +103,11 @@ USAGE = """usage: artifacts_cli.py <command> [args]
                             Stop on gone, Ctrl+C, or --timeout (default 0: none).
                             --once: return the first event with the full legacy
                             payload and exit (default timeout: 6 hours).
+                            --take: take the waiting threads of each waiting
+                            event before printing it; "taken" lists them, or
+                            is null when that failed (run take then).
+                            upload and replace say on stderr when no wait or
+                            watch collector here covers the file or its project.
   resolve ID N              mark comment N done
   reopen ID N               mark comment N open again
   delete-comment ID N       delete comment N; the other numbers stay
@@ -224,6 +241,19 @@ def back_up(path: Path) -> Path:
     with os.fdopen(fd, "wb") as f:
         f.write(path.read_bytes())
     return backup
+
+
+def save_settings(path: Path, url: str, key: str) -> str:
+    """Save a checked URL and key as setup and login do; what to tell the person."""
+    found = {URL_VAR: url, KEY_VAR: key}
+    old = parse_settings(path.read_text()) if path.is_file() else {}
+    backup = back_up(path) if old and old != found else None
+    write_settings(path, url, key)
+    out = f"saved to {path}" + (f"; the previous one is kept in {backup}" if backup else "")
+    if set_in_env := [v for v in (URL_VAR, KEY_VAR) if os.environ.get(v)]:
+        names = " and ".join(set_in_env)
+        out += f"\nbut {names} in the environment win over the file: unset them to use it"
+    return out
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -361,6 +391,127 @@ def _fail(e: urllib.error.HTTPError) -> NoReturn:
     # page) gets the HTTP status instead.
     print(body if body.startswith("{") else f"HTTP {e.code}: {e.reason}", file=sys.stderr)
     sys.exit(1)
+
+
+LOGIN_CLIENT = "artifacts-cli"
+# The service keeps the browser's request for 10 minutes.
+LOGIN_TIMEOUT = 600
+
+
+class _Callback(http.server.BaseHTTPRequestHandler):
+    """The browser coming back to this computer with a code or an error."""
+
+    server: _CallbackServer
+    # One request at a time: a connection that sends nothing, such as a
+    # browser's preconnect, must not hold up the real one.
+    timeout = 5
+
+    def do_GET(self) -> None:  # noqa: N802 (the http.server name)
+        parts = urllib.parse.urlsplit(self.path)
+        query = dict(urllib.parse.parse_qsl(parts.query))
+        # Another page or an old sign-in: not ours, keep waiting.
+        if parts.path != "/callback" or query.get("state") != self.server.state:
+            self._answer(404, "This address is not waiting for a sign-in.")
+            return
+        if self.server.result is None:
+            self.server.result = ("code", query["code"]) if "code" in query else (
+                "error", query.get("error", "unknown"))
+        if self.server.result[0] == "code":
+            self._answer(200, "Done. You can close this tab and return to your agent.")
+        else:
+            self._answer(200, "The agent was not connected. You can close this tab.")
+
+    def _answer(self, status: int, text: str) -> None:
+        page = '<!doctype html><meta charset="utf-8"><title>Agent Artifacts</title>'
+        body = f"{page}<p>{text}</p>\n".encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002 (the http.server name)
+        pass  # the address has the code in it
+
+
+class _CallbackServer(http.server.HTTPServer):
+    def __init__(self, state: str) -> None:
+        super().__init__(("127.0.0.1", 0), _Callback)
+        self.state = state
+        self.result: tuple[str, str] | None = None
+        self.timeout = 1  # handle_request returns at least every second
+
+
+def login(
+    url: str, *, open_browser: bool = True, timeout: float = LOGIN_TIMEOUT
+) -> tuple[str, str]:
+    """A new agent of the person who signs in to ``url`` in the browser on
+    this computer: its key and name. OAuth 2.0 for native apps: the code
+    comes back to a loopback address and only this process, holding the
+    PKCE verifier, can exchange it."""
+    Client(url, "")  # the same https rule as every call
+    base = url.rstrip("/")
+    try:
+        _opener.open(urllib.request.Request(base + "/oauth/authorize"), timeout=30).close()  # noqa: S310
+    except urllib.error.HTTPError as e:
+        e.close()
+        if e.code == 404:
+            raise Usage(
+                f"{base} has no browser sign-in for agents; use setup with the two lines"
+                " from the person's account page or invite"
+            ) from None
+        # 400: it is there and wants a real request.
+    except OSError as e:
+        sys.exit(f"artifacts_cli: cannot reach {base}: {e}")
+    verifier = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(verifier.encode()).digest()
+    challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+    with _CallbackServer(secrets.token_urlsafe(24)) as server:
+        redirect_uri = f"http://127.0.0.1:{server.server_address[1]}/callback"
+        address = base + "/oauth/authorize?" + urllib.parse.urlencode({
+            "response_type": "code",
+            "client_id": LOGIN_CLIENT,
+            "redirect_uri": redirect_uri,
+            "state": server.state,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        })
+        how = "Open this address in a browser on this computer"
+        if open_browser and webbrowser.open(address):
+            how = "Opened the browser; if it shows nothing, open this address on this computer"
+        print(f"{how}, sign in and press Connect agent:\n{address}\n"
+              f"Waiting up to {round(timeout / 60)} minutes...", file=sys.stderr, flush=True)
+        end = time.monotonic() + timeout
+        while server.result is None and time.monotonic() < end:
+            server.handle_request()
+        result = server.result
+    if result is None:
+        sys.exit("artifacts_cli: no answer from the browser in time; run login again")
+    kind, value = result
+    if kind == "error":
+        why = "cancelled in the browser" if value == "access_denied" else value
+        sys.exit(f"artifacts_cli: the agent was not connected ({why})")
+    form = urllib.parse.urlencode({
+        "grant_type": "authorization_code",
+        "code": value,
+        "redirect_uri": redirect_uri,
+        "client_id": LOGIN_CLIENT,
+        "code_verifier": verifier,
+    }).encode()
+    request = urllib.request.Request(base + "/oauth/token", data=form, method="POST")  # noqa: S310
+    request.add_header("Content-Type", "application/x-www-form-urlencoded")
+    try:
+        with _opener.open(request, timeout=120) as r:
+            tokens = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        _fail(e)
+    except (OSError, ValueError) as e:
+        sys.exit(f"artifacts_cli: no key from {base}: {e}")
+    key, name = tokens.get("access_token"), tokens.get("agent")
+    if not isinstance(key, str) or not key:
+        sys.exit(f"artifacts_cli: no key from {base}")
+    return key, str(name or "")
 
 
 def _watch(c: Client, path, every: float, timeout: float, check) -> dict:  # noqa: ANN001
@@ -677,6 +828,157 @@ def subscribe(c: Client, target: str, kind: str | None, every: float, timeout: f
     yield {"event": "timeout"}
 
 
+def _taken(c: Client, artifact_id: str) -> list[int] | None:
+    """Take the waiting threads of a file: their numbers, None on failure."""
+    try:
+        rows = json.loads(c.send("POST", f"/api/v1/artifacts/{artifact_id}/take"))
+    except urllib.error.HTTPError as e:
+        e.close()
+        return None
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+    if not isinstance(rows, list):
+        return None
+    return sorted(r["n"] for r in rows if isinstance(r, dict) and type(r.get("n")) is int)
+
+
+def _claim(c: Client, target: str, event: dict) -> dict:
+    """wait --take: the person sees the work started as soon as the agent
+    is told, without a separate take the agent could forget."""
+    if event.get("event") == "waiting":
+        if "files" in event:
+            for row in event["files"]:
+                fid = row.get("id")
+                valid = isinstance(fid, str) and ID_RE.fullmatch(fid)
+                row["taken"] = _taken(c, fid) if valid else None
+        else:
+            event["taken"] = _taken(c, target)
+    return event
+
+
+def _state_dir() -> Path:
+    if os.name == "nt":
+        default = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    else:
+        default = Path.home() / ".local" / "state"
+    return Path(os.environ.get("XDG_STATE_HOME") or default) / "agent-artifacts"
+
+
+def _origin_of(url: str) -> str:
+    """scheme://host[:port], as the reliable watch keys its collectors. A
+    service under a path prefix has no collector; its wait markers are
+    keyed by the host alone."""
+    parts = urllib.parse.urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if ":" in host:
+        host = f"[{ipaddress.IPv6Address(host).compressed}]"
+    port, default = parts.port, {"http": 80, "https": 443}.get(parts.scheme)
+    return f"{parts.scheme}://{host}" + (f":{port}" if port and port != default else "")
+
+
+def _marker(origin: str, target: str) -> Path:
+    name = hashlib.sha256(json.dumps([origin, target]).encode()).hexdigest()
+    return _state_dir() / "wait" / f"{name}.lock"
+
+
+@contextlib.contextmanager
+def _watching(c: Client, target: str) -> Iterator[None]:
+    """While a wait runs, a shared lock on its target's marker tells upload
+    and replace on this computer that the target is watched."""
+    fd = None
+    try:
+        from watch_lock import acquire
+
+        path = _marker(_origin_of(c.url), target)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+        acquire(fd, shared=True, wait=True)
+    except (ImportError, OSError, ValueError, RuntimeError):  # RuntimeError: no home directory
+        pass  # watch anyway; only the hints suffer
+    try:
+        yield
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def _held(path: Path, *, probe_shared: bool) -> bool:
+    """Whether a process holds a lock on ``path``. A wait holds a shared
+    lock, so probe exclusively; a collector holds an exclusive one, so
+    probe shared, as its own status check does."""
+    from watch_lock import acquire, release
+
+    try:
+        fd = os.open(path, os.O_RDWR)
+    except FileNotFoundError:
+        return False
+    try:
+        if acquire(fd, shared=probe_shared):
+            release(fd)
+            return False
+        return True
+    finally:
+        os.close(fd)
+
+
+def _watched(c: Client, targets: list[tuple[str, str]]) -> bool | None:
+    """Whether a wait or a reliable watch collector on this computer covers
+    one of these (kind, ID) targets; None when this copy cannot tell."""
+    try:
+        origin = _origin_of(c.url)
+        for kind, target in targets:
+            key = hashlib.sha256(json.dumps([origin, kind, target]).encode()).hexdigest()
+            collector = _state_dir() / "reliable-watch" / f"{key}.lock"
+            if _held(_marker(origin, target), probe_shared=False) or _held(
+                collector, probe_shared=True
+            ):
+                return True
+    except (ImportError, OSError, ValueError, RuntimeError):  # RuntimeError: no home directory
+        return None
+    return False
+
+
+def _hint(text: str) -> None:
+    print(f"artifacts_cli: {text}", file=sys.stderr, flush=True)
+
+
+def _watch_hint(c: Client, answer: str) -> str:
+    """After upload or replace: say so when nothing here watches the file
+    or its project, so the agent starts a watcher before it forgets."""
+    try:
+        art = json.loads(answer)
+        fid, link, project = art["id"], art["url"], art.get("project")
+    except (ValueError, KeyError, TypeError):
+        return answer
+    if not isinstance(fid, str) or not isinstance(link, str):
+        return answer
+    targets = [("a", fid)] + ([("p", project)] if isinstance(project, str) else [])
+    if _watched(c, targets) is False:
+        if isinstance(project, str):
+            link = link.rsplit("/a/", 1)[0] + f"/p/{project}"
+        _hint(
+            f"nothing on this computer watches {link} for review comments; start"
+            f" `wait {link} --take` in the background now"
+        )
+    return answer
+
+
+def _take_hint(answer: str, ref: str) -> None:
+    """After comments: name the threads waiting for the agent."""
+    try:
+        data = json.loads(answer)
+        rows = data.get("comments") if isinstance(data, dict) else data
+        waiting = [r["n"] for r in rows if r.get("agent") == "waiting" and not r.get("resolved")]
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return
+    if waiting:
+        numbers = ", ".join(str(n) for n in waiting)
+        _hint(
+            f"threads {numbers} wait for the agent; before working on them run"
+            f" `take {ref}`, so the person sees the work started"
+        )
+
+
 def event_line(event: dict) -> None:
     print(json.dumps(event), flush=True)
 
@@ -737,14 +1039,27 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             raise Usage(f"expected {URL_VAR}=... and {KEY_VAR}=... on stdin")
         # A wrong key or URL stops here, before anything is saved.
         Client(found[URL_VAR], found[KEY_VAR]).call("GET", "/api/v1/me")
-        old = parse_settings(path.read_text()) if path.is_file() else {}
-        backup = back_up(path) if old and old != found else None
-        write_settings(path, found[URL_VAR], found[KEY_VAR])
-        out = f"saved to {path}" + (f"; the previous one is kept in {backup}" if backup else "")
-        if set_in_env := [v for v in (URL_VAR, KEY_VAR) if os.environ.get(v)]:
-            names = " and ".join(set_in_env)
-            out += f"\nbut {names} in the environment win over the file: unset them to use it"
-        return out
+        return save_settings(path, found[URL_VAR], found[KEY_VAR])
+    if cmd == "login":
+        no_browser = "--no-browser" in args
+        args = [a for a in args if a != "--no-browser"]
+        if len(args) > 1:
+            raise Usage("usage: artifacts_cli.py login [URL] [--no-browser]")
+        saved = parse_settings(path.read_text()) if path.is_file() else {}
+        url = args[0] if args else os.environ.get(URL_VAR) or saved.get(URL_VAR)
+        if not url:
+            raise Usage("login needs the service's address: artifacts_cli.py login https://...")
+        url = url.rstrip("/")
+        key, name = login(url, open_browser=not no_browser)
+        try:
+            Client(url, key).send("GET", "/api/v1/me")
+        except OSError as e:  # HTTPError too
+            sys.exit(
+                f"artifacts_cli: the agent {name!r} was connected, but its first call"
+                f" failed ({e}); nothing was saved. Revoke it under Agent keys on the"
+                " account page, then run login again"
+            )
+        return f"connected as {name or 'a new agent'}; " + save_settings(path, url, key)
 
     # URL and key from one place: a URL alone from a project's environment
     # with the saved key would send that key to another host.
@@ -782,7 +1097,7 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
         case "upload":
             need(1, f"FILE [NAME] {opts}", 2)
             name = args[1] if len(args) > 1 else None
-            return c.upload("POST", api, args[0], {"name": name, **details})
+            return _watch_hint(c, c.upload("POST", api, args[0], {"name": name, **details}))
         case "download":
             output, args = _option(args, "--output")
             need(1, "ID --output PATH")
@@ -798,7 +1113,8 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             if revision is not None:
                 artifact += "/content"
             name = args[2] if len(args) > 2 else None
-            return c.upload("PUT", artifact, args[1], {"name": name, **details}, if_revision=revision)
+            fields = {"name": name, **details}
+            return _watch_hint(c, c.upload("PUT", artifact, args[1], fields, if_revision=revision))
         case "set":
             how = "ID [--title TEXT] [--project ID|none] [--section TEXT|none]"
             need(1, how)
@@ -832,7 +1148,9 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             return "deleted"
         case "comments":
             need(1, "ID")
-            return c.call("GET", f"{api}/{_id(args[0])}/comments")
+            answer = c.call("GET", f"{api}/{_id(args[0])}/comments")
+            _take_hint(answer, args[0])
+            return answer
         case "review-source" | "review-notes-source":
             need(1, "ID")
             base = "notes/" if cmd == "review-notes-source" else ""
@@ -899,10 +1217,9 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
         case "wait":
             every_arg, args = _option(args, "--every")
             limit_arg, args = _option(args, "--timeout")
-            once = "--once" in args
-            if once:
-                args.remove("--once")
-            need(1, "ID [--once] [--every SECONDS] [--timeout SECONDS]")
+            once, take = "--once" in args, "--take" in args
+            args = [a for a in args if a not in ("--once", "--take")]
+            need(1, "ID [--once] [--take] [--every SECONDS] [--timeout SECONDS]")
             every = float(every_arg or WATCH_EVERY)
             limit = float(limit_arg if limit_arg is not None else 6 * HOUR if once else 0)
             if not (math.isfinite(every) and math.isfinite(limit) and every >= 5 and limit >= 0):
@@ -910,14 +1227,21 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             # A link says which; a bare id is a project's if the server
             # knows such a project of ours, else a file's.
             target, kind = _wait_target(args[0])
-            if not once:
-                for event in subscribe(c, target, kind, every, limit):
-                    emit(event)
-                return None
-            event = None
-            if kind != "a":
-                event = wait_project(c, target, every, limit, maybe_file=kind is None)
-            return json.dumps(event or wait(c, target, every, limit))
+            again = f"the watch of {args[0]} ended; start it again while review work goes on"
+            with _watching(c, target):
+                if not once:
+                    for event in subscribe(c, target, kind, every, limit):
+                        if event["event"] == "timeout":
+                            _hint(again)
+                        emit(_claim(c, target, event) if take else event)
+                    return None
+                event = None
+                if kind != "a":
+                    event = wait_project(c, target, every, limit, maybe_file=kind is None)
+                event = event or wait(c, target, every, limit)
+            if event["event"] == "timeout":
+                _hint(again)
+            return json.dumps(_claim(c, target, event) if take else event)
         case "resolve" | "reopen":
             need(2, "ID N")
             return c.json(

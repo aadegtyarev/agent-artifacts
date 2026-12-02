@@ -300,16 +300,19 @@ def account_page(template: str, status: int, **context: object) -> HTMLResponse:
     return response
 
 
-def sign_in_page(
-    domain: str,
-    destination: str,
-    *,
-    email: str | None = None,
-    title: str = "Sign in",
-    status: int = 200,
-    account_mode: bool = False,
-    drive_consent: bool = False,
-) -> HTMLResponse:
+def agent_connect_page(status: int, *, loopback: str, **context: object) -> HTMLResponse:
+    """Consent to connect an agent; the form may also redirect to the
+    requesting helper's loopback origin, and nowhere else."""
+    response = _page("account-agent-connect.html", f"{JOIN_CSP} {loopback}", status,
+                     title="Connect an agent?", **context)
+    # Same-origin forms send Origin on POST; nothing goes to the helper.
+    response.headers["Referrer-Policy"] = "same-origin"
+    return response
+
+
+def sign_in_page(domain: str, destination: str, *, email: str | None = None,
+                 title: str = "Sign in", status: int = 200, account_mode: bool = False,
+                 drive_consent: bool = False) -> HTMLResponse:
     response = _page(
         "sign-in.html",
         SIGN_IN_CSP,
