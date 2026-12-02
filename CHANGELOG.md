@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.1] - 2026-12-02
 
 - **Create key** and **Connect an agent?** accept spaces in the agent name
   and turn them, with any hyphens next to them, into one hyphen ("Claude -
