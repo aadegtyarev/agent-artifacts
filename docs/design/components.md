@@ -518,6 +518,13 @@ available. **Link agent** confirms the named agent, the account and the files
 and projects that will join it. Editing the code clears the preview; a failed
 request can be retried. No second sign-in or new key is part of this path.
 
+**Connect an agent?** is where an agent's helper on the person's computer
+asks for a key. It uses the `.join` column of the revoke page: the signed-in
+email, the **Agent name** field prefilled as in **Create key**, the primary
+**Connect agent** and a **Cancel** link. Say that the key goes to the agent
+and is not shown, and where to revoke it. An error shows above the text and
+returns focus to the name. The key is never on the page.
+
 Confirm **Revoke key** because the old credential cannot be restored. After
 revocation offer **Issue new key** without changing the files or projects.
 The muted **GitHub** footer appears on the account and device entry pages.
