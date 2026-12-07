@@ -167,6 +167,17 @@ def seeded_workspace():
                 text=None,
                 submission=ReviewSubmission("author", "u" * 22, image_paths[-1].rsplit("/", 1)[-1], False),
             )
+            short_history = []
+            previous = None
+            for i in range(1, 5):
+                fields = {"project": project.id} if previous is None else {}
+                response = upload(
+                    client, keys["author"], "handoff.html", f"<h1>Handoff · {i}</h1>".encode(), previous, **fields
+                )
+                assert response.status_code == (201 if previous is None else 200), response.text
+                file = response.json()
+                previous = file["id"]
+                short_history.append(urlsplit(file["version_url"]).path)
             mobile = upload(client, keys["author"], "mobile-editor.html", original, project=project.id).json()
             mid = mobile["id"]
             store.add_draft(mid, "fixture-peer", author="Colleague", text="A thread for a long reply", anchor=None)
@@ -183,6 +194,7 @@ def seeded_workspace():
                     "second": versions[1],
                     "latest": versions[-1],
                     "versions": versions,
+                    "short_history": short_history,
                     "images": image_paths,
                     "stable": f"/a/{aid}",
                     "mobile_editor": f"/a/{mid}",
@@ -240,7 +252,11 @@ def main():
             image + "/comments",
             image + "/drafts",
         ]
-        paths += [path + suffix for path in info["versions"] + info["images"] for suffix in ("", "/raw")]
+        paths += [
+            path + suffix
+            for path in info["versions"] + info["short_history"] + info["images"]
+            for suffix in ("", "/raw")
+        ]
         keys = {
             "content-type",
             "content-security-policy",
@@ -249,7 +265,7 @@ def main():
             "x-artifact-version",
             "x-review-state",
         }
-        variants = [path + "?pane=1" for path in info["versions"] + info["images"]]
+        variants = [path + "?pane=1" for path in info["versions"] + info["short_history"] + info["images"]]
         for path in paths + variants:
             params = {"version": info["latest"].rsplit("/", 1)[-1]} if path == stable + "/comments" else None
             r = client.get(path, headers={"X-Workspace-Session": marker}, params=params)
