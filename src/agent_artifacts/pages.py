@@ -10,6 +10,7 @@ import json
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict
 from datetime import UTC, datetime
+from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
@@ -19,10 +20,11 @@ from starlette.responses import HTMLResponse
 
 from . import kinds
 from .api import iso
+from .credentials import BROWSER_NAME_PATTERN
 from .store import Artifact, Invite, Project
 
 if TYPE_CHECKING:
-    from .version_history import VersionHistory
+    from .version_history import DriveVersion, VersionHistory
 
 HERE = Path(__file__).parent
 STATIC_DIR = HERE / "static"
@@ -43,21 +45,39 @@ def _static_url(name: str) -> str:
     return f"/static/{name}?v={digest}"
 
 
+_env.globals.update(kind_of=kinds.get, iso=iso, service_version=version("agent-artifacts"))
+
 _env.globals["static"] = {
     n: _static_url(n)
     for n in (
-        "pin.css", "site.css", "theme.js", "copy.js",
-        "pin-marks.js", "comments-model.js", "sheet-drag.js", "links.js", "zoom.js", "review-keys.js",
-        "comments-pins.js", "marked.umd.js", "comment-markdown.js", "comments.js", "history-view.js",
-        "float-tip.js", "viewer.js", "menu-dialogs.js",
-        "project.js", "local-dates.js", "account-notices.js", "account-dashboard.js", "account-setup.js",
+        "pin.css",
+        "site.css",
+        "theme.js",
+        "copy.js",
+        "pin-marks.js",
+        "comments-model.js",
+        "sheet-drag.js",
+        "links.js",
+        "zoom.js",
+        "review-keys.js",
+        "comments-pins.js",
+        "marked.umd.js",
+        "comment-markdown.js",
+        "comments.js",
+        "history-view.js",
+        "float-tip.js",
+        "viewer.js",
+        "viewer-history.js",
+        "menu-dialogs.js",
+        "project.js",
+        "local-dates.js",
+        "account-notices.js",
+        "account-dashboard.js",
+        "account-setup.js",
     )
 }
 
-SANDBOX = (
-    "allow-scripts allow-forms allow-modals allow-popups "
-    "allow-popups-to-escape-sandbox allow-downloads"
-)
+SANDBOX = "allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads"
 # For untrusted HTML, SVG, Markdown and text: an opaque origin that loads
 # nothing from the network, so the content cannot read this site or fetch
 # from another. It can still navigate away (a link, its own frame, a popup
@@ -77,10 +97,7 @@ _OWN = "default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'
 # Error and other message pages show only text.
 MESSAGE_CSP = f"{_OWN}; frame-ancestors 'none'; form-action 'none'"
 # The viewer frames the content and calls the comment API from its script.
-VIEWER_CSP = (
-    f"{_OWN}; img-src 'self'; frame-src 'self'; connect-src 'self'; "
-    "frame-ancestors 'none'; form-action 'none'"
-)
+VIEWER_CSP = f"{_OWN}; img-src 'self'; frame-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'"
 # The project page lists links and asks for its counters from its script.
 PROJECT_CSP = f"{_OWN}; connect-src 'self'; frame-ancestors 'none'; form-action 'none'"
 # The invite page posts its form back to itself.
@@ -93,6 +110,11 @@ SETUP_URL = "https://raw.githubusercontent.com/aadegtyarev/agent-artifacts/main/
 USER_GUIDE_URL = f"{REPO_URL}/blob/main/docs/user-guide.md"
 
 INVITE_GONE = "This invite was used, has expired or never existed. Ask for a new one."
+# The agent name field of Create key and Connect an agent? (account-agent-name.html):
+# the browser's hint, and the server's refusal that repeats it.
+AGENT_NAME_HINT = "Use up to 64 Latin letters, numbers, dots, hyphens or underscores. Spaces become hyphens."
+AGENT_NAME_REFUSED = f"This agent name cannot be used. {AGENT_NAME_HINT}"
+_env.globals.update(agent_name_pattern=BROWSER_NAME_PATTERN, agent_name_hint=AGENT_NAME_HINT)
 
 # Our vendored file, put into a <script> as is.
 _MARKED_JS = Markup((STATIC_DIR / "marked.umd.js").read_text(encoding="utf-8"))  # noqa: S704
@@ -135,7 +157,11 @@ def viewer_page(
     workspace_marker: str | None = None,
     review_state: str | None = None,
     version_id: str | None = None,
+    version_number: int | None = None,
     *,
+    versions: tuple[DriveVersion, ...] = (),
+    latest_version: str | None = None,
+    drive_url: str | None = None,
     accounts: bool = False,
 ) -> HTMLResponse:
     """The page at /a/{id}: a one-line header and the content below.
@@ -155,12 +181,16 @@ def viewer_page(
         workspace_author=workspace_author,
         workspace_marker=workspace_marker,
         separate=separate,
+        drive_url=drive_url,
         review_state=review_state,
         a=a,
         url=url,
         raw=f"{content_path}/raw",
         download=f"{content_path}/download",
         version_id=version_id,
+        version_number=version_number,
+        versions=versions,
+        latest_version=latest_version,
         kind=kinds.get(a.kind),
         sandbox=SANDBOX,
         size=size(a.size),
@@ -175,27 +205,61 @@ def viewer_page(
     return page
 
 
-def version_history_page(a: Artifact, history: VersionHistory) -> HTMLResponse:
+def version_history_page(
+    a: Artifact,
+    history: VersionHistory,
+    workspace_marker: str | None = None,
+    *,
+    pane: bool = False,
+) -> HTMLResponse:
     # Later captures of the same thread replace earlier prefixes in this
     # version's list. A thread and its anchor are not copied or recreated.
     latest = {t.n: t for r in history.captured_rounds for t in r.threads}
     threads = [latest[n] for n in sorted(latest)]
-    pins = [{"n": t.n, "author": t.author, "anchor": t.anchor,
-             "by_agent": t.by_agent, "decision": t.decision,
-             "history": asdict(history.marks[t.n]) if t.n in history.marks else None}
-            for t in threads if t.anchor is not None]
+    pins = [
+        {
+            "n": t.n,
+            "author": t.author,
+            "anchor": t.anchor,
+            "by_agent": t.by_agent,
+            "decision": t.decision,
+            "history": asdict(history.marks[t.n]) if t.n in history.marks else None,
+        }
+        for t in threads
+        if t.anchor is not None
+    ]
     index = next(i for i, row in enumerate(history.versions) if row.version_id == history.selected_version_id)
     content = f"/a/{a.id}/versions/{history.selected_version_id}"
-    page = _page("version-history.html", VIEWER_CSP, title=a.name, history_view=True,
-                 a=a, kind=kinds.get(a.kind), sandbox=SANDBOX, raw=content + "/raw",
-                 download=content + "/download", history=history, threads=threads,
-                 number=len(history.versions) - index, pins=pins)
+    page = _page(
+        "version-history.html",
+        VIEWER_CSP,
+        title=a.name,
+        history_view=True,
+        a=a,
+        kind=kinds.get(a.kind),
+        sandbox=SANDBOX,
+        raw=content + "/raw",
+        download=content + "/download",
+        history=history,
+        threads=threads,
+        number=len(history.versions) - index,
+        pins=pins,
+        workspace_marker=workspace_marker,
+        pane=pane,
+    )
     page.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     return page
 
 
-def project_page(p: Project, files: list[Artifact], url: str, now: float,
-                 workspace_author: str | None = None, *, accounts: bool = False) -> HTMLResponse:
+def project_page(
+    p: Project,
+    files: list[Artifact],
+    url: str,
+    now: float,
+    workspace_author: str | None = None,
+    *,
+    accounts: bool = False,
+) -> HTMLResponse:
     """The page at /p/{id}: the project's files in its order, a heading
     before each section; the counters come from its script."""
     count = f"{len(files)} file" + ("" if len(files) == 1 else "s")
@@ -242,12 +306,38 @@ def account_page(template: str, status: int, **context: object) -> HTMLResponse:
     return response
 
 
-def sign_in_page(domain: str, destination: str, *, email: str | None = None,
-                 title: str = "Sign in", status: int = 200, account_mode: bool = False,
-                 drive_consent: bool = False) -> HTMLResponse:
+def agent_connect_page(status: int, *, loopback: str, **context: object) -> HTMLResponse:
+    """Consent to connect an agent; the form may also redirect to the
+    requesting helper's loopback origin, and nowhere else."""
     response = _page(
-        "sign-in.html", SIGN_IN_CSP, status, title=title, domain=domain,
-        destination=destination, email=email, drive_consent=drive_consent, retry=status >= 400, account_mode=account_mode,
+        "account-agent-connect.html", f"{JOIN_CSP} {loopback}", status, title="Connect an agent?", **context
+    )
+    # Same-origin forms send Origin on POST; nothing goes to the helper.
+    response.headers["Referrer-Policy"] = "same-origin"
+    return response
+
+
+def sign_in_page(
+    domain: str,
+    destination: str,
+    *,
+    email: str | None = None,
+    title: str = "Sign in",
+    status: int = 200,
+    account_mode: bool = False,
+    drive_consent: bool = False,
+) -> HTMLResponse:
+    response = _page(
+        "sign-in.html",
+        SIGN_IN_CSP,
+        status,
+        title=title,
+        domain=domain,
+        destination=destination,
+        email=email,
+        drive_consent=drive_consent,
+        retry=status >= 400,
+        account_mode=account_mode,
     )
     # Don't send the callback query to subresources. Only the signed-in
     # landing page needs a same-origin policy for the logout form's Origin.
@@ -268,8 +358,10 @@ def invite_page(invite: Invite) -> HTMLResponse:
 
 
 def key_setup(key: str, public_url: str) -> str:
-    return (f"Set up agent-artifacts for me: follow {SETUP_URL}\n"
-            f"AGENT_ARTIFACTS_URL={public_url}\nAGENT_ARTIFACTS_KEY={key}")
+    return (
+        f"Set up agent-artifacts for me: follow {SETUP_URL}\n"
+        f"AGENT_ARTIFACTS_URL={public_url}\nAGENT_ARTIFACTS_KEY={key}"
+    )
 
 
 def key_page(name: str, key: str, public_url: str, *, account_back: bool = False) -> HTMLResponse:

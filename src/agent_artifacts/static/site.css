@@ -168,7 +168,7 @@ html:has(> body > .stage.zooms) { touch-action: pan-x pan-y; }
 .history-versions:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .sheet .history-divider { display: none; }
 @media (min-width: 900px) and (min-height: 500px) {
-  .history-panel > .sbody { display: flex; flex-direction: column; overflow: hidden; }
+  #version-history > .sbody { display: flex; flex-direction: column; overflow: hidden; }
   .history-panes { display: flex; flex-direction: column; flex: 1; min-height: 0; container-type: size; }
   .history-versions { --history-list-min: 56px; --history-list-max: max(var(--history-list-min), calc(100cqh - 160px));
     max-height: clamp(var(--history-list-min), var(--history-list-preferred, 58cqh), var(--history-list-max)); }
@@ -182,6 +182,15 @@ html:has(> body > .stage.zooms) { touch-action: pan-x pan-y; }
   .sheet .history-divider:hover::before { background: var(--muted); }
   .sheet .history-divider:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 }
+.stage[data-history] #comments,
+body:has(.stage[data-history]) :is(.banner, .fan-item[data-act="comment"]) { display: none; }
+#viewer-history .history-list .it { align-items: center; margin-block: 4px; }
+#viewer-history .history-list .it[aria-disabled="true"] { background: var(--surface); cursor: wait; }
+#viewer-history .history-error { padding: 4px 0; }
+#viewer-history .history-thread { padding-bottom: 8px; box-shadow: inset 0 -0.5px 0 var(--hair); }
+#viewer-history .history-thread:last-child { box-shadow: none; }
+#viewer-history .history-latest { margin-left: auto; }
+#viewer-history .fold { flex: none; }
 .strip.pulse .strip-text { animation: strip-pulse 0.6s; }
 @keyframes strip-pulse { 50% { opacity: 0.4; } }
 
@@ -355,14 +364,14 @@ html:has(> body > .stage.zooms) { touch-action: pan-x pan-y; }
 /* The layer over an image: the size of the image, pins placed in %,
    clipped so a pin at an edge never widens the page. */
 .pins { position: absolute; pointer-events: none; overflow: hidden; }
-#image-box { overflow: auto; align-items: flex-start; justify-content: flex-start;
+:is(#image-box, #history-image-box) { overflow: auto; align-items: flex-start; justify-content: flex-start;
   touch-action: pan-x pan-y; }
-#image-box:focus { outline: none; }
-#image-box img { max-width: 100%; max-height: 100%; margin: auto; cursor: default; }
+:is(#image-box, #history-image-box):focus { outline: none; }
+:is(#image-box, #history-image-box) img { max-width: 100%; max-height: 100%; margin: auto; cursor: default; }
 body.commenting #image-box img { cursor: crosshair; }
 /* On a phone the image fits the width and scrolls, so a pin can be brought
    into view above the sheet. */
-@media (max-width: 640px) { #image-box { padding: 4px; } #image-box img { max-height: none; } }
+@media (max-width: 640px) { :is(#image-box, #history-image-box) { padding: 4px; } :is(#image-box, #history-image-box) img { max-height: none; } }
 
 /* The name, asked once, near the top so a keyboard leaves it in sight. */
 .scrim { position: fixed; z-index: 70; inset: 0; display: flex; align-items: flex-start;
@@ -382,6 +391,7 @@ body.commenting #image-box img { cursor: crosshair; }
 .linkrow .btn { height: 40px; }
 .set-note { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .set-note:empty { display: none; }
+.settings .service-version { align-self: center; margin: 0 auto 0 0; overflow-wrap: anywhere; }
 .modal .btn.row { display: flex; justify-content: flex-start; gap: 10px; width: 100%; height: 44px;
   margin-top: 10px; text-decoration: none; }
 .share-device hr { margin: 12px 0 0; border: 0; border-top: 1px solid var(--hair); }
@@ -470,20 +480,26 @@ body.account-dashboard { height: auto; min-height: var(--viewport-height); }
     overflow-y: auto; overscroll-behavior: contain;
   }
   .sheet[data-pos="f"] .sbody:has(> .editing-draft) { display: flex; flex-direction: column; }
+  .sheet[data-pos="f"] .sbody:has(> .editing-draft) > :not(.nav, .editing-draft) { display: none; }
   .sheet[data-pos="f"] .sbody:has(> .editing-draft) .nav { flex: none; }
   .sheet[data-pos="f"] .editing-draft { flex: 1; grid-template-rows: auto minmax(40px, 1fr) auto; }
   .sheet[data-pos="f"] .editing-draft textarea { field-sizing: fixed; max-height: none; }
-  .sheet[data-full-editor="compose"] .sbody { flex: none; min-height: 0; }
-  .sheet[data-full-editor="compose"] .sfoot,
-  .sheet[data-full-editor="compose"] .pill,
+  .sheet:is([data-full-editor="compose"], [data-pos="f"]:has(.reply-editor:focus-within,
+    .reply-editor textarea:not(:placeholder-shown))) .sbody { flex: none; min-height: 0; }
+  .sheet[data-pos="f"]:has(.reply-editor:focus-within, .reply-editor textarea:not(:placeholder-shown))
+    .sbody > :not(.handle) { display: none; }
+  .sheet:is([data-full-editor="compose"], [data-pos="f"]:has(.reply-editor:focus-within,
+    .reply-editor textarea:not(:placeholder-shown))) :is(.sfoot, .pill),
   .sheet[data-full-editor="review"] :is(.sbody, .general) {
     display: flex; flex: 1; flex-direction: column; min-height: 0; max-height: none;
   }
-  .sheet[data-full-editor="compose"] .sfoot,
+  .sheet:is([data-full-editor="compose"], [data-pos="f"]:has(.reply-editor:focus-within,
+    .reply-editor textarea:not(:placeholder-shown))) .sfoot,
   .sheet[data-full-editor="review"] .sbody { padding-inline: 8px; }
   .sheet[data-full-editor="review"] .sbody > :not(.handle, .general) { display: none; }
   .sheet[data-full-editor="review"] .general { margin: 4px 0 0; }
-  .sheet[data-full-editor] :is(.pill, .general) textarea {
+  .sheet[data-full-editor] :is(.pill, .general) textarea,
+  .sheet[data-pos="f"] .reply-editor:is(:focus-within, :has(textarea:not(:placeholder-shown))) textarea {
     flex: 1 1 0; height: auto; min-height: 40px; max-height: none;
     overflow-y: auto; overscroll-behavior: contain;
   }
@@ -494,6 +510,11 @@ body.account-dashboard { height: auto; min-height: var(--viewport-height); }
 }
 @media (max-width: 899px) {
   body.visual-compact .sbody > .handle { position: static; }
+  body.visual-compact .sheet[data-full-editor="draft"] :is(.nav, .editing-draft .pin, .editing-draft .av,
+    .editing-draft .who) { display: none; }
+  body.visual-compact .sheet[data-full-editor="draft"] .editing-draft {
+    grid-template-rows: minmax(40px, 1fr) auto; padding-block: 4px;
+  }
 }
 .panel-handle { display: none; }
 @media (min-width: 900px) {
@@ -517,7 +538,7 @@ body.account-dashboard { height: auto; min-height: var(--viewport-height); }
   .stage.panel-snap .panel-handle::before { background: var(--blue); }
   .stage.panel-resizing { user-select: none; }
   .stage.panel-resizing iframe { pointer-events: none; }
-  .sheet .grip { display: none; }
+  .sheet .grip, #viewer-history > .strip { display: none; }
   .sbody > .handle { position: static; cursor: auto; touch-action: auto; }
   .strip { box-shadow: inset 0 -0.5px 0 var(--hair); }
   .sbody { padding-top: 12px; }
@@ -665,7 +686,16 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 /* A file in a project: the header's second line is the project's title, a
    button that drops the project's file list down under the header. Same
    height as the line it replaces; the title is cut, the chevron stays. */
-.meta.pm { overflow: visible; }
+.meta.pm { display: flex; align-items: baseline; gap: 5px; overflow: visible; }
+.version-label { flex: none; color: var(--muted); }
+.version-compact { display: none; }
+.deadline-meta .version-label { margin-left: 5px; }
+@media (max-width: 360px) {
+  .version-label { position: relative; }
+  .version-compact { display: inline; }
+  .version-text { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+}
 .pmeta { position: relative; display: flex; align-items: center; gap: 4px; max-width: 100%;
   min-width: 0; height: auto; padding: 0; color: var(--blue); background: none; border: 0;
   border-radius: 0; font: 600 12px/1.4 system-ui, sans-serif;
@@ -695,39 +725,87 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 .account-page { overflow-wrap: anywhere; zoom: var(--ts); }
 .account-page .btn { min-width: 38px; font-size: 15px; }
 .account-page a { color: var(--blue); }
-.account-page h2 { margin-top: 24px; font-size: 18px; }
-.account-page h3 { margin: 12px 0 4px; font-size: 16px; }
-.account-page ul { padding-left: 20px; }
-.account-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.account-row-actions { display: flex; align-items: center; gap: 8px; }
-.account-row h3 { margin: 0; }
+.account-page ul { list-style: none; margin: 0; padding: 0; }
+/* Sections take the list's group titles; a column's first starts at its top. */
+.account-page h2.sec { margin: 24px 0 4px; }
+.account-layout > div > section:first-child > h2.sec { margin-top: 0; }
 .account-form input { margin: 4px 0 8px; max-width: 320px; }
+/* A field note: the server's answer about the field above it, as wide as the
+   field and 4 px under it (account-agent-name.html). A calm tinted plate in
+   the field's radius, not a second grey field nor the red error toast. */
+.field-note { max-width: 320px; margin: -4px 0 8px; padding: 8px 12px; color: var(--fg);
+  background: var(--tint); border-radius: 10px; font-size: 14px; line-height: 20px; }
 .account-code { white-space: nowrap; }
-.account-devices li + li, .account-agent-list li + li, .account-details { margin-top: 8px; }
-.account-details summary { cursor: pointer; }
 .account-footer { margin-top: 24px; color: var(--muted); }
 .account-footer a { color: inherit; }
 .account-workspace { width: 100%; }
 .account-workspace.account-has-work { max-width: 880px; }
 .account-identity { color: var(--muted); }
-.account-layout { display: grid; gap: 16px; margin-top: 24px; }
+.account-layout { display: grid; gap: 16px; margin-top: 20px; }
 .account-layout > div { min-width: 0; }
-.account-layout > div > section:first-child > h2 { margin-top: 0; }
-.account-work ul { list-style: none; margin: 0; padding: 0; }
-.account-work #account-projects ~ ul { padding-inline-start: 14px; }
-.account-work .account-row { min-height: 44px; justify-content: space-between; gap: 12px;
-  padding: 4px 6px; box-shadow: inset 0 -0.5px 0 var(--hair); }
-.account-work .account-row > a, .account-row-main { min-width: 0; flex: 1; }
-.account-work .account-row a { display: flex; min-height: 44px; align-items: center; }
-.account-row-main h3 { margin: 0; }
-.account-access .account-agent-list, .account-access .account-devices { list-style: none; margin: 0; padding: 0; }
-.account-access li { display: flex; align-items: center; justify-content: space-between;
-  flex-wrap: wrap; gap: 8px; padding: 5px 0; box-shadow: inset 0 -0.5px 0 var(--hair); }
-.account-access li .meta { margin: 0; }
-.account-device-main { flex: 1 1 135px; min-width: 0; }
-.account-device-main .meta { display: block; white-space: normal; }
+.account-page .empty { margin: 0; }
 .account-empty-work { margin-top: 24px; }
-.account-setup { margin-top: 12px; }
+/* A project or a file: the project page's row, its actions at the right. The
+   row, not the link, carries the hairline and the hover, so they reach under
+   the actions; the hairline is straight under the rounded hover. A project's
+   files are indented to its title, less on a phone, and a title takes up to
+   two lines there. */
+.account-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.account-row-actions { display: flex; align-items: center; gap: 8px; }
+.account-work .account-row { position: relative; margin: 0 -6px; padding-inline-end: 6px; border-radius: 10px; }
+.account-work .account-row::after { content: ""; position: absolute; inset: auto 6px 0; height: 0;
+  box-shadow: 0 0 0 0.5px var(--hair); pointer-events: none; }
+.account-work .account-row:has(.pf:active) { background: var(--surface); }
+@media (hover: hover) { .account-work .account-row:hover { background: var(--surface); } }
+.account-row h3 { flex: 1; min-width: 0; margin: 0; font: inherit; }
+.account-page .account-row .pf { flex: 1; min-width: 0; margin: 0; color: inherit; box-shadow: none; }
+.account-row .pf:active { background: none; }
+@media (hover: hover) { .account-row .pf:hover { background: none; } }
+.account-row h3 .main { font-weight: 600; }
+.account-row .pf .main { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2; }
+.account-row .ft .icon { width: 20px; height: 20px; }
+/* A project's square: the files icon, or with scripts (theme.js sets
+   data-text-size in <head>, so nothing jumps) the button that folds its
+   files, a chevron turned right while folded. Projects start folded. */
+.account-work .account-row:has(> .ft) { padding-inline-start: 6px; }
+:root[data-text-size] .account-fold + .ft, :root:not([data-text-size]) .account-fold { display: none; }
+.account-fold { position: relative; min-width: 0; padding: 0; border: 0; cursor: pointer; }
+.account-fold::before { content: ""; position: absolute; inset: -2px; }
+.account-fold .icon { transform: rotate(-90deg); transition: transform 0.15s; }
+.account-project.open .account-fold .icon { transform: none; }
+.account-fold:active { background: var(--surface-2); }
+@media (hover: hover) { .account-fold:hover { color: var(--fg); background: var(--surface-2); } }
+.account-fold:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+:root[data-text-size] .account-project:not(.open) > .account-project-files { display: none; }
+/* Space only after an open project's files: the row pressed never moves. */
+.account-project.open > .account-project-files { margin-bottom: 12px; }
+:root:not([data-text-size]) .account-project + .account-project { margin-top: 12px; }
+.account-project > ul { margin-inline-start: 54px; }
+@media (max-width: 640px) { .account-project > ul { margin-inline-start: 20px; } }
+/* Agent keys and devices: a name, a muted line under it, the action. */
+.account-access li { display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 8px; min-height: 44px; padding: 6px 0; box-shadow: inset 0 -0.5px 0 var(--hair); }
+.account-item { flex: 1 1 135px; min-width: 0; font-size: 16px; line-height: 1.3; }
+.account-item .st { white-space: normal; }
+/* Other devices fold under This device: the list's folded group title. */
+.account-more > summary { display: flex; align-items: center; gap: 4px; width: fit-content;
+  min-height: 44px; margin: 0; cursor: pointer; list-style: none; }
+.account-more > summary::-webkit-details-marker { display: none; }
+.account-more > summary .icon { transform: rotate(-90deg); }
+.account-more[open] > summary .icon { transform: none; }
+.account-more > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+/* Add an agent, Show setup text, Account recovery: a blue action that
+   unfolds in place, its chevron turning down. */
+.account-details { margin-top: 8px; }
+.account-connect { margin-top: 12px; }
+.account-details > summary { display: flex; align-items: center; gap: 6px; width: fit-content;
+  min-height: 44px; color: var(--blue); font-weight: 600; cursor: pointer; list-style: none; }
+.account-details > summary::-webkit-details-marker { display: none; }
+.account-details > summary .pchev { transform: rotate(-90deg); transition: transform 0.15s; }
+.account-details[open] > summary .pchev { transform: none; }
+.account-details > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+.account-setup { margin-top: 4px; }
 .account-setup-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px; margin: 10px 0; }
 .account-setup-modes .btn { min-height: 36px; height: auto; padding: 5px 6px; white-space: normal; font-weight: 600; }
@@ -737,7 +815,23 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 .account-setup-enhanced [data-setup-branch][inert] { visibility: hidden; }
 .account-setup .account-form > label { display: block; font-weight: 600; }
 .account-setup .account-form > input:not([type="hidden"]) { display: block; width: 100%; }
+/* A computer: denser, as the service is there. One line per file, its size
+   and time at the right; 28 px squares; 15 px titles and 14 px controls. */
 @media (min-width: 900px) {
+  .account-page .btn { font-size: 14px; }
+  .account-row .pf { min-height: 44px; padding-block: 4px; gap: 10px; }
+  .account-page .ft { width: 28px; height: 28px; border-radius: 7px; font-size: 9px; letter-spacing: 0; }
+  .account-row .ft .icon { width: 16px; height: 16px; }
+  .account-fold::before { inset: -8px; }
+  .account-work .account-row { gap: 4px; }
+  .account-row .pf .tx { display: flex; align-items: baseline; gap: 12px; }
+  .account-row .pf .main { display: block; flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; text-overflow: ellipsis; }
+  .account-row .pf .st { flex: none; font-size: 13px; }
+  .account-project > ul { margin-inline-start: 38px; }
+  .account-access li { padding: 4px 0; }
+  .account-item { font-size: 15px; }
+  .account-item .st { font-size: 13px; }
+  .account-details > summary { font-size: 15px; }
   .account-has-work .account-layout { grid-template-columns: minmax(0, 1fr) minmax(225px, .55fr); gap: 24px; }
   .account-has-work .account-access { border-inline-start: 1px solid var(--hair); padding-inline-start: 18px; }
 }
@@ -745,10 +839,14 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 /* Only the enhanced view hides the original Share and Delete actions. */
 .account-menus .account-row > .account-row-actions { display: none; }
 .account-menus .account-work .account-row { flex-wrap: nowrap; }
-.account-workspace .account-row-trigger { width: 32px; min-width: 32px; padding: 0; margin-inline-end: 3px; }
+/* The round icon button of the sheet (‹ ›): muted, filled only when pressed,
+   hovered or open, so a long list is not a column of grey squares. */
+.account-workspace .account-row-trigger { width: 32px; min-width: 32px; padding: 0; margin-inline-end: 3px;
+  color: var(--muted); background: transparent; border-radius: 16px; }
 .account-workspace .account-row-trigger::before { inset: -6px; }
 .account-row-trigger .account-dots { width: 18px; height: 18px; fill: currentColor; stroke: none; }
-.account-row-trigger[aria-expanded="true"] { background: var(--surface-2); }
+.account-row-trigger[aria-expanded="true"] { color: var(--fg); background: var(--surface-2); }
+@media (hover: hover) { .account-workspace .account-row-trigger:hover { color: var(--fg); background: var(--surface-2); } }
 .account-row-menu { position: fixed; box-sizing: border-box; border: 0; background: var(--raised);
   color: var(--fg); overflow: auto; overscroll-behavior: contain; box-shadow: 0 12px 40px var(--shadow-1); }
 .account-row-menu[open] { inset: auto 0 0; margin: 0; width: 100%; max-width: none;
@@ -776,7 +874,7 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 @media (max-width: 640px) {
   h1, .meta, button:not(.all-pill):not(.all-link), .pmeta, .strip-hint, .sec, .strip-text,
   .sheet .btn, .modal .btn, .toast .btn, .cap, .empty, .st, .dec, .ref,
-  .note, .nav .lbl, .msg .who, .msg .when,
+  .note, .nav .lbl, .msg .who, .msg .when, .field-note,
   .set-note, .set-label, .set-seg span, .toast-box, .banner, .join textarea {
     font-size: 15px;
   }

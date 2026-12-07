@@ -113,6 +113,9 @@ scrim or Escape closes. Use the [shared action and field styles](#buttons).
 
 Settings controls apply at once; there is no Cancel.
 
+The lower left corner, across from **Done**,
+shows the service version in muted secondary text (e.g. `Service v0.2.0`).
+
 ## Toast
 
 One per page, white text on `--ink`, radius 20, min h 36, max w 440, blur 20.
@@ -147,6 +150,11 @@ toast sits under the scrim.
 
 "The file was updated" + **Show** (`--blue-fill` pill, white 600, radius 16). Toast
 colours, radius 14, centred just under the header; `role="status"`.
+When the file kind is unchanged, **Show** swaps the file in place and leaves
+the comments panel, draft review and editor text available. A pin on another
+version has its own muted note in the draft row. An agent reply after a draft
+acceptance shows **Agent replied again** on the thread, with the original
+acceptance alongside the answer it referred to.
 After **Show**, temporary viewer request failures keep this banner and
 retry in the background without a toast.
 
@@ -176,6 +184,19 @@ Reuse the plain dialog field for a short value: minimum height 40, padding
 10 × 12, radius 10, 16/20 text, no border. It uses `--field`, changing to `--bg`
 with a hairline and 4 px `--tint-2` ring on focus. Comment and reply fields use
 the [compose variants](#compose), not a separate input family.
+
+The agent name field of **Create key** and **Connect an agent?**
+(`account-agent-name.html`) shows the server's answer about the name as a
+**field note** under it (`.field-note`): 4 px below the field and as wide (at
+most 320), `--tint` with `--fg` text, radius 10, padding 8 × 12, 14/20 text
+(15 at ≤640 px), no border or icon; Text scales it with the page. It is a
+calm note: not grey, so it does not read as a second field, and not the red
+error toast. It is tied to the field with `aria-describedby`; a refused name
+is marked `aria-invalid="true"` and stays in the field as checked, and the
+field gets focus back. The field's `pattern` and a `title` that states the
+rule let the browser check it first. The code fields (**Connection code**,
+**Recovery code**, **Setup code**) do not use the note yet: their answers stay
+in the notice at the top of the page or in the panel's status line.
 
 ## Segmented control
 
@@ -290,7 +311,7 @@ last).
 | Own draft | `--tint`, "Your draft" + time, text, Edit / Delete; editing: field, Save (primary), Cancel |
 | Reply field | pill field in the footer: "Reply to the agent…", "Add a reply…" or "Reply to {name}…"; not shown on a rejected comment or with an accept draft |
 
-On a phone, editing a saved comment draft puts the editor across the sheet,
+On a phone, editing a saved comment or reply draft puts the editor across the sheet,
 below its author line. The middle sheet caps the field and scrolls long text
 inside it. Pull the sheet fully open to give the field the remaining height,
 with **Save** and **Cancel** below it. The same field keeps its text and
@@ -306,8 +327,10 @@ An agent-authored proposal says "Awaiting approval" and offers only **✓ Accept
 when it can be approved. Approval keeps the thread and its pin. It does not
 send work to the agent unless the same review sends a reply.
 
-The phone grip expands the active new draft, saved draft edit, general
-comment, or final note. The field uses the available width and height,
+The phone grip expands the active new draft, reply, saved draft edit, general
+comment, or final note. While composing a reply or editing a saved reply in
+the full sheet, the thread gives its space to the editor. Pull the sheet back
+down to read the thread. The field uses the available width and height,
 and actions remain reachable above the keyboard. Resizing keeps focus,
 selection, and text.
 
@@ -369,25 +392,43 @@ or saving drafts. Dismissing it publishes nothing.
 
 ### Read-only history
 
-In a Drive file, **Versions** in the viewer menu opens the displayed exact
-version in a new tab, leaving the current discussion and drafts in place.
-The history view reuses the file frame and the comments panel on desktop
-and sheet on phones. **Versions** is expanded. **Comments** is also expanded
-when the selected version has recorded discussion; selecting a pin opens
-that group again if it was folded. The selected row and latest version are
-marked separately. A long version list scrolls within its own focusable
-region. On desktop the list uses the available panel height and leaves room
-for the open comments. The file and history use the desktop resize handle.
-With both sections open, a horizontal grip between them resizes the version
-list. The arrow keys on either separator resize it, and Home and End take it
-to the limits. The selected sizes follow the file's history within the tab.
-On a phone, the list and the history sheet scroll by touch. **Open latest**
-and **Show on file** use the compact
-sheet `.btn` (32 px before Text scaling, with its larger touch target), not
-the review footer size. The comments and their pins are read-only and tied
-to the displayed file. Stack the comment and its captured replies as
-separate `.msg` rows, including in the phone sheet. The history view has no
-draft, reply or send control.
+For a versioned Drive file, the clock icon opens **Versions** in the viewer's
+panel on a computer or sheet on a phone. It is to the left of **Comments**
+on a computer and **Full screen** on a phone. The current version number is
+muted header metadata, abbreviated to “v2” at very narrow widths to leave
+room for the project name. The list shares the panel's scroll area and uses the
+standard row and selected state. Use the same panel divider on desktop and
+the same sheet grip on a phone. Opening the list uses the versions already
+included with the file while any known update is checked in the background.
+Each row shows the version number and its date and time in the browser's
+time zone. The latest row shows **Latest**. The filename is used for
+downloading the revision. Missing dates start loading with the viewer and
+are filled in as they arrive. A temporary failure is retried in the background.
+
+Choosing an older version highlights its row immediately and shows
+**Loading…** at the right. Repeating the same selection during that request
+keeps it in progress. The file and the version number in the header change
+when the selected file loads, and **Comments** shows the recorded threads in
+the same space. If loading fails, restore the displayed version's selection
+and offer **Retry**. The comment area shows the capture's scope and a
+muted empty state when there are no threads. A thread and its replies use
+separate `.msg` rows. **Open latest** returns to the live discussion and its
+drafts. **Show on file** reveals the saved pin in its historical content.
+The viewer menu includes **Open in Google Drive** for files stored there.
+It uses the external-link icon and opens the Drive file in a new tab.
+Exact links keep their own read-only viewer for references and downloads.
+
+The exact-version page (`/a/{id}/versions/{version}`) reuses the file frame and
+the comments panel on desktop and the sheet on phones. **Versions** is
+expanded. **Comments** is also expanded when the selected version has
+recorded discussion; selecting a pin opens that group again if it was folded.
+On desktop the version list uses the available panel height and leaves room
+for the open comments, and the comments scroll independently. The file and
+history use the desktop resize handle. With both sections open, a horizontal
+grip between them resizes the version list. The arrow keys on either
+separator resize it, and Home and End take it to the limits. The selected
+sizes follow the file's history within the tab. On a phone, the list and the
+history sheet scroll by touch.
 
 ## Project page
 
@@ -465,8 +506,33 @@ keyboard order; from 900 px they sit in a narrower column to the right.
 An empty account stays in one column, starts with agent setup and doesn't
 reserve a column for an empty file list.
 
+The lists reuse the [project page](#project-page) row: the type square,
+the title, and the size and time under it, in the text colour, not as
+underlined links. A project's row has its title in 600 and its file count.
+Projects start folded: the square before the title is a button
+(**Files in …**, `aria-expanded`) with the `down` chevron, turned right while
+folded, that shows the files in place, indented to the title (20 px on a
+phone); the title still opens the project page. Opening never moves the row
+pressed; 12 px follow an open project's files. Open projects are kept in the
+tab (`sessionStorage`), so the reload after Delete or Undo keeps them.
+Without scripts, or for an empty project, the square holds the `files` icon
+and the files stay listed. On a phone a title takes up to two lines. From
+900 px rows are denser, as the service is on a computer: 44 px rows, 28 px
+squares, one line per file with its size and time at the right, 15 px
+titles and 14 px controls. The row, not the link, carries the hairline and
+the hover, so both reach under the actions. Section titles (**Projects**, **Files
+without a project**, **Agent keys**, **Devices**) are
+[group titles](#groups-in-the-list) without a count. An agent or a device is
+a line of 16 px text with a muted status under it ("Key revoked",
+"Connected Dec 2, 15:05" in the browser's time zone) and its action at the
+right. **This device** stays in sight; the others fold under **Other devices
+· N**, a folded group title, however many there are. Their **Sign out**
+reads "Sign out device" to a screen reader. **Add an agent**, **Show setup text** and **Account recovery** unfold
+in place: 16/600 `--blue`, min h 44, a chevron turned right while folded.
+
 Each project or file has a three-dot **Actions for …** button (32 visual,
-44 × 44 touch). **Share…** and **Delete** are 44 px rows. They open in a
+44 × 44 touch): the round icon button of the sheet, muted and without a fill
+until it is hovered, pressed or open. **Share…** and **Delete** are 44 px rows. They open in a
 popover next to the button from 900 px; on a phone use a bottom sheet. Opening
 or dismissing actions does not move the list; Escape returns focus to the
 trigger. Without the menu script the two actions remain in the row.
@@ -480,8 +546,9 @@ Use the `.join` column for other account forms, the compact `.btn` from the
 sheet and the existing short dialog field. Keep the same pre-Text dimensions
 in both entry modes and the account at narrow and desktop widths. A larger tap target is not a larger
 drawn button. The key setup text is the shared read-only multi-line field.
-With Google, use the company sign-in screen above. Without Google, **Connect
-a device** shows the code field when a connection code is active, or explains
+With Google, use the company sign-in screen above. Without Google,
+**Connect another device** follows the list of devices, and **Connect a
+device** shows the code field when a connection code is active, or explains
 how to get one. Keep the setup-code confirmation separate from the short
 connection code. In **Devices**, label this session **This device** and sign
 out one session at a time. Without Google, **Account recovery** explains
@@ -492,7 +559,11 @@ the person presses **Restore account**.
 Under **Agent keys**, show the agent label, not its credential. **Add an
 agent** opens one panel; it is already open in an account with no agents. The
 **New agent** and **Existing agent** choices stay in place as the fields
-change. Prefill a free name that the person can edit. **Create key** shows
+change. Prefill a free name that the person can edit; spaces in it, with any
+hyphens next to them, become one hyphen. A refused or taken name is the
+[field note](#text-fields) under the name. A full account is said in the
+panel's status line, or at the top of the page without scripts. Refusals of
+**Issue new key** are at the top of the page. **Create key** shows
 **Copy setup** in the same panel, with **Show setup text** for a manual copy.
 **Key issued** is not a claim that the agent has used the key.
 
@@ -501,6 +572,17 @@ code in place; **Continue** is only the form fallback when the script is not
 available. **Link agent** confirms the named agent, the account and the files
 and projects that will join it. Editing the code clears the preview; a failed
 request can be retried. No second sign-in or new key is part of this path.
+
+**Connect an agent?** is where an agent's helper on the person's computer
+asks for a key. It uses the `.join` column of the revoke page: the signed-in
+email, the **Agent name** field prefilled as in **Create key**, the primary
+**Connect agent** and a **Cancel** link. Say that the key goes to the agent
+and is not shown, and where to revoke it. The page has one field and one
+action, so every answer of the server (a refused or taken name, a changed
+request, too many waiting connections, a full account) is the
+[field note](#text-fields) under the name, which keeps the name as checked and
+gets focus back; only a refused or taken name is marked invalid. The key is
+never on the page.
 
 Confirm **Revoke key** because the old credential cannot be restored. After
 revocation offer **Issue new key** without changing the files or projects.

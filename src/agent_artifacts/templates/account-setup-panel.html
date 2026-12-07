@@ -1,6 +1,7 @@
 {% import "icons.html" as icon %}
+{% from "account-agent-name.html" import agent_name_field %}
 <details class="account-details account-setup" id="account-setup"{% if not agents or setup_mode %} open{% endif %}>
-  <summary>Add an agent</summary>
+  <summary>Add an agent{{ icon.chevron() }}</summary>
   <div role="group" aria-label="Agent setup" class="account-setup-modes" data-account-modes hidden>
     <button type="button" class="btn" data-setup-choice="new" aria-controls="account-setup-new" aria-pressed="{{ 'false' if setup_mode == 'claim' else 'true' }}">New agent</button>
     <button type="button" class="btn" data-setup-choice="claim" aria-controls="account-setup-claim" aria-pressed="{{ 'true' if setup_mode == 'claim' else 'false' }}">Existing agent</button>
@@ -8,8 +9,7 @@
   <div class="account-setup-branches">
     <section id="account-setup-new" data-setup-branch="new" aria-label="New agent"{% if setup_mode == 'claim' %} hidden{% endif %}>
       <form method="post" action="/account/agents/key" class="account-form" data-account-issue{% if setup %} hidden{% endif %}>
-        <label for="agent-name">Agent name</label>
-        <input id="agent-name" type="text" name="name" value="{{ suggested_name }}" maxlength="64" autocomplete="off" spellcheck="false" required>
+        {{ agent_name_field(name_value if name_value is not none else suggested_name, note=name_note, invalid=name_note) }}
         <input type="hidden" name="purpose" value="new">
         <button type="submit" class="btn pri">Create key</button>
       </form>
@@ -19,7 +19,7 @@
         <p>Copy the setup and paste it into the agent you want to connect. Keep the key secret.</p>
         <button type="button" class="btn pri" data-copy="setup"{% if setup %} autofocus{% endif %}><span>Copy setup</span>{{ icon.check() }}</button>
         <details class="account-details">
-          <summary>Show setup text</summary>
+          <summary>Show setup text{{ icon.chevron() }}</summary>
           <textarea id="setup" readonly aria-label="Setup text" autocomplete="off">{{ setup or '' }}</textarea>
         </details>
         <p class="meta">The key is shown only here.</p>
