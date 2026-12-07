@@ -731,9 +731,6 @@ A transient failure is retried once. The version download uses
 its recorded filename. A historical selection reads the protected
 review capture and the exact file in parallel. The capture request verifies
 Drive access and revision metadata without fetching the file bytes.
-On an exact version link, desktop separators resize the history panel and the
-version list independently of the displayed version. The two sizes carry
-across versions of the same file within the tab.
 
 The history view shows visible published threads recorded in rounds on the
 selected version, through their known reply boundaries. It does not load

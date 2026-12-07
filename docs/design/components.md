@@ -418,18 +418,6 @@ The viewer menu includes **Open in Google Drive** for files stored there.
 It uses the external-link icon and opens the Drive file in a new tab.
 Exact links keep their own read-only viewer for references and downloads.
 
-The exact-version page (`/a/{id}/versions/{version}`) reuses the file frame and
-the comments panel on desktop and the sheet on phones. **Versions** is
-expanded. **Comments** is also expanded when the selected version has
-recorded discussion; selecting a pin opens that group again if it was folded.
-On desktop the version list uses the available panel height and leaves room
-for the open comments, and the comments scroll independently. The file and
-history use the desktop resize handle. With both sections open, a horizontal
-grip between them resizes the version list. The arrow keys on either
-separator resize it, and Home and End take it to the limits. The selected
-sizes follow the file's history within the tab. On a phone, the list and the
-history sheet scroll by touch.
-
 ## Project page
 
 The project's files in its order, on `--bg`, zoomed by text size.
