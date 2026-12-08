@@ -135,7 +135,8 @@ extension** on **Connect the extension?**.
 **Publish.** Open the page, open the extension and choose:
 
 - the agent and the project; **No project** keeps the file 24 hours;
-- **Visible area**, or **Full page** (Firefox only).
+- **Visible area**, or **Full page** (Firefox only: the first time, Firefox
+  asks to allow access to all sites, which it needs to capture a whole page).
 
 Press **Publish**, then **Open** or **Copy link**. If it fails, press **Retry**:
 you do not get a second file.

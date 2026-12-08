@@ -2,7 +2,7 @@
 // accepted wireframes and the product's site.css classes.
 const api = globalThis.browser ?? chrome;
 const store = api.storage.local;
-const FULL = !!api.tabs.captureTab; // Chrome has no whole-page capture without debugging access
+const FULL = !!api.runtime.getBrowserInfo; // Firefox only: Chrome has no whole-page capture without debugging access
 const S = { view: "loading", mode: "visible", agents: [], projects: [], idem: crypto.randomUUID(), busy: false };
 const app = document.getElementById("app");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -41,12 +41,14 @@ const VIEWS = {
     <p class="cap" style="margin:8px 0 0">The agent was not notified. It sees the file in its project.</p>`,
   capture() {
     const off = S.busy ? "disabled" : "", full = S.mode === "full";
+    const cap = FULL ? (api.tabs.captureTab ? "" : "Full page asks once for access to all sites: Firefox captures the whole page only with it.")
+      : "Chrome allows Full page only with debugging access, which the extension does not ask for. The visible area is captured.";
     const opts = (items, cur) => items.map(([v, t]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`).join("");
     return `<div class="head"><h1>Publish screenshot</h1><button type="button" class="btn" data-go="settings" aria-label="Settings" ${off}>${ICON.settings}</button></div>
     <div class="seg" role="radiogroup" aria-label="Capture">
      <button type="button" class="opt" role="radio" aria-checked="${!full}" tabindex="${full ? -1 : 0}" data-mode="visible" ${off}>Visible area</button>
-     <button type="button" class="opt" role="radio" aria-checked="${full}" tabindex="${full ? 0 : -1}" data-mode="full" ${FULL && !S.busy ? "" : "disabled"} ${FULL ? "" : 'aria-describedby="chrome-cap"'}>Full page</button></div>
-    ${FULL ? "" : '<p id="chrome-cap" class="cap" style="margin-top:6px">Chrome allows Full page only with debugging access, which the extension does not ask for. The visible area is captured.</p>'}
+     <button type="button" class="opt" role="radio" aria-checked="${full}" tabindex="${full ? 0 : -1}" data-mode="full" ${FULL && !S.busy ? "" : "disabled"} ${cap ? 'aria-describedby="full-cap"' : ""}>Full page</button></div>
+    ${cap ? `<p id="full-cap" class="cap" style="margin-top:6px">${cap}</p>` : ""}
     <div class="shot"><div class="vp" ${full ? 'tabindex="0" role="group" aria-label="Full page preview, scrollable"' : 'style="overflow:hidden"'}>
      ${S.shot ? `<img src="${S.shot}" alt="Screenshot preview" style="display:block;width:100%">` : ""}</div></div>
     <form class="account-form" data-form="publish" novalidate>
@@ -204,7 +206,11 @@ app.addEventListener("click", async e => {
   if (!t || t.disabled) return;
   if (t.dataset.go) { if (t.dataset.go === "capture" && S.view === "settings") return openCapture(); go(t.dataset.go); }
   else if (t.dataset.act) ACTIONS[t.dataset.act]();
-  else if (t.dataset.mode !== S.mode) { S.idem = crypto.randomUUID(); S.mode = t.dataset.mode; render(); await shoot(); render(); }
+  else if (t.dataset.mode !== S.mode) {
+    // Firefox gives tabs.captureTab only with access to all sites: asked here, inside the click, on first use.
+    if (t.dataset.mode === "full" && !api.tabs.captureTab && !await api.permissions.request({ origins: ["<all_urls>"] })) return;
+    S.idem = crypto.randomUUID(); S.mode = t.dataset.mode; render(); await shoot(); render();
+  }
 });
 app.addEventListener("change", async e => {
   S.idem = crypto.randomUUID(); // other choices are another upload: a retry keeps the key only while they stay
