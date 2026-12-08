@@ -63,7 +63,13 @@ Each slice is a separate reviewed pull request.
    - A new `extension/` folder: one Manifest V3 source for both browsers, with a
      background worker for sign-in and the popup from the wireframes.
    - Permissions: `activeTab`, `storage`, `identity`, plus host access to the
-     configured server, asked when the address changes.
+     configured server, asked when the address changes (optional host
+     permissions, requested on Connect or Save). The Firefox package also has
+     `scripting`, which measures the page for Full page; Chrome has no Full
+     page and does not ask for it. Firefox needs 142 or later (the
+     data-collection declaration AMO requires).
+   - A server without accounts is recognised by `GET /oauth/authorize` without
+     parameters: `404` there, `400` on a server with accounts.
    - The Chrome ID is pinned with the manifest `key`, the Firefox one with
      `browser_specific_settings.gecko.id`:
      - Chrome: `ndianfncllmhgafjpfoigihmghbjdoaj`;
@@ -89,5 +95,6 @@ Each slice is a separate reviewed pull request.
 - Store distribution (Chrome Web Store, addons.mozilla.org) and who owns the
   signing keys. Signing the Firefox package in CI uses the repository secrets
   `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (set) and the `unlisted` channel.
-- Firefox full-page capture relies on `tabs.captureTab` with a page rectangle;
-  confirm it in slice 4 before promising it in the interface.
+- Firefox full-page capture (`tabs.captureTab` with a page rectangle) is
+  confirmed in slice 4 on Firefox 159: a 1354 x 2400 page gives a 1354 x 2400
+  image. The page height is capped at 16,000 px.

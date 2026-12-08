@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Agent Artifacts",
+  "version": "0.0.0",
+  "description": "Publish a screenshot of the current tab to Agent Artifacts.",
+  "action": {"default_title": "Publish screenshot", "default_popup": "popup.html"},
+  "background": {"service_worker": "background.js"},
+  "permissions": ["activeTab", "storage", "identity"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"]
+}
