@@ -27,6 +27,8 @@ def manifest(browser: str, version: str) -> dict:
         # Firefox runs the background as an event page and needs scripting to measure a page.
         data["background"] = {"scripts": ["background.js"]}
         data["permissions"] = [*data["permissions"], "scripting"]
+        # tabs.captureTab needs access to all sites in Firefox; asked on the first Full page.
+        data["optional_host_permissions"] = [*data["optional_host_permissions"], "<all_urls>"]
         data["browser_specific_settings"] = {
             "gecko": {
                 "id": FIREFOX_ID,

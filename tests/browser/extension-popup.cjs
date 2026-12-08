@@ -198,8 +198,8 @@ async function tabOrder(p) {
       assert.equal(await p.locator('#project').inputValue(), project, 'the last project is preselected');
       const full = p.getByRole('radio', {name: 'Full page', exact: true});
       assert(await full.isDisabled(), 'Full page is disabled in Chrome');
-      assert.match(await p.locator('#chrome-cap').innerText(), /^Chrome allows Full page only with debugging access/);
-      assert.equal(await full.getAttribute('aria-describedby'), 'chrome-cap');
+      assert.match(await p.locator('#full-cap').innerText(), /^Chrome allows Full page only with debugging access/);
+      assert.equal(await full.getAttribute('aria-describedby'), 'full-cap');
       await shoot(p, 'capture', label);
       await hitTargets(p, `capture ${label}`);
       await p.locator('#agent').selectOption(codexName);
@@ -333,6 +333,7 @@ async function tabOrder(p) {
     assert.equal(await p.getByRole('button', {name: 'Settings', exact: true}).isDisabled(), true);
     await shoot(p, 'publishing', label);
     await hitTargets(p, 'publishing');
+    while (!release) await new Promise(r => setTimeout(r, 20)); // the button turns busy before the request arrives
     release();
     await p.getByRole('heading', {name: 'Published', exact: true}).waitFor();
     await ctx.unroute(at('/api/v1/artifacts'));

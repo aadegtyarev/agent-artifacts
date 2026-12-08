@@ -611,6 +611,9 @@ screenshot** and **Published** (the link, **Open**, **Copy link**).
 On **Publish screenshot**, the [segmented control](#segmented-control)
 **Visible area** / **Full page** sits above a short preview, then **Agent**,
 **Project**, **Title** and the primary **Publish**. In Chrome **Full page** is
-disabled and a caption below the control says why. A failure is one red
+disabled and a caption below the control says why. In Firefox, until the
+extension has access to all sites, the caption says that **Full page** asks for
+it once; the first **Full page** asks the browser, and a refusal keeps
+**Visible area**. A failure is one red
 (`--red`) line in place of the answer, and **Retry** replaces **Publish**; the
 picture and the choices stay.

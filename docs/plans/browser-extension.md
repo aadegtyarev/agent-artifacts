@@ -68,8 +68,10 @@ Each slice is a separate reviewed pull request.
    - Permissions: `activeTab`, `storage`, `identity`, plus host access to the
      configured server, asked when the address changes (optional host
      permissions, requested on Connect or Save). The Firefox package also has
-     `scripting`, which measures the page for Full page; Chrome has no Full
-     page and does not ask for it. Firefox needs 140 or later (the
+     `scripting`, which measures the page for Full page, and optional access
+     to all sites (`<all_urls>`), asked on the first Full page: Firefox gives
+     `tabs.captureTab` only with it. Chrome has no Full page and asks for
+     neither. Firefox needs 140 or later (the
      data-collection declaration AMO requires).
    - A server without accounts is recognised by `GET /oauth/authorize` without
      parameters: `404` there, `400` on a server with accounts.
