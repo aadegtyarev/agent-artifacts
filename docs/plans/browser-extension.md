@@ -38,11 +38,11 @@ uploaded it: the agent sees it through its API and its watcher gets the comments
 
 Each slice is a separate reviewed pull request.
 
-1. **Upload retry key.** `POST /api/v1/artifacts` accepts an
+1. **Upload retry key.** Done in #200, released in 0.5.0. `POST /api/v1/artifacts` accepts an
    `Idempotency-Key` header. The same agent and key within 24 hours returns the
    artifact the first request created instead of a second one; the same key with
    different content answers `409`. Useful to the CLI as well.
-2. **Extension sign-in and account keys.**
+2. **Extension sign-in and account keys.** Done in #201, released in 0.5.0.
    - `/oauth/authorize` also accepts the extension's own redirect addresses:
      `https://<id>.chromiumapp.org/…` (Chrome) and
      `https://<id>.extensions.allizom.org/…` (Firefox), for the extension's
@@ -53,7 +53,7 @@ Each slice is a separate reviewed pull request.
      created, last used), are revoked by `/oauth/revoke`, and are listed in the
      new **Extensions** section of `/account` with **Disconnect**.
    - The `AA_EXTENSION_URL` setting adds a download link to that section.
-3. **Acting as a linked agent.**
+3. **Acting as a linked agent.** Done in #203.
    - An account key alone answers only `GET /api/v1/account/agents`, the
      account's agent names, last used first.
    - With `X-Artifacts-Agent: <name>` naming an agent linked to the same account,
@@ -87,7 +87,7 @@ Each slice is a separate reviewed pull request.
 ## Open
 
 - Store distribution (Chrome Web Store, addons.mozilla.org) and who owns the
-  signing keys. Signing the Firefox package in CI needs addons.mozilla.org API
-  credentials as repository secrets.
+  signing keys. Signing the Firefox package in CI uses the repository secrets
+  `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (set) and the `unlisted` channel.
 - Firefox full-page capture relies on `tabs.captureTab` with a page rectangle;
   confirm it in slice 4 before promising it in the interface.
