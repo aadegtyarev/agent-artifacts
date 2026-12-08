@@ -29,7 +29,10 @@ uploaded it: the agent sees it through its API and its watcher gets the comments
   and choices stay, and a retry never creates a second file.
 - `/account` lists connected extensions in their own **Extensions** section.
   **Disconnect** revokes the key at once, without a confirmation: connecting
-  again takes two clicks.
+  again takes two clicks. The section links to where the extension can be
+  downloaded: the address is the installation's `AA_EXTENSION_URL` setting,
+  because installations and forks differ. Without extensions and without the
+  setting the section is hidden.
 
 ## Slices
 
@@ -49,6 +52,7 @@ Each slice is a separate reviewed pull request.
    - Account keys live in their own table (hash, account, browser label,
      created, last used), are revoked by `/oauth/revoke`, and are listed in the
      new **Extensions** section of `/account` with **Disconnect**.
+   - The `AA_EXTENSION_URL` setting adds a download link to that section.
 3. **Acting as a linked agent.**
    - An account key alone answers only `GET /api/v1/account/agents`, the
      account's agent names, last used first.
@@ -66,8 +70,14 @@ Each slice is a separate reviewed pull request.
      - Firefox: `screenshots@agent-artifacts`.
 
      The signing key for the Chrome ID is kept outside the repository.
-   - Installed unpacked or as a temporary add-on at first. Store publishing is
-     a separate decision.
+   - CI builds the extension on every release tag and attaches the Chrome
+     and Firefox packages to the GitHub release, so `AA_EXTENSION_URL` can
+     point at the latest release.
+   - Chrome installs the package unpacked, in developer mode.
+   - Firefox installs a package permanently only when it is signed by
+     addons.mozilla.org, even when the add-on is not listed there. Until
+     signing is set up, Firefox installs it as a temporary add-on.
+   - Publishing in the stores is a separate decision.
 5. **Docs and release.**
    - `docs/contract.md`, the design references for the Extensions section and
      the popup, `docs/user-guide.md`, the changelog and the version.
@@ -77,6 +87,7 @@ Each slice is a separate reviewed pull request.
 ## Open
 
 - Store distribution (Chrome Web Store, addons.mozilla.org) and who owns the
-  signing keys.
+  signing keys. Signing the Firefox package in CI needs addons.mozilla.org API
+  credentials as repository secrets.
 - Firefox full-page capture relies on `tabs.captureTab` with a page rectangle;
   confirm it in slice 4 before promising it in the interface.
