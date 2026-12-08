@@ -343,6 +343,12 @@ class Accounts:
             )
         return key
 
+    def account_for_key(self, key: str) -> str | None:
+        """The account an account key belongs to; the key's use is not noted."""
+        with self._conn() as db:
+            row = db.execute("SELECT account_id FROM account_keys WHERE key_hash = ?", (hash_key(key),)).fetchone()
+        return row[0] if row else None
+
     def use_account_key(self, key: str) -> bool:
         """Whether ``key`` is a current account key; notes the use."""
         with self._conn(write=True) as db:

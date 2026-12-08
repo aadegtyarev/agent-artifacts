@@ -128,13 +128,13 @@ def test_exchange_creates_an_account_key_that_is_no_agent(tmp_path, monkeypatch)
             assert db.execute("SELECT count(*) FROM agents").fetchone() == agents
             assert db.execute("SELECT browser, last_used_at FROM account_keys").fetchall() == [("Chrome", None)]
             assert key not in str(list(db.iterdump()))  # only its hash is kept
-        # No agent path takes it.
+        # No agent path takes it as an agent.
         auth = {"Authorization": f"Bearer {key}"}
         assert store.agent_for_key(key) is None
-        assert helper.get("/api/v1/me", headers=auth).status_code == 401
-        assert helper.get("/api/v1/projects", headers=auth).status_code == 401
-        assert helper.post("/api/v1/projects", headers=auth, json={"title": "P"}).status_code == 401
-        assert helper.post("/api/v1/artifacts", headers=auth, content=b"x").status_code == 401
+        assert helper.get("/api/v1/me", headers=auth).status_code == 403
+        assert helper.get("/api/v1/projects", headers=auth).status_code == 403
+        assert helper.post("/api/v1/projects", headers=auth, json={"title": "P"}).status_code == 403
+        assert helper.post("/api/v1/artifacts", headers=auth, content=b"x").status_code == 403
         assert helper.post("/api/v1/me/account-claim", headers=auth).status_code == 401
 
         refresh = {"grant_type": "refresh_token", "refresh_token": key}
@@ -263,3 +263,103 @@ def test_invalid_extension_url_is_refused_at_startup(tmp_path, monkeypatch, url)
     assert Config.from_env().extension_url == "https://get.example/x"
     monkeypatch.delenv("AA_EXTENSION_URL")
     assert Config.from_env().extension_url == ""
+
+
+def acting_setup(tmp_path, monkeypatch):
+    store, app = workspace_app(tmp_path, monkeypatch)
+    return store, app, {name: store.add_agent(name) for name in ("mine", "other-mine", "stranger")}
+
+
+def link(store, account, *names):
+    with store._conn(write=True) as db:
+        db.executemany("INSERT INTO account_agents VALUES (?, ?)", [(n, account) for n in names])
+
+
+def post_file(client, headers, data):
+    return client.post("/api/v1/artifacts", headers=headers, files={"file": ("a.txt", data)})
+
+
+def test_account_key_lists_agents_and_acts_as_a_linked_agent(tmp_path, monkeypatch):
+    store, app, keys = acting_setup(tmp_path, monkeypatch)
+    with TestClient(app, base_url=BASE) as browser, TestClient(app, base_url=BASE) as helper:
+        google_login(browser, "subject", "/account")
+        link(store, store.accounts.google_account("subject"), "mine", "other-mine")
+        key = connect_extension(browser, helper, CHROME).json()["access_token"]
+        auth = {"Authorization": f"Bearer {key}"}
+        act = {**auth, "X-Artifacts-Agent": "mine"}
+
+        def names():
+            return [a["name"] for a in helper.get("/api/v1/account/agents", headers=auth).json()]
+
+        listed = helper.get("/api/v1/account/agents", headers=auth)
+        assert listed.status_code == 200
+        assert listed.json() == [{"name": "mine", "active": True}, {"name": "other-mine", "active": True}]
+
+        assert helper.get("/api/v1/projects", headers=act).json() == []
+        up = post_file(helper, act, b"hello")
+        assert up.status_code == 201
+        own = {"Authorization": f"Bearer {keys['mine']}"}
+        assert [a["id"] for a in helper.get("/api/v1/artifacts", headers=own).json()] == [up.json()["id"]]
+        assert helper.get("/api/v1/artifacts", headers={"Authorization": f"Bearer {keys['other-mine']}"}).json() == []
+        assert names() == ["mine", "other-mine"]
+        # The most recent upload puts its agent first.
+        post_file(helper, {**auth, "X-Artifacts-Agent": "other-mine"}, b"x")
+        assert names() == ["other-mine", "mine"]
+        with store._conn() as db:
+            assert db.execute("SELECT last_used_at FROM account_keys").fetchone()[0] is not None
+
+        # An agent key ignores the header.
+        other = {**own, "X-Artifacts-Agent": "other-mine"}
+        assert [a["id"] for a in helper.get("/api/v1/artifacts", headers=other).json()] == [up.json()["id"]]
+        assert helper.get("/api/v1/account/agents", headers=own).status_code == 401
+
+
+def test_account_key_refusals_are_403_and_revoked_is_401(tmp_path, monkeypatch):
+    store, app, _ = acting_setup(tmp_path, monkeypatch)
+    with TestClient(app, base_url=BASE) as browser, TestClient(app, base_url=BASE) as helper:
+        google_login(browser, "subject", "/account")
+        link(store, store.accounts.google_account("subject"), "mine")
+        key = connect_extension(browser, helper, CHROME).json()["access_token"]
+        auth = {"Authorization": f"Bearer {key}"}
+        act = {**auth, "X-Artifacts-Agent": "mine"}
+
+        def refused(response):
+            assert response.status_code == 403 and response.json()["error"] == "forbidden"
+
+        refused(helper.get("/api/v1/projects", headers=auth))  # an agent path without the header
+        refused(post_file(helper, auth, b"x"))
+        for name in ("stranger", "nobody", ""):
+            refused(helper.get("/api/v1/projects", headers={**auth, "X-Artifacts-Agent": name}))
+        refused(helper.get("/api/v1/artifacts", headers=act))
+        refused(helper.get("/api/v1/me", headers=act))
+        refused(helper.post("/api/v1/me/key", headers=act))
+        refused(helper.post("/api/v1/projects", headers=act, json={"title": "P"}))
+        refused(helper.delete("/api/v1/artifacts/" + "a" * 22, headers=act))
+        refused(helper.post("/api/v1/account/agents", headers=auth))
+        with store._conn() as db:
+            assert db.execute("SELECT last_used_at FROM account_keys").fetchone()[0] is None
+        assert helper.get("/api/v1/projects", headers=act).status_code == 200
+
+        assert store.accounts.revoke_agent_key("mine", google_subject="subject")
+        refused(helper.get("/api/v1/projects", headers=act))  # a revoked agent cannot be acted as
+
+        assert helper.post("/oauth/revoke", data={"token": key}).status_code == 200
+        for headers in (auth, act):
+            assert helper.get("/api/v1/account/agents", headers=headers).status_code == 401
+            assert helper.get("/api/v1/projects", headers=headers).status_code == 401
+
+
+def test_idempotency_key_replays_through_an_account_key(tmp_path, monkeypatch):
+    store, app, keys = acting_setup(tmp_path, monkeypatch)
+    with TestClient(app, base_url=BASE) as browser, TestClient(app, base_url=BASE) as helper:
+        google_login(browser, "subject", "/account")
+        link(store, store.accounts.google_account("subject"), "mine")
+        key = connect_extension(browser, helper, CHROME).json()["access_token"]
+        act = {"Authorization": f"Bearer {key}", "X-Artifacts-Agent": "mine", "Idempotency-Key": "once"}
+        first, again = post_file(helper, act, b"hello"), post_file(helper, act, b"hello")
+        assert first.status_code == again.status_code == 201 and first.json()["id"] == again.json()["id"]
+        different = post_file(helper, act, b"other")
+        assert different.status_code == 409 and different.json()["error"] == "idempotency_key_reused"
+        own = {"Authorization": f"Bearer {keys['mine']}", "Idempotency-Key": "once"}
+        assert post_file(helper, own, b"hello").json()["id"] == first.json()["id"]
+        assert len(helper.get("/api/v1/artifacts", headers=own).json()) == 1

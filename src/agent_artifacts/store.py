@@ -906,6 +906,11 @@ class Store:
             row = db.execute("SELECT name FROM agents WHERE key_hash = ?", (hash_key(key),)).fetchone()
         return row[0] if row else None
 
+    def agent_key_hash(self, name: str) -> str | None:
+        with self._conn() as db:
+            row = db.execute("SELECT key_hash FROM agents WHERE name = ?", (name,)).fetchone()
+        return row[0] if row else None
+
     # Invites
 
     def add_invite(self, name: str, *, by: str, ttl: int) -> tuple[Invite, str]:
