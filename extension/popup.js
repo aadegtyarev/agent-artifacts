@@ -138,8 +138,9 @@ async function openCapture() {
 
 async function connect(server) {
   const origin = new URL(server).origin;
+  const granted = api.permissions.request({ origins: [origin + "/*"] }); // first: Firefox wants it inside the click, before any await
   S.server = origin; await store.set({ server: origin });
-  if (!await api.permissions.request({ origins: [origin + "/*"] })) { S.note = "The extension needs access to this server. Allow it and connect again."; S.view = "first"; return render("input"); }
+  if (!await granted) { S.note = "The extension needs access to this server. Allow it and connect again."; S.view = "first"; return render("input"); }
   let status;
   try { status = (await fetch(origin + "/oauth/authorize")).status; } catch { S.note = "Could not reach the server. Check the link and try again."; return render("input"); }
   if (status === 404) return go("none"); // the sign-in routes exist only on a server with accounts
