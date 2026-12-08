@@ -84,7 +84,7 @@ a missing one.
 
 | Call | Purpose | Answer |
 | --- | --- | --- |
-| `POST /api/v1/artifacts` | upload; multipart field `file`, optional fields `name`, `title`, `project` and `section` | `201` + artifact JSON |
+| `POST /api/v1/artifacts` | upload; multipart field `file`, optional fields `name`, `title`, `project` and `section`; optional `Idempotency-Key` header | `201` + artifact JSON, `409 idempotency_key_reused` or `idempotency_in_progress` |
 | `PUT /api/v1/artifacts/{id}` | replace the file, same fields; resets the lifetime; the type may change | `200` + artifact JSON |
 | `GET /api/v1/artifacts/{id}/content` | owner's exact current file with its original name and `X-Artifact-Revision` | `200` + original bytes |
 | `PUT /api/v1/artifacts/{id}/content` | replace with the same multipart fields and a quoted `If-Match` revision from the download | `200` + artifact JSON, `412 revision_conflict` if the revision changed |
@@ -93,6 +93,16 @@ a missing one.
 | `GET /api/v1/artifacts` | the calling agent's live artifacts, those in projects too | `200` + list |
 | `GET /api/v1/me` | the calling agent's name, space and role, and the limits its uploads are held to now | `200` + user JSON, see [Admin calls](#admin-calls), with `limits` |
 | `POST /api/v1/me/key` | a new key for the calling agent; the old one stops working, the files stay | `200` + `{"name", "key"}` |
+
+`Idempotency-Key` (1-255 visible ASCII characters, else `400 bad_request`) lets
+a client retry an upload after a network failure without a second file. For
+24 hours the same agent and key with the same request (file bytes and form
+fields) answer `201` with the current JSON of the artifact the first request
+made, and create nothing; if that artifact is gone, `404 not_found`. The same
+key with a different request answers `409 idempotency_key_reused`. A request
+that arrives while the first one still runs waits for it, then answers the same
+way, or `409 idempotency_in_progress` after 30 seconds. A refused or failed
+upload frees its key. Keys are per agent and work with disk and Drive storage.
 
 Content calls require the agent's own key. Workspace Drive downloads use
 that agent's linked Google account and its Drive access. The revision is an
