@@ -43,7 +43,7 @@ from . import kinds, pages
 from .account_pages import AccountPages
 from .admin import admin_routes
 from .agent_oauth import AgentOAuth
-from .api import ApiError, error, iso, json_body, on_api_error, require_agent, user_json
+from .api import ApiError, bearer, error, iso, json_body, on_api_error, require_account, require_agent, user_json
 from .comments import _workspace_author, comment_routes, one_line
 from .config import Config, normal_host
 from .credentials import hash_key
@@ -305,8 +305,7 @@ def create_app(
                     if delegated is None:
                         put = functools.partial(store.put_drive, drive)
                     else:
-                        supplied_key = request.headers["authorization"].partition(" ")[2].strip()
-                        put = functools.partial(put_delegated, credential_hash=hash_key(supplied_key))
+                        put = functools.partial(put_delegated, credential_hash=store.agent_key_hash(agent))
                 artifact = await _stored(
                     put,
                     upload.file,
@@ -403,6 +402,14 @@ def create_app(
             "types": kinds.extensions(),
         }
         return JSONResponse(body)
+
+    async def account_agents(request: Request) -> Response:
+        account = require_account(store, request)
+        await run_in_threadpool(store.accounts.use_account_key, bearer(request))
+        used = {i.name: i.last_upload_at or 0 for i in await run_in_threadpool(store.agent_infos)}
+        agents = await run_in_threadpool(store.accounts.linked_agents, account)
+        agents.sort(key=lambda a: (-used.get(a.name, 0), a.name))
+        return JSONResponse([{"name": a.name, "active": a.active} for a in agents])
 
     async def new_key(request: Request) -> Response:
         agent = require_agent(store, request)
@@ -1047,6 +1054,7 @@ def create_app(
             Route("/health", health),
             Route("/api/v1/me", me),
             Route("/api/v1/me/key", new_key, methods=["POST"]),
+            Route("/api/v1/account/agents", account_agents),
             Route("/api/v1/artifacts", collection, methods=["GET", "POST"]),
             Route("/api/v1/artifacts/{id:artifact_id}", item, methods=["PUT", "PATCH", "DELETE"]),
             Route("/api/v1/artifacts/{id:artifact_id}/content", agent_content, methods=["GET", "PUT"]),

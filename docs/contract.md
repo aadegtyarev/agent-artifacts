@@ -93,6 +93,18 @@ a missing one.
 | `GET /api/v1/artifacts` | the calling agent's live artifacts, those in projects too | `200` + list |
 | `GET /api/v1/me` | the calling agent's name, space and role, and the limits its uploads are held to now | `200` + user JSON, see [Admin calls](#admin-calls), with `limits` |
 | `POST /api/v1/me/key` | a new key for the calling agent; the old one stops working, the files stay | `200` + `{"name", "key"}` |
+| `GET /api/v1/account/agents` | account key only: the agents linked to its account, most recent upload first | `200` + `[{"name", "active"}]` |
+
+An **account key** (see [Connecting an agent from the browser](#connecting-an-agent-from-the-browser-optional))
+may call only two things. `GET /api/v1/account/agents` needs nothing else.
+`GET /api/v1/projects` and `POST /api/v1/artifacts` also need
+`X-Artifacts-Agent: <name>`, an active agent linked to the same account; they
+then run exactly as that agent's own key would (ownership, quotas, Drive mode,
+`Idempotency-Key`), and nothing marks the artifact as coming from the
+extension. Every other call with an account key answers `403 forbidden`: another
+agent call, no header, or a name that is unknown, revoked or linked to
+another account. A revoked or unknown key answers `401`. Each accepted call
+sets the key's last-used time. An agent key ignores `X-Artifacts-Agent`.
 
 `Idempotency-Key` (1-255 visible ASCII characters, else `400 bad_request`) lets
 a client retry an upload after a network failure without a second file. For
@@ -734,8 +746,8 @@ Without accounts these paths answer `404`.
   admin, listed and revocable under **Agent keys**.
 - An account key is stored apart from agent keys (the hash only, the account,
   the browser label "Chrome" or "Firefox", created and last-used times; a
-  refresh sets last used). It never authenticates as an agent: every agent
-  call answers `401` for it. An account has at most 10; **Disconnect** under
+  refresh sets last used). It is no agent: it acts only as
+  described under [HTTP API](#http-api), and any other agent call answers `403`. An account has at most 10; **Disconnect** under
   **Extensions** or `/oauth/revoke` removes one.
 
 ### Invite pages (no auth by default)
