@@ -51,7 +51,7 @@ def build() -> list[Path]:
         (out / "manifest.json").write_text(json.dumps(manifest(browser, version), indent=2) + "\n")
         archive = DIST / f"agent-artifacts-{browser}-{version}.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
-            for file in sorted(out.rglob("*")):
+            for file in sorted(f for f in out.rglob("*") if f.is_file()):
                 z.write(file, file.relative_to(out))
         zips.append(archive)
     return zips
