@@ -403,6 +403,13 @@ def _migrate_to_v24(db: sqlite3.Connection) -> None:
     db.execute("ALTER TABLE drive_versions ADD COLUMN saved_at REAL")
 
 
+def _migrate_to_v25(db: sqlite3.Connection) -> None:
+    db.execute(
+        "CREATE TABLE upload_keys (agent TEXT NOT NULL, key_hash TEXT NOT NULL, fingerprint TEXT NOT NULL, "
+        "artifact_id TEXT, created_at REAL NOT NULL, PRIMARY KEY (agent, key_hash))"
+    )
+
+
 def _repair_comment_seq(db: sqlite3.Connection) -> None:
     """A counter behind its comments (added to a database that had comments,
     or comments written by an older version after a rollback) would hand out
@@ -442,6 +449,7 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v22,
     _migrate_to_v23,
     _migrate_to_v24,
+    _migrate_to_v25,
 )
 
 
@@ -512,6 +520,7 @@ _ARTIFACT_SQL = (
 MAX_COMMENTS = 200
 MAX_DRAFTS_PER_KEY = 50  # one author key's drafts on one file
 MAX_DRAFTS = 200  # all drafts on one file
+UPLOAD_KEY_SECONDS = 24 * 3600  # an Idempotency-Key is remembered this long
 DRAFT_TTL_SECONDS = 7 * 24 * 3600  # a draft not changed for this long is deleted
 # More files missing at one purge than this is taken for a missing folder.
 LOST_AT_ONCE = 5
@@ -947,6 +956,36 @@ class Store:
             except sqlite3.IntegrityError:  # made by hand since; the invite stays
                 raise NameTaken from None
         return row[0], key
+
+    # Upload retry keys
+
+    def claim_upload_key(self, agent: str, key_hash: str, fingerprint: str) -> tuple[str, str | None] | None:
+        """Take a key for a new upload: None. Otherwise the (fingerprint, artifact id) of the
+        earlier claim; the id is None while that upload runs. Rows expire after a day, and
+        a claim that never got its artifact (a crash) after five minutes."""
+        now = self.clock()
+        with self._conn(write=True) as db:
+            db.execute(
+                "DELETE FROM upload_keys WHERE created_at < ? OR (artifact_id IS NULL AND created_at < ?)",
+                (now - UPLOAD_KEY_SECONDS, now - 300),
+            )
+            row = db.execute(
+                "SELECT fingerprint, artifact_id FROM upload_keys WHERE agent = ? AND key_hash = ?", (agent, key_hash)
+            ).fetchone()
+            if row is None:
+                db.execute("INSERT INTO upload_keys VALUES (?, ?, ?, NULL, ?)", (agent, key_hash, fingerprint, now))
+            return row
+
+    def finish_upload_key(self, agent: str, key_hash: str, artifact_id: str | None) -> None:
+        """Record the artifact the key made; without one, free the key for a retry."""
+        with self._conn(write=True) as db:
+            if artifact_id is None:
+                db.execute("DELETE FROM upload_keys WHERE agent = ? AND key_hash = ?", (agent, key_hash))
+            else:
+                db.execute(
+                    "UPDATE upload_keys SET artifact_id = ? WHERE agent = ? AND key_hash = ?",
+                    (artifact_id, agent, key_hash),
+                )
 
     # Artifacts
 
