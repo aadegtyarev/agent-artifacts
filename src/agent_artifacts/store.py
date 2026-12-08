@@ -403,6 +403,11 @@ def _migrate_to_v24(db: sqlite3.Connection) -> None:
     db.execute("ALTER TABLE drive_versions ADD COLUMN saved_at REAL")
 
 
+def _migrate_to_v25(db: sqlite3.Connection) -> None:
+    for statement in _statements(accounts.ACCOUNT_KEYS_SCHEMA):
+        db.execute(statement)
+
+
 def _repair_comment_seq(db: sqlite3.Connection) -> None:
     """A counter behind its comments (added to a database that had comments,
     or comments written by an older version after a rollback) would hand out
@@ -442,6 +447,7 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v22,
     _migrate_to_v23,
     _migrate_to_v24,
+    _migrate_to_v25,
 )
 
 
