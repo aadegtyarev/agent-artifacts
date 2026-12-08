@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.0] - 2026-12-08
+
+- Uploads accept an `Idempotency-Key` header. A retry with the same key and
+  the same request within 24 hours answers with the file the first upload
+  made instead of saving a second copy; the same key with a different request
+  is refused with `409 idempotency_key_reused`.
+- A browser extension can connect to an account. The consent page **Connect
+  the extension?** gives it its own account key, not an agent's key, and the
+  account lists it under **Extensions** with **Disconnect**. The new setting
+  `AA_EXTENSION_URL` adds a **Get the extension** link there; with no
+  extension connected and no setting the section is hidden. The extension
+  itself is not released yet.
+- The database moves to version 26 on first start; back it up before
+  upgrading, as an older release cannot use it afterwards.
+
 ## [0.4.1] - 2026-12-02
 
 - **Create key** and **Connect an agent?** accept spaces in the agent name
