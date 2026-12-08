@@ -1,5 +1,7 @@
 // Disposable HTTPS loopback fixture only (agent-connect-fixture.py): FIXTURE_JSON, CHROME,
-// NODE_PATH; optional SHOTS directory and WIDTHS (default 320,1280).
+// NODE_PATH; optional SHOTS directory and WIDTHS (default 320,1280). Start the fixture with and
+// without AA_EXTENSION_URL=https://get.example/ext and set EXTENSION_URL to the same value (or leave
+// it unset) to check both states of the link and of the hidden section.
 // Google is simulated; no real account is used.
 // Plays the extension: sign-in at /oauth/authorize with its Chrome redirect address (the
 // request to that address is answered here), the code exchange, then /account.
@@ -15,6 +17,7 @@ const at = route => new URL(route, base).href;
 const b64url = buf => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const SCALE = {normal: 1, larger: 1.3};
 const REDIRECT = 'https://ndianfncllmhgafjpfoigihmghbjdoaj.chromiumapp.org/cb';
+const link = process.env.EXTENSION_URL;
 const widths = (process.env.WIDTHS || '320,1280').split(',').map(Number);
 
 async function shot(p, label) {
@@ -89,8 +92,15 @@ async function connect(ctx, p, label, scale) {
       try {
         const key = await connect(ctx, p, label, scale);
         await p.goto(at('/account'));
+        const getLink = p.getByRole('link', {name: 'Get the extension', exact: true});
         const section = p.locator('section[aria-labelledby="account-extensions"]');
         await section.getByRole('heading', {name: 'Extensions', exact: true}).waitFor();
+        if (link) {
+          assert.equal(await getLink.getAttribute('href'), link);
+          assert.equal(await getLink.getAttribute('target'), '_blank');
+          assert.match(await getLink.getAttribute('rel'), /noopener/);
+          assert(await getLink.evaluate(el => el.getBoundingClientRect().top > el.closest('section').querySelector('li').getBoundingClientRect().bottom), 'the link follows the list');
+        } else assert.equal(await getLink.count(), 0);
         assert.match(await section.locator('.account-item').innerText(), /^Agent Artifacts for Chrome\s+Connected /);
         const order = await p.evaluate(() => [...document.querySelectorAll('h2.sec')].map(h => h.textContent.trim()));
         assert(order.indexOf('Agent keys') + 1 === order.indexOf('Extensions'), order.join());
@@ -114,7 +124,10 @@ async function connect(ctx, p, label, scale) {
             heading: document.querySelector('.account-page h1').getBoundingClientRect().top};
         });
         assert(Math.abs(place.center - place.width / 2) < 2 && place.bottom <= place.heading, JSON.stringify(place));
-        assert(await section.getByText('No extensions connected', {exact: true}).isVisible());
+        if (link) {
+          assert.equal(await section.locator('p.empty').innerText(), 'No extensions connected. Get the extension');
+          assert.equal(await getLink.getAttribute('href'), link);
+        } else assert.equal(await section.count(), 0);
         assert.equal(await p.getByRole('button', {name: /^Disconnect/}).count(), 0);
         await shot(p, `disconnected-${label}`);
         const refreshed = await ctx.request.post(at('/oauth/token'), {form: {grant_type: 'refresh_token', refresh_token: key}});

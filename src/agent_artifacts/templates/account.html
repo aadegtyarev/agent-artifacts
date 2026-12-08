@@ -87,7 +87,7 @@
     </ul>{% else %}<p class="empty">No linked agents yet</p>{% endif %}
     {% include "account-setup-panel.html" %}
   </section>
-  <section aria-labelledby="account-extensions">
+  {% if extensions or extension_url %}<section aria-labelledby="account-extensions">
     <h2 id="account-extensions" class="sec">Extensions</h2>
     {% if extensions %}<ul>
       {% for key in extensions %}
@@ -99,8 +99,9 @@
         </form>
       </li>
       {% endfor %}
-    </ul>{% else %}<p class="empty">No extensions connected</p>{% endif %}
-  </section>
+    </ul>{% if extension_url %}<p><a href="{{ extension_url }}" target="_blank" rel="noopener">Get the extension</a></p>{% endif %}
+    {% else %}<p class="empty">No extensions connected. <a href="{{ extension_url }}" target="_blank" rel="noopener">Get the extension</a></p>{% endif %}
+  </section>{% endif %}
   {% include "account-devices-panel.html" %}
   </div>
   </div>

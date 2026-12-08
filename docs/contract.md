@@ -624,7 +624,11 @@ project routes still work without signing in.
   **Disconnect** revokes that key at once, without a confirmation, and the page
   shows "Extension disconnected." (`POST /account/extensions/disconnect`
   with the row's `id`, same-origin; `404` for an id of another account). With
-  none, the section reads "No extensions connected".
+  none, the section reads "No extensions connected." and, if
+  `AA_EXTENSION_URL` (an absolute HTTPS URL, refused at startup otherwise) is
+  set, adds a **Get the extension** link to it, opening in a new tab; with
+  keys, the link follows the list. With no keys and no setting the section is
+  hidden.
 - **Create key** and **Connect agent** accept spaces in the name: the service
   trims it and turns each run of whitespace, with the hyphens touching it,
   into one hyphen ("Claude - Code Work" becomes `Claude-Code-Work`). Hyphens
@@ -693,7 +697,7 @@ Without accounts these paths answer `404`.
   `409`. Its CSP allows form submission to the service and to the request's
   redirect origin only (the loopback address, or the extension's origin).
 - For an extension redirect the page asks **Connect the extension?**: it names
-  the browser, the server and the signed-in Google email (or "this account"),
+  the browser, "publish screenshots for", the server and the signed-in Google email (or "this account"),
   has no name field, and offers **Connect extension** and **Cancel**. Its
   answers (a changed request, `409` when the account already has 10 account
   keys, `503` for too many waiting codes) are a line above the button.

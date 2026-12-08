@@ -84,6 +84,7 @@ class AccountPages:
         self.origin = config.public_url.rstrip("/")
         self.workspace = workspace
         self.google_enabled = workspace is not None
+        self.extension_url = config.extension_url
 
     def routes(self) -> list[Route]:
         routes = [
@@ -347,6 +348,7 @@ class AccountPages:
             code=code,
             notice=notice,
             toast=toast,
+            extension_url=self.extension_url,
             email=principal.google.email if principal.google else None,
             setup_mode=setup_mode,
             claim_preview=claim_preview,

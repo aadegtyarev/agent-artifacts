@@ -3,11 +3,11 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from starlette.testclient import TestClient
-from test_account_pages import BASE, ORIGIN, RAW, google_login, request_claim, use_claim
+from test_account_pages import BASE, ORIGIN, RAW, FakeGoogle, google_login, request_claim, use_claim
 from test_agent_oauth import exchange, pkce, proof, start, workspace_app
 
 from agent_artifacts.accounts import MAX_ACCOUNT_KEYS
-from agent_artifacts.config import Config
+from agent_artifacts.config import Config, WorkspaceConfig
 from agent_artifacts.store import Store
 from agent_artifacts.web import create_app
 
@@ -104,7 +104,7 @@ def test_extension_consent_without_google_says_this_account(tmp_path):
         use_claim(browser, code, proof=proof(preview))
         start(browser, pkce()[1], redirect_uri=CHROME)
         page = browser.get("/account/agents/connect")
-        assert "extension in Chrome asks to publish to this account on app.example" in page.text
+        assert "extension in Chrome asks to publish screenshots for this account on app.example" in page.text
 
 
 def test_exchange_creates_an_account_key_that_is_no_agent(tmp_path, monkeypatch):
@@ -195,12 +195,12 @@ def test_account_lists_extensions_and_disconnect_revokes_at_once(tmp_path, monke
     ):
         google_login(browser, "subject", "/account")
         empty = browser.get("/account")
-        assert "Extensions" in empty.text and "No extensions connected" in empty.text
-        assert empty.text.index("Agent keys") < empty.text.index("Extensions") < empty.text.index("Devices")
+        assert "Extensions" not in empty.text and "Get the extension" not in empty.text  # nothing to act on
         key = connect_extension(browser, helper, CHROME).json()["access_token"]
         firefox = connect_extension(browser, helper, FIREFOX).json()["access_token"]
         page = browser.get("/account")
         assert "Agent Artifacts for Chrome" in page.text and "Agent Artifacts for Firefox" in page.text
+        assert page.text.index("Agent keys") < page.text.index("Extensions") < page.text.index("Devices")
         assert "No extensions connected" not in page.text and key not in page.text
         assert re.search(r"Connected <time datetime=\"[^\"]+\" data-version-time>", page.text)
         assert 'aria-label="Disconnect Agent Artifacts for Chrome"' in page.text
@@ -223,3 +223,43 @@ def test_account_lists_extensions_and_disconnect_revokes_at_once(tmp_path, monke
         refresh["refresh_token"] = firefox
         assert helper.post("/oauth/token", data=refresh).status_code == 200
         assert "Extension disconnected." not in browser.get("/account").text
+
+
+LINK = '<a href="https://get.example/ext?a=1&amp;b=2" target="_blank" rel="noopener">Get the extension</a>'
+
+
+def test_extension_link_shows_with_and_without_keys(tmp_path, monkeypatch):
+    monkeypatch.setattr("agent_artifacts.web.GoogleOIDC", FakeGoogle)
+    store = Store(tmp_path, max_total_bytes=1_000_000)
+    config = Config(
+        tmp_path,
+        BASE,
+        raw_url=RAW,
+        workspace=WorkspaceConfig("client", "secret", "company.example"),
+        accounts=True,
+        extension_url="https://get.example/ext?a=1&b=2",
+    )
+    app = create_app(config, store)
+    with TestClient(app, base_url=BASE) as browser, TestClient(app, base_url=BASE) as helper:
+        google_login(browser, "subject", "/account")
+        page = browser.get("/account")
+        assert "No extensions connected. " + LINK in page.text
+        connect_extension(browser, helper, CHROME)
+        page = browser.get("/account")
+        assert "Agent Artifacts for Chrome" in page.text and "No extensions connected" not in page.text
+        assert page.text.index("</ul>", page.text.index("account-extensions")) < page.text.index(LINK)
+
+
+@pytest.mark.parametrize(
+    "url", ["http://get.example/x", "get.example/x", "https://", "https://u:p@get.example/", "https://a b/"]
+)
+def test_invalid_extension_url_is_refused_at_startup(tmp_path, monkeypatch, url):
+    monkeypatch.setenv("AA_EXTENSION_URL", url)
+    with pytest.raises(ValueError, match="AA_EXTENSION_URL"):
+        Config.from_env()
+    with pytest.raises(ValueError, match="AA_EXTENSION_URL"):
+        Config(tmp_path, BASE, extension_url=url)
+    monkeypatch.setenv("AA_EXTENSION_URL", "https://get.example/x")
+    assert Config.from_env().extension_url == "https://get.example/x"
+    monkeypatch.delenv("AA_EXTENSION_URL")
+    assert Config.from_env().extension_url == ""
