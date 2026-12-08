@@ -594,3 +594,23 @@ section is not shown.
 Confirm **Revoke key** because the old credential cannot be restored. After
 revocation offer **Issue new key** without changing the files or projects.
 The muted **GitHub** footer appears on the account and device entry pages.
+
+## Browser extension popup
+
+The popup is built from the product's own styles: `build.py` copies `site.css`
+into the package, and `popup.css` adds only what a small window needs. It uses
+the [invite and key pages](#invite-key-and-message-pages) column (`.join`),
+the [fields](#text-fields) and their notes, the [buttons](#buttons) and the
+[toast](#toast). It is 360 px wide and scrolls inside 600 px.
+
+Views, one at a time: **Connect to a server** (the Server field and
+**Connect**), **Connecting…**, **This server has no accounts**, **Connect
+again** (access revoked), **Settings** (server, **Disconnect**), **Publish
+screenshot** and **Published** (the link, **Open**, **Copy link**).
+
+On **Publish screenshot**, the [segmented control](#segmented-control)
+**Visible area** / **Full page** sits above a short preview, then **Agent**,
+**Project**, **Title** and the primary **Publish**. In Chrome **Full page** is
+disabled and a caption below the control says why. A failure is one red
+(`--red`) line in place of the answer, and **Retry** replaces **Publish**; the
+picture and the choices stay.

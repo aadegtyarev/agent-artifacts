@@ -3,9 +3,6 @@
 Agreed ideas that are not built yet, in the order they are planned. Each
 becomes wireframes, then a mockup on the real code, then code.
 
-In progress: **browser extension that publishes a screenshot of the tab**,
-see [browser-extension.md](browser-extension.md).
-
 1. **Full screen: double tap on the floating ≡ exits.** A hint in the icon;
    on entering full screen a tip "Hold — comments · Double-tap — exit full
    screen" with OK (shows again, up to 3 times) and Hide (never again).

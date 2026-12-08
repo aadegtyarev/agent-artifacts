@@ -245,6 +245,11 @@ docker compose exec app agent-artifacts agent remove ci-bot   # also deletes its
 | `AA_USER_QUOTA_MB` | `500` | size limit of one key's live files |
 | `AA_PORT` | `8090` | host port on `127.0.0.1` |
 
+Point `AA_EXTENSION_URL` at `https://github.com/aadegtyarev/agent-artifacts/releases/latest`, or at the
+latest release of your fork. `.github/workflows/extension.yml` builds the Chrome zip and the Firefox
+`.xpi` on a release tag; a fork needs the `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` secrets to sign the
+Firefox package.
+
 `compose.yaml` passes `AA_PUBLIC_URL`, `AA_RAW_URL` and `AA_EXTENSION_URL` into the container.
 To change another one, add it under `environment:` in `compose.override.yaml`:
 

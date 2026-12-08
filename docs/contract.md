@@ -96,7 +96,10 @@ a missing one.
 | `GET /api/v1/account/agents` | account key only: the agents linked to its account, most recent upload first | `200` + `[{"name", "active"}]` |
 
 An **account key** (see [Connecting an agent from the browser](#connecting-an-agent-from-the-browser-optional))
-may call only two things. `GET /api/v1/account/agents` needs nothing else.
+is what the browser extension holds: people install it from the **Get the
+extension** link under **Extensions** in the account
+(`AA_EXTENSION_URL`, see [deploy.md](deploy.md)), and the user guide says how.
+It may call only two things. `GET /api/v1/account/agents` needs nothing else.
 `GET /api/v1/projects` and `POST /api/v1/artifacts` also need
 `X-Artifacts-Agent: <name>`, an active agent linked to the same account; they
 then run exactly as that agent's own key would (ownership, quotas, Drive mode,
