@@ -13,7 +13,7 @@ const ICON = {
 };
 const note = (id, text) => text ? `<p id="${id}" class="field-note" role="status">${esc(text)}</p>` : "";
 const serverField = (id, cap = "") => `<label for="${id}">Server</label>
-  <input id="${id}" type="text" value="${esc(S.draft ?? S.server ?? "")}" placeholder="https://" autocomplete="off" spellcheck="false"
+  <input id="${id}" type="text" value="${esc(S.draft ?? S.server ?? "")}" placeholder="art.example.org" autocomplete="off" spellcheck="false"
   ${S.note ? `aria-invalid="true" aria-describedby="${id}-note"` : ""}>${note(id + "-note", S.note)}${cap}`;
 
 const VIEWS = {
@@ -224,9 +224,11 @@ app.addEventListener("keydown", e => { // arrows move inside the Capture group, 
 app.addEventListener("submit", e => {
   e.preventDefault();
   if (e.target.dataset.form === "publish") return publish();
-  const value = (S.draft ?? "").trim(), id = e.target.dataset.form === "connect" ? "server" : "server2";
+  let value = (S.draft ?? "").trim();
+  if (value && !/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) value = "https://" + value; // an address typed without the scheme
+  const id = e.target.dataset.form === "connect" ? "server" : "server2";
   if (!/^https:\/\/[^\s/]+\S*$/.test(value) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(value)) {
-    S.note = "Enter the server link, starting with https://."; return render("#" + id);
+    S.note = "Enter the server address, like art.example.org."; return render("#" + id);
   }
   if (e.target.dataset.form === "connect") return connect(value);
   if (host(value) === host(S.server)) { S.editing = false; render(); return toast("Saved"); }

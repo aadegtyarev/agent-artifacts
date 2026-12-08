@@ -164,11 +164,16 @@ async function tabOrder(p) {
       await noSideways(p, label);
       await hitTargets(p, `first run ${label}`);
       assert.deepEqual(await tabOrder(p), ['server', 'Connect']);
-      await p.getByLabel('Server', {exact: true}).fill('example.com');
+      await p.getByLabel('Server', {exact: true}).fill('http://example.com'); // http is for localhost only
       await p.keyboard.press('Enter');
-      assert.equal(await p.locator('#server-note').innerText(), 'Enter the server link, starting with https://.');
+      assert.equal(await p.locator('#server-note').innerText(), 'Enter the server address, like art.example.org.');
       assert.equal(await p.locator('#server').getAttribute('aria-invalid'), 'true');
       await shoot(p, 'first-run-error', label);
+      const typed = await popup();
+      await typed.getByLabel('Server', {exact: true}).fill('example.org');
+      await typed.keyboard.press('Enter');
+      await typed.waitForFunction(() => chrome.storage.local.get('server').then(s => s.server === 'https://example.org'));
+      await typed.close();
 
       // A server without accounts answers 404 at /oauth/authorize.
       await ctx.route(at('/oauth/authorize'), route => route.request().url() === at('/oauth/authorize') ? route.fulfill({status: 404, body: 'not found'}) : route.continue());
