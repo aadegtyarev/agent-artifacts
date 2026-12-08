@@ -7,7 +7,7 @@
   `X-Artifacts-Agent: <name>` the key may call `GET /api/v1/projects` and
   `POST /api/v1/artifacts` as that agent, the file belonging to the agent. Any
   other agent call with an account key answers `403`.
-- A folder in the files folder no longer stops the hourly cleanup of
+- A folder in the files folder no longer stops the periodic cleanup of
   interrupted uploads.
 
 ## [0.5.0] - 2026-12-08
