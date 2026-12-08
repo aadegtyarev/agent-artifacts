@@ -136,13 +136,14 @@ async function tabOrder(p) {
     preview = ctx.pages().find(pg => pg.url().includes(`/p/${project}`));
     target.title = await sw.evaluate(id => chrome.tabs.get(id).then(t => t.title), target.id);
     let view = [360, 'light', 'default']; // width, theme and Text size of the popups opened now
-    const popup = async (data = {}) => {
+    const popup = async (data = {}, init) => {
       const [width, scheme, text] = view;
       await seed(data);
       const p = await ctx.newPage();
       await p.setViewportSize({width, height: 700});
       await p.emulateMedia({colorScheme: scheme});
       await p.addInitScript(t => { chrome.tabs.query = async () => [t]; }, target);
+      if (init) await p.addInitScript(init);
       p.setDefaultTimeout(6500);
       p.on('pageerror', e => stopped.push(e.message));
       p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) console.log('popup console:', m.text()); });
@@ -210,6 +211,19 @@ async function tabOrder(p) {
       await p.locator('#agent').selectOption(claudeName);
       await p.waitForFunction(() => document.querySelectorAll('#project option').length === 2);
       assert.deepEqual(await tabOrder(p), ['Settings', 'Visible area', 'agent', 'project', 'title', 'Publish']);
+
+      // Firefox, stubbed: without access to all sites Full page says it asks once, and a refusal keeps Visible area.
+      const ff = await popup({server: base.origin, key, refresh: key, last: {agent: claudeName}}, () => {
+        chrome.runtime.getBrowserInfo = async () => ({name: 'Firefox'});
+        chrome.permissions.request = async asked => { (window.asked ??= []).push(asked); return false; };
+      });
+      await ff.locator('img[alt="Screenshot preview"]').waitFor();
+      const ffFull = ff.getByRole('radio', {name: 'Full page', exact: true});
+      assert.match(await ff.locator('#full-cap').innerText(), /^Full page asks once for access to all sites/);
+      await ffFull.click();
+      assert.deepEqual(await ff.evaluate(() => window.asked), [{origins: ['<all_urls>']}], 'the first Full page asks for all sites');
+      assert.equal(await ff.getByRole('radio', {name: 'Visible area', exact: true}).getAttribute('aria-checked'), 'true', 'a refusal keeps Visible area');
+      await ff.close();
 
       // A failed publish whose answer is lost: the file exists, the popup shows the red line and Retry,
       // and Retry with the same key creates no second file.
