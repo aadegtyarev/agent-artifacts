@@ -572,6 +572,25 @@ request, too many waiting connections, a full account) is the
 gets focus back; only a refused or taken name is marked invalid. The key is
 never on the page.
 
+**Connect the extension?** is the same page for the browser extension's
+redirect (`chromiumapp.org` or `extensions.allizom.org`) instead of a helper's
+loopback address. It has no name field: the text names the browser, says it
+"asks to publish screenshots for" the signed-in email (or "this account") on
+the server, and says that the
+extension gets its own key, not an agent's. The primary action is **Connect
+extension**, then a **Cancel** link; answers sit as a line above the button.
+
+**Extensions** follows **Agent keys** in the same column, a
+[group title](#groups-in-the-list) over the same rows: "Agent Artifacts for
+Chrome" (or "Firefox") in 16 px text, "Connected Dec 2, 15:05" muted under it
+and **Disconnect** at the right, read as "Disconnect Agent Artifacts for
+Chrome". It acts at once, without a confirmation, and the top-centred toast
+(without Undo, 2.6 s) says "Extension disconnected." With none, the section
+shows "No extensions connected." The link **Get the extension** (the page's
+plain link, opening in a new tab) follows the list or that line when the
+installation sets `AA_EXTENSION_URL`; with neither keys nor the setting the
+section is not shown.
+
 Confirm **Revoke key** because the old credential cannot be restored. After
 revocation offer **Issue new key** without changing the files or projects.
 The muted **GitHub** footer appears on the account and device entry pages.
