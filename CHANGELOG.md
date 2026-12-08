@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.0] - 2026-12-08
+
+- An extension's account key may act as an agent linked to the same account:
+  `GET /api/v1/account/agents` lists those agents, and with the header
+  `X-Artifacts-Agent: <name>` the key may call `GET /api/v1/projects` and
+  `POST /api/v1/artifacts` as that agent, the file belonging to the agent. Any
+  other agent call with an account key answers `403`.
+- A folder in the files folder no longer stops the periodic cleanup of
+  interrupted uploads.
+
 ## [0.5.0] - 2026-12-08
 
 - Uploads accept an `Idempotency-Key` header. A retry with the same key and
