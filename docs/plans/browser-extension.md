@@ -5,6 +5,9 @@ and [wireframes](https://art.adsrv.ru/a/cbwWKGVM1snlpK7kIeAxJw), both in the pro
 [Browser extension: screenshots](https://art.adsrv.ru/p/ILbvrOTKg0MKuLft9aaj3A).
 The wireframes were accepted for implementation on 2026-12-08.
 
+Status: built; see [the contract](../contract.md#connecting-an-agent-from-the-browser-optional),
+[the user guide](../user-guide.md#publish-a-screenshot-from-the-browser) and `extension/`.
+
 ## What it does
 
 An extension for Chrome and Firefox captures the current tab and publishes the
@@ -59,14 +62,14 @@ Each slice is a separate reviewed pull request.
    - With `X-Artifacts-Agent: <name>` naming an agent linked to the same account,
      it may call `GET /api/v1/projects` and `POST /api/v1/artifacts` as that agent.
    - Every other call, or an agent outside the account, answers `403`.
-4. **The extension.**
+4. **The extension.** Done in #206.
    - A new `extension/` folder: one Manifest V3 source for both browsers, with a
      background worker for sign-in and the popup from the wireframes.
    - Permissions: `activeTab`, `storage`, `identity`, plus host access to the
      configured server, asked when the address changes (optional host
      permissions, requested on Connect or Save). The Firefox package also has
      `scripting`, which measures the page for Full page; Chrome has no Full
-     page and does not ask for it. Firefox needs 142 or later (the
+     page and does not ask for it. Firefox needs 140 or later (the
      data-collection declaration AMO requires).
    - A server without accounts is recognised by `GET /oauth/authorize` without
      parameters: `404` there, `400` on a server with accounts.
@@ -84,7 +87,7 @@ Each slice is a separate reviewed pull request.
      addons.mozilla.org, even when the add-on is not listed there. Until
      signing is set up, Firefox installs it as a temporary add-on.
    - Publishing in the stores is a separate decision.
-5. **Docs and release.**
+5. **Docs and release.** Docs done in this change; the release is separate.
    - `docs/contract.md`, the design references for the Extensions section and
      the popup, `docs/user-guide.md`, the changelog and the version.
    - Each server slice updates its own contract text; this slice ties them
