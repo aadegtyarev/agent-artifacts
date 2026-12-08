@@ -102,7 +102,7 @@ may call only two things. `GET /api/v1/account/agents` needs nothing else.
 then run exactly as that agent's own key would (ownership, quotas, Drive mode,
 `Idempotency-Key`), and nothing marks the artifact as coming from the
 extension. Every other call with an account key answers `403 forbidden`: another
-path or method, no header, or a name that is unknown, revoked or linked to
+agent call, no header, or a name that is unknown, revoked or linked to
 another account. A revoked or unknown key answers `401`. Each accepted call
 sets the key's last-used time. An agent key ignores `X-Artifacts-Agent`.
 

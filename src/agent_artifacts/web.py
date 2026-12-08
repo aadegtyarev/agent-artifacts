@@ -405,8 +405,6 @@ def create_app(
 
     async def account_agents(request: Request) -> Response:
         account = require_account(store, request)
-        if request.method != "GET":
-            raise ApiError(403, "forbidden", "an account key may only list its agents")
         await run_in_threadpool(store.accounts.use_account_key, bearer(request))
         used = {i.name: i.last_upload_at or 0 for i in await run_in_threadpool(store.agent_infos)}
         agents = await run_in_threadpool(store.accounts.linked_agents, account)
@@ -1056,7 +1054,7 @@ def create_app(
             Route("/health", health),
             Route("/api/v1/me", me),
             Route("/api/v1/me/key", new_key, methods=["POST"]),
-            Route("/api/v1/account/agents", account_agents, methods=["GET", "POST", "PUT", "PATCH", "DELETE"]),
+            Route("/api/v1/account/agents", account_agents),
             Route("/api/v1/artifacts", collection, methods=["GET", "POST"]),
             Route("/api/v1/artifacts/{id:artifact_id}", item, methods=["PUT", "PATCH", "DELETE"]),
             Route("/api/v1/artifacts/{id:artifact_id}/content", agent_content, methods=["GET", "PUT"]),

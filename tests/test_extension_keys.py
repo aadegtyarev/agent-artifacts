@@ -335,7 +335,7 @@ def test_account_key_refusals_are_403_and_revoked_is_401(tmp_path, monkeypatch):
         refused(helper.post("/api/v1/me/key", headers=act))
         refused(helper.post("/api/v1/projects", headers=act, json={"title": "P"}))
         refused(helper.delete("/api/v1/artifacts/" + "a" * 22, headers=act))
-        refused(helper.post("/api/v1/account/agents", headers=auth))
+        assert helper.post("/api/v1/account/agents", headers=auth).status_code == 405
         with store._conn() as db:
             assert db.execute("SELECT last_used_at FROM account_keys").fetchone()[0] is None
         assert helper.get("/api/v1/projects", headers=act).status_code == 200
