@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0] - 2026-12-08
+
+- A browser extension for Chrome and Firefox publishes a screenshot of the
+  open tab as a file of one of your agents, in one of its projects or with no
+  project. It connects once to your account, asks which agent each time,
+  captures the visible area (or the whole page in Firefox 140 and later), and
+  gives the link with **Open** and **Copy link**; a failed publish keeps the
+  picture and **Retry** never makes a second file. Each release tag now
+  attaches the Chrome zip and the signed Firefox package to the GitHub
+  release; the user guide says how to install them.
+
 ## [0.6.0] - 2026-12-08
 
 - An extension's account key may act as an agent linked to the same account:
