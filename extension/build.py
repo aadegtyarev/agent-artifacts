@@ -49,11 +49,12 @@ def build() -> list[Path]:
         for name in ("background.js", "popup.html", "popup.js", "popup.css"):
             shutil.copy(SRC / name, out / name)
         shutil.copy(ROOT / "src/agent_artifacts/static/site.css", out / "site.css")
+        shutil.copytree(SRC / "icons", out / "icons", ignore=shutil.ignore_patterns("*.svg"))
         (out / "manifest.json").write_text(json.dumps(manifest(browser, version), indent=2) + "\n")
         archive = DIST / f"agent-artifacts-{browser}-{version}.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
-            for file in sorted(out.iterdir()):
-                z.write(file, file.name)
+            for file in sorted(f for f in out.rglob("*") if f.is_file()):
+                z.write(file, file.relative_to(out))
         zips.append(archive)
     return zips
 
