@@ -603,6 +603,11 @@ the [invite and key pages](#invite-key-and-message-pages) column (`.join`),
 the [fields](#text-fields) and their notes, the [buttons](#buttons) and the
 [toast](#toast). It is 360 px wide and scrolls inside 600 px.
 
+The toolbar icon is `extension/icons/icon.svg`: a `--blue` (`#0a64d8`) rounded
+square with white viewfinder corners and the agent star from the
+[icons](icons.md), one mark for light and dark toolbars. The 16, 32, 48 and
+128 px PNGs in the same folder are rendered from it.
+
 Views, one at a time: **Connect to a server** (the Server field and
 **Connect**), **Connecting…**, **This server has no accounts**, **Connect
 again** (access revoked), **Settings** (server, **Disconnect**), **Publish
