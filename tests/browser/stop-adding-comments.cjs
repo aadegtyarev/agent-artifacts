@@ -61,6 +61,8 @@ async function intact(action, sheet) {
         };
         if (touch) { await shot('strip'); await strip.tap(); }
         await intact(stop, panel);
+        // Placing offers spots only: what is about the whole file goes in the general comment.
+        assert.equal(await panel.getByRole('button', { name: '+ About the whole file', exact: true }).count(), 0);
         await shot('list');
 
         await press(panel.getByRole('button', {name:/Check the placement control/}));
@@ -73,8 +75,8 @@ async function intact(action, sheet) {
         if (touch) await panel.locator('.nav .lbl').tap();
         else await panel.getByRole('button', {name:'‹ All',exact:true}).click();
         await press(start);
-        if (touch) await strip.tap();
-        await press(panel.getByRole('button', { name: '+ About the whole file', exact: true }));
+        const spot = p.frameLocator('#frame').locator('body *').first();
+        await (touch ? spot.tap() : spot.click());
         const field = panel.getByRole('textbox', { name: 'Comment', exact: true });
         await field.fill('Unsent text');
         await intact(stop, panel);
