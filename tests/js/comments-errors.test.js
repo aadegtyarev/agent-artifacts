@@ -546,3 +546,38 @@ test('a reload of shown comments waits without a spinner, a Retry with one', asy
   const again = c.load({ shown: true }); await c.advance(60000); await again;
   assert.deepEqual(states, ['slow', 'waiting', 'slow']);
 });
+
+test('Undo under a waiting Retry runs first, then Retry shows', () => {
+  const c = toastSection();
+  let undone = 0;
+  c.toast('Draft deleted', { undo: () => { undone++; } });
+  c.loadNotice('slow');
+  c.press();
+  assert.equal(undone, 1);
+  assert.equal(c.toastText.textContent, 'Comments are taking a while to load.');
+});
+
+test('a new load drops an older load’s waiting Retry', async () => {
+  const { c, states } = loading(async () => { throw new Error('offline'); });
+  c.slowWaiting = true;
+  const done = c.load(); await c.advance(0);
+  assert.equal(c.slowWaiting, false);
+  await c.advance(60000); await done;
+});
+
+test('a poll that gets an answer loads the comments a load gave up on', async () => {
+  const part = (a, b) => source.slice(source.indexOf(a), source.indexOf(b, source.indexOf(a)));
+  let loads = 0, renders = 0;
+  const c = { document: { visibilityState: 'visible', activeElement: null }, S: { loaded: false, comments: [] },
+    pollStopped: false, sending: false, fields: {}, generation: 0, pollSeq: 0,
+    loadBusy: false, slowWaiting: false, toastBox: { dataset: { owner: 'load' } },
+    fetchComments: async () => ({ comments: [{ n: 1 }], reviewState: null }), applyReviewState: () => false,
+    load: () => { loads++; }, render: () => { renders++; }, historyOpen: () => false };
+  vm.createContext(c);
+  vm.runInContext(part('  async function poll()', '  setInterval(poll'), c);
+  await c.poll();
+  assert.equal(loads, 1); assert.equal(renders, 0);
+  c.toastBox.dataset.owner = ''; c.loadBusy = false;
+  await c.poll();
+  assert.equal(loads, 1); assert.equal(renders, 1);
+});

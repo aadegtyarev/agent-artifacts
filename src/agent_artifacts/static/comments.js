@@ -242,6 +242,7 @@
     const mine = ++generation;
     loading = mine;
     loadBusy = true;
+    slowWaiting = false; // an older load's Retry: this one decides
     const started = Date.now();
     const current = () => mine === generation;
     const latest = () => mine === loading;
@@ -590,8 +591,12 @@
 
   toastUndo.addEventListener("click", () => {
     const action = undoAction;
+    // A Retry waiting behind this message comes after its action, not before.
+    const deferred = slowWaiting;
+    slowWaiting = false;
     hideToast();
     if (action) action();
+    if (deferred) loadNotice("slow");
   });
 
   document.addEventListener("aa:toast", (e) => {
