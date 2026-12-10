@@ -318,6 +318,16 @@ async function tabOrder(p) {
     await shoot(p, 'revoked', label);
     await p.close();
 
+    // The server already in the field (after Disconnect or an earlier attempt) is sent as shown, untyped.
+    await ctx.route(at('/oauth/authorize'), route => route.request().url() === at('/oauth/authorize') ? route.fulfill({status: 404, body: 'not found'}) : route.continue());
+    p = await popup({server: base.origin});
+    assert.equal(await p.getByLabel('Server', {exact: true}).inputValue(), base.origin);
+    await p.getByRole('button', {name: 'Connect', exact: true}).click();
+    await p.getByRole('heading', {name: 'This server has no accounts', exact: true}).waitFor();
+    await ctx.unroute(at('/oauth/authorize'));
+    await p.close();
+    console.log('a server shown in the field connects without typing OK');
+
     // The real sign-in: Connect opens the browser's sign-in window (launchWebAuthFlow), the person approves,
     // and the key reaches storage.local.
     p = await popup({});
