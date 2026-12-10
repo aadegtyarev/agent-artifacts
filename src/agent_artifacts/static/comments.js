@@ -589,7 +589,8 @@
     addLabel.textContent = S.mode ? "Stop adding comments" : "Add comment";
     addKey.textContent = S.mode ? "Esc" : "C";
     addComment.classList.toggle("stop-adding", S.mode);
-    addComment.classList.toggle("pri", !S.reviewState && !S.mode && reviewCount() === 0);
+    // Primary only on the list: in a comment its own actions come first.
+    addComment.classList.toggle("pri", S.view === "list" && !S.reviewState && !S.mode && reviewCount() === 0);
     if (desktopComposeKeys()) fields.compose.setAttribute("aria-describedby", "compose-key-hint");
     else fields.compose.removeAttribute("aria-describedby");
 
@@ -781,7 +782,8 @@
       next.setAttribute("aria-label", "Next");
       nav.append(prev, next);
       if (!desk.matches || !S.mode) nav.append(foldButton());
-      if (S.mode && !fullDraftEditor) nav.append(placementAction());
+      // Stopped here, the button stays as Add comment until the person leaves this item.
+      if ((S.mode || S.keepAdd) && !fullDraftEditor) nav.append(placementAction());
 
       const out = [nav, ...(it.draft ? [draftMsg(it)] : thread(it))];
       // Only full height includes the other items.
@@ -1261,6 +1263,7 @@
   const DEFAULT_POS = { list: "m", item: "m", compose: "m", finish: "m", close: "m" };
 
   function go(view, pos) {
+    S.keepAdd = false;
     S.view = view;
     if (!desk.matches) S.pos = pos || DEFAULT_POS[view];
     if (view !== "item") S.edit = null;
@@ -1447,12 +1450,14 @@
     }
     if (on) {
       S.mode = true;
+      S.keepAdd = false;
       const writing = S.compose || keeps();
       if (!writing) { S.view = "list"; S.edit = null; }
       if (desk.matches) foldPanel(false);
       else S.pos = writing || !canPin() ? "m" : "strip";
     } else {
       stopPlacement();
+      S.keepAdd = S.view === "item";
       if (!desk.matches && S.pos === "strip") S.pos = DEFAULT_POS[S.view];
     }
     render();
