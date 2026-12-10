@@ -30,9 +30,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = Path(__file__).resolve().parent
 DIST = SRC / "dist"
 FIREFOX_ID = "screenshots@agent-artifacts"
-FIREFOX_ID_RE = re.compile(
-    r"[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,64}|\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}"
-)
+# As Firefox takes it: up to 80 characters of name@domain (the name may be empty) or a {GUID}.
+FIREFOX_ID_RE = re.compile(r"[A-Za-z0-9._-]*@[A-Za-z0-9._-]+|\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}")
+HOST_RE = re.compile(r"[a-z0-9_-]+(\.[a-z0-9_-]+)*")  # the host names the popup accepts
 PRESET = 'const PRESET_SERVER = "";'
 
 
@@ -44,23 +44,28 @@ def chrome_id(key: str) -> str:
 
 
 def server_origin(value: str) -> str:
-    """``value`` as an origin: https, or http on localhost; no path, query or user."""
+    """``value`` as the origin the popup saves: https, or http on localhost; a host name the
+    popup accepts, no path, query or user, and no default port."""
     parts = urlsplit(value.strip())
     try:
-        parts.port  # noqa: B018 - raises on a port that is not a number
-    except ValueError:
-        parts = urlsplit("")
-    local = parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1")
+        port = parts.port
+        host = (parts.hostname or "").encode("idna").decode("ascii")
+    except (ValueError, UnicodeError):
+        port, host = None, ""
+    local = parts.scheme == "http" and host in ("localhost", "127.0.0.1")
     if not (
         (parts.scheme == "https" or local)
-        and parts.hostname
-        and not parts.username
+        and HOST_RE.fullmatch(host)
+        and port != 0
+        and "@" not in parts.netloc
+        and "\\" not in value
         and parts.path in ("", "/")
         and not parts.query
         and not parts.fragment
     ):
         raise ValueError(f"--server must be an https origin like https://art.example.org: {value!r}")
-    return f"{parts.scheme}://{parts.netloc.lower()}"
+    default = {"https": 443, "http": 80}[parts.scheme]
+    return f"{parts.scheme}://{host}" + (f":{port}" if port and port != default else "")
 
 
 def manifest(browser: str, version: str, firefox_id: str, chrome_key: str) -> dict:
@@ -85,7 +90,7 @@ def manifest(browser: str, version: str, firefox_id: str, chrome_key: str) -> di
 
 
 def build(server: str = "", firefox_id: str = FIREFOX_ID, chrome_key: str = "", dist: Path = DIST) -> list[Path]:
-    if not FIREFOX_ID_RE.fullmatch(firefox_id):
+    if len(firefox_id) > 80 or not FIREFOX_ID_RE.fullmatch(firefox_id):
         raise ValueError(f"--firefox-id must be name@domain or a {{GUID}}: {firefox_id!r}")
     chrome_key = chrome_key.strip() or (SRC / "chrome-key.txt").read_text().strip()
     try:
@@ -94,7 +99,8 @@ def build(server: str = "", firefox_id: str = FIREFOX_ID, chrome_key: str = "", 
         raise ValueError("--chrome-key must be the base64 public key of the extension") from None
     popup = (SRC / "popup.js").read_text()
     if server:
-        assert popup.count(PRESET) == 1, "popup.js has no PRESET_SERVER line"
+        if popup.count(PRESET) != 1:
+            raise ValueError("popup.js has no PRESET_SERVER line to fill in")
         popup = popup.replace(PRESET, f"const PRESET_SERVER = {json.dumps(server_origin(server))};")
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     shutil.rmtree(dist, ignore_errors=True)

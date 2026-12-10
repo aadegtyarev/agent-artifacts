@@ -256,7 +256,7 @@ that first signed it, so the fork's build needs IDs of its own, and the server m
    `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`.
 2. Set the repository variables: `EXTENSION_FIREFOX_ID`, an add-on ID such as
    `screenshots@example.org`; `EXTENSION_CHROME_KEY`, the public key that fixes the Chrome ID,
-   from `openssl genrsa 2048 | openssl rsa -pubout -outform DER | base64 -w0` (an unpacked
+   from `openssl genrsa 2048 | openssl rsa -pubout -outform DER | openssl base64 -A` (an unpacked
    extension needs only the public key); and `EXTENSION_SERVER`, your server's origin, which the
    popup then shows on first run so people only press **Connect**.
 3. `python3 extension/build.py` with the same values (`--firefox-id`, `--chrome-key`, `--server`,

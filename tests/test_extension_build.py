@@ -8,7 +8,6 @@ import pytest
 SPEC = importlib.util.spec_from_file_location("extension_build", Path(__file__).parent.parent / "extension/build.py")
 build = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(build)
-PINNED_KEY = (build.SRC / "chrome-key.txt").read_text().strip()
 
 
 def manifests(dist):
@@ -26,11 +25,11 @@ def test_the_default_build_keeps_the_pinned_ids_and_no_server(tmp_path):
 
 def test_a_build_of_your_own_has_its_ids_and_server(tmp_path):
     key = base64.b64encode(b"\x30\x82 not a real key but any bytes fix an ID").decode()
-    build.build("https://Art.Example.org:8443/", "screenshots@own.example", key, dist=tmp_path)
+    build.build("https://Art.Example.org:8443/", "@screenshots.own_example", key, dist=tmp_path)
     chrome, firefox = manifests(tmp_path)
     assert chrome["key"] == key and build.chrome_id(key) != "ndianfncllmhgafjpfoigihmghbjdoaj"
     assert len(build.chrome_id(key)) == 32 and set(build.chrome_id(key)) <= set("abcdefghijklmnop")
-    assert firefox["browser_specific_settings"]["gecko"]["id"] == "screenshots@own.example"
+    assert firefox["browser_specific_settings"]["gecko"]["id"] == "@screenshots.own_example"
     for browser in ("chrome", "firefox"):
         popup = (tmp_path / browser / "popup.js").read_text()
         assert 'const PRESET_SERVER = "https://art.example.org:8443";' in popup and build.PRESET not in popup
@@ -39,6 +38,11 @@ def test_a_build_of_your_own_has_its_ids_and_server(tmp_path):
 @pytest.mark.parametrize(
     "server",
     [
+        "https://exa mple.org",
+        "https://a*b.example.org",
+        "https://:pw@art.example.org",
+        "https://art.example.org\\@evil.example",
+        "https://art.example.org:0",
         "http://art.example.org",
         "art.example.org",
         "https://art.example.org/path",
@@ -53,12 +57,24 @@ def test_a_server_that_is_not_an_https_origin_is_refused(tmp_path, server):
         build.build(server, dist=tmp_path)
 
 
+@pytest.mark.parametrize(
+    ("server", "origin"),
+    [
+        ("https://art.example.org:443/", "https://art.example.org"),
+        ("https://пример.example", "https://xn--e1afmkfd.example"),
+        ("HTTPS://ART.example.org", "https://art.example.org"),
+    ],
+)
+def test_the_server_is_the_origin_the_popup_saves(server, origin):
+    assert build.server_origin(server) == origin
+
+
 def test_a_local_server_is_allowed_for_testing(tmp_path):
     build.build("http://127.0.0.1:8080", dist=tmp_path)
     assert 'const PRESET_SERVER = "http://127.0.0.1:8080";' in (tmp_path / "chrome/popup.js").read_text()
 
 
-@pytest.mark.parametrize("firefox_id", ["no-at-sign", "a@b c", "{not-a-guid}", ""])
+@pytest.mark.parametrize("firefox_id", ["no-at-sign", "a@b c", "{not-a-guid}", "", "a+b@c", "a@" + "b" * 79])
 def test_a_bad_firefox_id_is_refused(tmp_path, firefox_id):
     with pytest.raises(ValueError, match="--firefox-id"):
         build.build(firefox_id=firefox_id, dist=tmp_path)
@@ -74,10 +90,11 @@ def test_the_command_reads_the_environment_and_prints_the_ids(tmp_path, monkeypa
     monkeypatch.setattr(build, "build", lambda *a, _real=build.build: _real(*a, dist=tmp_path))
     monkeypatch.setenv("EXTENSION_SERVER", "https://art.example.org")
     monkeypatch.setenv("EXTENSION_FIREFOX_ID", "screenshots@own.example")
-    monkeypatch.setenv("EXTENSION_CHROME_KEY", PINNED_KEY)
+    key = base64.b64encode(b"another public key").decode()
+    monkeypatch.setenv("EXTENSION_CHROME_KEY", key)
     assert build.main([]) == 0
     out, err = capsys.readouterr()
-    assert out.count(".zip") == 2
-    assert "AA_EXTENSION_IDS: ndianfncllmhgafjpfoigihmghbjdoaj screenshots@own.example" in err
+    assert out.count(".zip") == 2 and json.loads((tmp_path / "chrome/manifest.json").read_text())["key"] == key
+    assert f"AA_EXTENSION_IDS: {build.chrome_id(key)} screenshots@own.example" in err
     assert '"https://art.example.org"' in (tmp_path / "firefox/popup.js").read_text()
     assert build.main(["--server", "http://art.example.org"]) == 2
