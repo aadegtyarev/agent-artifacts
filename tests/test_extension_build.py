@@ -98,3 +98,12 @@ def test_the_command_reads_the_environment_and_prints_the_ids(tmp_path, monkeypa
     assert f"AA_EXTENSION_IDS: {build.chrome_id(key)} screenshots@own.example" in err
     assert '"https://art.example.org"' in (tmp_path / "firefox/popup.js").read_text()
     assert build.main(["--server", "http://art.example.org"]) == 2
+
+
+def test_the_build_and_the_server_take_the_same_ids(tmp_path):
+    from agent_artifacts.config import CHROME_ID, FIREFOX_ID, check_extension_id
+
+    assert build.FIREFOX_ID_RE.pattern == FIREFOX_ID.pattern
+    key = base64.b64encode(b"any public key").decode()
+    assert CHROME_ID.fullmatch(build.chrome_id(key))
+    assert check_extension_id(build.FIREFOX_ID) == build.FIREFOX_ID
