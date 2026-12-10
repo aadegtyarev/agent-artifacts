@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../../src/agent_artifacts/static/comments.js'), 'utf8');
 const section = source.slice(source.indexOf('  class ApiError'), source.indexOf('  // --- Items'));
 function setup(fetch) {
-  const c = { fetch, artifact: 'fixture', asAuthor: {}, sheet: { dataset: {} } };
+  const c = { fetch, artifact: 'fixture', asAuthor: {}, sheet: { dataset: {} }, setTimeout, clearTimeout, loadNotice() {} };
   vm.createContext(c); vm.runInContext(section, c); return c;
 }
 const response = (status, data) => ({ status, ok: status >= 200 && status < 300, headers: {}, json: async () => { if (data instanceof Error) throw data; return data; } });
@@ -78,19 +78,86 @@ test('draft failure preserves input and re-enables retry; name refusal retains c
   assert.equal(c.name, 'Verified');
 });
 
-test('load failure shows safe copy and a later load recovers', async () => {
+// Fake timers: load() waits through them, so the clock jumps to each wake-up.
+function clocked(c) {
+  let now = 0; const timers = new Set();
+  c.Date = { now: () => now };
+  c.setTimeout = (fn, ms) => { const t = { fn, at: now + ms }; timers.add(t); return t; };
+  c.clearTimeout = (t) => timers.delete(t);
+  // Runs every timer due in the next `ms`, letting the promises between them settle.
+  c.advance = async (ms) => {
+    const until = now + ms;
+    for (;;) {
+      await new Promise((done) => setImmediate(done));
+      const due = [...timers].filter((t) => t.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!due) { now = Math.max(now, until); return; }
+      timers.delete(due); now = due.at; due.fn();
+    }
+  };
+  return c;
+}
+
+function loading(fetch) {
+  const c = clocked(setup(fetch));
+  const notices = [], states = [];
+  Object.assign(c, { generation: 0, S: {}, noteFile() {}, render: () => { c.renders++; }, renders: 0,
+    toast: (text, opts) => notices.push([text, opts]), loadNotice: (state) => states.push(state) });
+  return { c, notices, states };
+}
+
+const fine = (url) => ({ ...response(200, url.endsWith('/comments') ? [{ n: 1 }] : [{ id: 'saved' }]), headers: { get: () => null } });
+
+test('a refused load shows safe copy at once and a later load recovers', async () => {
   let failing = true;
-  const c = setup(async (url) => url.endsWith('/comments') && failing
-    ? response(500, { message: 'SECRET' })
-    : { ...response(200, url.endsWith('/comments') ? [{ n: 1 }] : [{ id: 'saved' }]), headers: { get: () => null } });
-  Object.assign(c, { generation: 0, S: {}, noteFile() {}, toast: (text) => notices.push(text), render: () => renders++ });
-  const notices = []; let renders = 0;
-  await c.load();
-  assert.equal(notices[0], 'Could not load comments. Try again.');
-  assert.equal(renders, 0);
+  const { c, notices, states } = loading(async (url) => url.endsWith('/comments') && failing
+    ? response(404, { message: 'SECRET' }) : fine(url));
+  const done = c.load(); await c.advance(0); await done;
+  assert.equal(notices[0][0], 'Could not load comments. It may no longer be available. Refresh and try again.');
+  assert.equal(notices[0][1].error, true); assert.deepEqual(states, [null]);
+  assert.equal(c.renders, 0);
   failing = false;
-  await c.load();
-  assert.equal(c.S.comments[0].n, 1); assert.equal(c.S.drafts[0].id, 'saved'); assert.equal(renders, 1);
+  const again = c.load(); await c.advance(0); await again;
+  assert.equal(c.S.comments[0].n, 1); assert.equal(c.S.drafts[0].id, 'saved'); assert.equal(c.renders, 1);
+});
+
+test('a server that fails for a moment is asked again quietly', async () => {
+  let fails = 2;
+  const { c, notices, states } = loading(async (url) => url.endsWith('/comments') && fails-- > 0
+    ? response(502, new Error('proxy page')) : fine(url));
+  const done = c.load(); await c.advance(20000); await done;
+  assert.deepEqual(notices, []);
+  assert.deepEqual(states, ['waiting', null]);
+  assert.equal(c.S.comments[0].n, 1); assert.equal(c.renders, 1);
+});
+
+test('past the patience the toast says it takes a while, without an error', async () => {
+  const { c, notices, states } = loading(async () => { throw new Error('offline'); });
+  const done = c.load(); await c.advance(60000); await done;
+  assert.deepEqual(notices, []);
+  assert.deepEqual(states, ['waiting', 'slow']);
+  assert.equal(c.renders, 0);
+});
+
+test('a request that hangs past the patience offers Retry, and its late answer still lands', async () => {
+  let answer;
+  const { c, notices, states } = loading((url) => url.endsWith('/comments')
+    ? new Promise((resolve) => { answer = () => resolve(fine(url)); }) : fine(url));
+  const done = c.load(); await c.advance(10000);
+  assert.deepEqual(states, ['waiting', 'slow']);
+  answer(); await c.advance(10000); await done;
+  assert.deepEqual(states, ['waiting', 'slow', null]); assert.deepEqual(notices, []);
+  assert.equal(c.S.comments[0].n, 1);
+});
+
+test('a load overtaken by a change leaves the toast to the newer load', async () => {
+  const { c, states } = loading(async () => { throw new Error('offline'); });
+  const first = c.load(); await c.advance(1500);
+  c.generation++; // a change: its own load() follows
+  await c.advance(20000); await first;
+  assert.deepEqual(states, ['waiting', null]);
+  const second = c.load(); await c.advance(1500);
+  const third = c.load(); await c.advance(60000); await second; await third;
+  assert.deepEqual(states, ['waiting', null, 'waiting', 'waiting', 'slow']);
 });
 
 test('comment polling asks about the displayed version without adopting head', async () => {
