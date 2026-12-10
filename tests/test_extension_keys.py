@@ -354,6 +354,7 @@ def test_account_key_refusals_are_403_and_revoked_is_401(tmp_path, monkeypatch):
         refused(post_file(helper, auth, b"x"))
         for name in ("stranger", "nobody", ""):
             refused(helper.get("/api/v1/projects", headers={**auth, "X-Artifacts-Agent": name}))
+            refused(helper.get("/api/v1/me", headers={**auth, "X-Artifacts-Agent": name}))
         refused(helper.get("/api/v1/artifacts", headers=act))
         refused(helper.get("/api/v1/me", headers=auth))  # /me without the header
         refused(helper.post("/api/v1/me/key", headers=act))
