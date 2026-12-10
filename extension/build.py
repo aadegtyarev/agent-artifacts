@@ -74,9 +74,8 @@ def manifest(browser: str, version: str, firefox_id: str, chrome_key: str) -> di
     if browser == "chrome":
         data["key"] = chrome_key
     else:
-        # Firefox runs the background as an event page and needs scripting to measure a page.
+        # Firefox runs the background as an event page.
         data["background"] = {"scripts": ["background.js"]}
-        data["permissions"] = [*data["permissions"], "scripting"]
         # tabs.captureTab needs access to all sites in Firefox; asked on the first Full page.
         data["optional_host_permissions"] = [*data["optional_host_permissions"], "<all_urls>"]
         data["browser_specific_settings"] = {

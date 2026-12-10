@@ -335,6 +335,25 @@ async function tabOrder(p) {
     await p.close();
     console.log('a server shown in the field connects without typing OK');
 
+    // Opened on this server's account page with no server saved, the popup fills it in from the page.
+    const account = await sw.evaluate(async url => {
+      const w = await chrome.windows.create({url, focused: true});
+      const id = w.tabs[0].id;
+      await new Promise(done => { const look = () => chrome.tabs.get(id).then(t => t.status === 'complete' ? done() : setTimeout(look, 100)); look(); });
+      return {id, windowId: w.id, url: (await chrome.tabs.get(id)).url};
+    }, at('/account'));
+    assert.equal(new URL(account.url).pathname, '/account', 'the account page, signed in');
+    p = await popup({}, `chrome.tabs.query = async () => [${JSON.stringify(account)}];`);
+    await p.getByRole('heading', {name: 'Connect to a server', exact: true}).waitFor();
+    assert.equal(await p.getByLabel('Server', {exact: true}).inputValue(), base.origin, 'the account page names its server');
+    await p.close();
+    p = await popup({}); // on another page (the project), nothing to fill in
+    await p.getByRole('heading', {name: 'Connect to a server', exact: true}).waitFor();
+    assert.equal(await p.getByLabel('Server', {exact: true}).inputValue(), '');
+    await p.close();
+    await sw.evaluate(id => chrome.tabs.remove(id), account.id);
+    console.log('the account page fills in its server OK');
+
     // The real sign-in: Connect opens the browser's sign-in window (launchWebAuthFlow), the person approves,
     // and the key reaches storage.local.
     p = await popup({});

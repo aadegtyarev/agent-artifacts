@@ -94,6 +94,18 @@ async function call(path, init = {}) {
 }
 const asAgent = () => ({ "X-Artifacts-Agent": S.agent });
 
+// The server whose account page is open: that page names its own origin in a meta tag. Read on the click on the
+// toolbar button (activeTab), only while no server is saved, and only when the tag names the page's own origin.
+async function pageServer() {
+  try {
+    const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+    const origin = new URL(tab.url).origin;
+    const [{ result }] = await api.scripting.executeScript({ target: { tabId: tab.id },
+      func: () => document.querySelector('meta[name="agent-artifacts-server"]')?.content ?? "" });
+    return result && new URL(result).origin === origin ? origin : undefined;
+  } catch { return undefined; }
+}
+
 async function shoot() {
   S.shot = undefined; S.error = "";
   try {
@@ -248,6 +260,6 @@ app.addEventListener("submit", e => {
 
 (async () => {
   Object.assign(S, await store.get(["server", "key", "refresh"]));
-  S.server ??= PRESET_SERVER || undefined;
+  if (!S.key && !S.server) S.server = await pageServer() ?? (PRESET_SERVER || undefined);
   S.key ? openCapture() : go("first");
 })();
