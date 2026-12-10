@@ -45,3 +45,5 @@ body.series-page { display: block; width: auto; height: auto; min-height: 100vh;
 .side .sizes.over { color: var(--red); }
 .side .clear { margin-top: 16px; }
 .side h2 { margin: 0 0 8px; font-size: 20px; }
+/* Frames added while publishing: their form under Published, whose Open is then plain (one primary). */
+.side .published + * { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--hair); }

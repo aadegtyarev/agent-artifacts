@@ -53,9 +53,10 @@
     await api.action.setBadgeText({ text: count ? String(count) : "" });
   }
 
-  // The page's address as published: without its query and # part, which may hold tokens or search terms.
+  // The page's address as published: without its query and # part, which may hold tokens or search terms;
+  // none for a page that is not on the web (a file, about:).
   function address(url) {
-    try { const u = new URL(url); return u.origin + u.pathname; } catch { return ""; }
+    try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.origin + u.pathname : ""; } catch { return ""; }
   }
 
   async function add({ image, title, url, press = null }) {
@@ -93,18 +94,24 @@
     return gone;
   }
 
+  // Puts removed frames back in their places, as many as the series still holds (frames may have been
+  // added meanwhile); answers how many did not fit.
   async function restore(gone) {
-    await tx("readwrite", async (f, m, ask) => {
+    const left = await tx("readwrite", async (f, m, ask) => {
       const order = (await ask(m.get("order"))) ?? [];
+      let out = 0;
       for (const { at, frame } of gone) {
         if (order.includes(frame.id)) continue;
+        if (order.length >= MAX_FRAMES) { out++; continue; }
         f.put(frame);
         order.splice(Math.min(at, order.length), 0, frame.id);
       }
-      m.put(order.slice(0, MAX_FRAMES), "order");
+      m.put(order, "order");
       m.delete("pending");
+      return out;
     });
     await changed();
+    return left;
   }
 
   async function move(id, to) {
@@ -135,9 +142,20 @@
     return all.length ? remove(all.map(x => x.id)) : [];
   }
 
-  // The file built at the first Publish series, with its Idempotency-Key: a Retry sends the same bytes.
-  const pending = () => tx("readonly", (f, m, ask) => ask(m.get("pending")));
-  const keep = value => tx("readwrite", async (f, m) => { m.put(value, "pending"); });
+  // The file built at the first Publish series, with its Idempotency-Key and the frames it holds (ids): a
+  // Retry sends the same bytes. Every change to the series drops it, and it is kept only if no frame came
+  // or went while it was built.
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  const pending = () => tx("readonly", async (f, m, ask) => {
+    const [sent, order] = await Promise.all([ask(m.get("pending")), ask(m.get("order"))]);
+    return sent && same(sent.ids ?? [], order ?? []) ? sent : null;
+  });
+  const keep = value => tx("readwrite", async (f, m, ask) => {
+    if (!same(value.ids, (await ask(m.get("order"))) ?? [])) return false;
+    m.put(value, "pending");
+    return true;
+  });
+  const drop = () => tx("readwrite", async (f, m) => { m.delete("pending"); });
 
   // --- The published file -------------------------------------------------------------------------
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -181,5 +199,5 @@ ${figures}
   const estimate = list => list.reduce((n, f) => n + Math.ceil(f.image.size / 3) * 4 + 400
     + f.caption.length + f.title.length + f.url.length, 3000);
 
-  globalThis.Series = { MAX_FRAMES, size, estimate, frames, add, remove, restore, move, caption, clear, pending, keep, badge, address, html };
+  globalThis.Series = { MAX_FRAMES, size, estimate, frames, add, remove, restore, move, caption, clear, pending, keep, drop, badge, address, html };
 })();

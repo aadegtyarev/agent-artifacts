@@ -690,17 +690,30 @@ The panel: **Title** (the first page's title to begin with), **Agent**,
 width, the size line ("N frames · SIZE of LIMIT", `.cap`) and a plain **Clear
 series**. Over the server's file limit the size line starts with "Over the
 LIMIT limit for one file: remove frames to publish." in `--red` and **Publish
-series** is disabled. A failure is the popup's red line, and **Retry** replaces
-**Publish series**. ✕ and **Clear series** act at once, with the
-[toast](#toast)'s **Undo** ("Frame N removed", "Series cleared · N frames").
+series** is disabled. A failure on the way is the popup's red line, and
+**Retry** replaces **Publish series** until the series or a choice changes; a refusal that a Retry would only repeat
+(the agent's space or the server full, the agent or the project gone) is the
+red line with its own next step and no **Retry**. While publishing, the frames
+cannot be moved, captioned or removed, and an **Undo** still on screen goes.
+✕ and **Clear series** act at once, with the [toast](#toast)'s **Undo**
+("Frame N removed", "Series cleared · N frames"). After ✕ focus goes to the
+next frame's ✕, or the previous one's, and to **Undo** when none is left; after
+**Clear series** to **Undo**; after **Undo** to the frame's ✕ or to **Clear
+series**, and to the "Series" heading when **Undo** leaves with focus on it.
 Without a connection the panel says to open the extension from the toolbar and
-connect; the series is kept.
+connect; the series is kept. A connection made, ended or moved to another server
+in another window shows at once.
 
 **Published** stands alone in the middle (at most 420 px): the agent and the
 project, the link, **Open** and **Copy link**, and "The agent was not notified.
 It sees the file in its project. The series was cleared from this browser:
-frames you add start a new one." With no frames the page says "No frames yet"
-and names the shortcut and the menus.
+frames you add start a new one." Publishing removes only the frames it sent:
+frames added meanwhile stay, under the frames' column, with the form below
+**Published** (after a `--hair` line; **Open** is then plain, so **Publish
+series** is the one primary) and "The published frames were cleared from this browser; N
+frames added while publishing stay for a new series."; the next frame added
+replaces **Published** with the form. With no frames the page says "No frames
+yet" and names the shortcut and the menus.
 
 The published file is the person's, not the service's interface: its title,
 "N frames · DATE", then each frame under "Frame N" or "N. Caption" with the

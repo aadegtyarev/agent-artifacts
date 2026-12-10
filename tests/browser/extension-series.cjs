@@ -216,21 +216,27 @@ const order = p => p.locator('.frame-where').allInnerTexts();
     assert.deepEqual(await order(tab), where);
 
     // ✕ and Clear series act at once, with Undo.
+    // Focus goes to the next frame's ✕, to Undo, and back to what Undo brought back.
+    const focused = () => tab.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent.trim());
     await tab.getByLabel('Remove frame 2').click();
     await tab.getByText('Frame 2 removed', {exact: true}).waitFor();
     assert.equal(await tab.locator('.frame').count(), 2);
     assert.equal(await badge(), '2');
+    assert.equal(await focused(), 'Remove frame 2', 'focus moves to the next frame\'s ✕');
     if (shots('removed')) await tab.screenshot({path: shots('removed')});
     await tab.getByRole('button', {name: 'Undo', exact: true}).click();
     await tab.waitForFunction(() => document.querySelectorAll('.frame').length === 3);
     assert.deepEqual(await order(tab), where, 'Undo puts the frame back in its place');
+    assert.equal(await focused(), 'Remove frame 2', 'focus is on the frame Undo brought back');
     await tab.getByRole('button', {name: 'Clear series', exact: true}).click();
     await tab.getByText('Series cleared · 3 frames', {exact: true}).waitFor();
     await tab.getByRole('heading', {name: 'No frames yet', exact: true}).waitFor();
     assert.equal(await badge(), '');
+    assert.equal(await focused(), 'Undo', 'with nothing left, focus is on Undo');
     await tab.getByRole('button', {name: 'Undo', exact: true}).click();
     await tab.waitForFunction(() => document.querySelectorAll('.frame').length === 3);
     assert.deepEqual(await order(tab), where);
+    assert.equal(await focused(), 'Clear series');
     assert.equal(await tab.getByLabel('Caption of frame 3').inputValue(), 'Stage menu open');
 
     // Widths, themes and Text size.
@@ -247,6 +253,13 @@ const order = p => p.locator('.frame-where').allInnerTexts();
     await tab.emulateMedia({colorScheme: 'light'});
     await tab.evaluate(() => delete document.documentElement.dataset.textSize);
 
+    // Disconnected and connected again elsewhere: the tab reads what is saved, not what it had.
+    const saved = await sw.evaluate(() => chrome.storage.local.get(['key', 'refresh']));
+    await sw.evaluate(() => chrome.storage.local.remove(['key', 'refresh']));
+    await tab.getByRole('heading', {name: 'Connect to publish', exact: true}).waitFor();
+    await sw.evaluate(d => chrome.storage.local.set(d), saved);
+    await tab.getByRole('button', {name: 'Publish series', exact: true}).waitFor();
+
     // Over the server's file limit Publish series is off and the line says so.
     await ctx.route(at('/api/v1/me'), async route => {
       const answer = await (await route.fetch()).json();
@@ -260,31 +273,62 @@ const order = p => p.locator('.frame-where').allInnerTexts();
     await tab.reload();
     await tab.locator('#project option').nth(0).waitFor({state: 'attached'});
 
-    // A publish whose answer is lost: the red line and Retry; Retry sends the same file and key.
-    const keys = [], bodies = [];
+    // Publishing, routed: a refusal (1), a failure on the way that reaches no server (2), a lost answer
+    // (3) and its Retry (4), during which a frame is added elsewhere.
+    const keys = [], error = () => tab.locator('.pub-error').innerText();
+    const late = () => sw.evaluate(async () => {
+      const c = new OffscreenCanvas(64, 40); c.getContext('2d').fillRect(8, 8, 20, 20);
+      await Series.add({image: await c.convertToBlob({type: 'image/png'}), title: 'Late', url: 'https://crm.example.com/late'});
+    });
     await ctx.route(at('/api/v1/artifacts'), async route => {
       if (route.request().method() !== 'POST') return route.continue();
       keys.push(route.request().headers()['idempotency-key']);
-      bodies.push(route.request().postDataBuffer().length);
-      if (keys.length === 1) { await route.fetch(); return route.abort('failed'); }
+      if (keys.length === 1) return route.fulfill({status: 507, json: {error: 'quota_exceeded', message: 'over quota'}});
+      if (keys.length === 2) return route.abort('failed');
+      if (keys.length === 3) { await route.fetch(); return route.abort('failed'); }
+      await late();
       return route.continue();
     });
     const before = (await (await api('GET', '/api/v1/artifacts')).json()).length;
     await tab.getByLabel('Title', {exact: true}).fill('CRM deals: current screens');
+    // A refusal a Retry would only repeat: its own next step, no Retry.
     await tab.getByRole('button', {name: 'Publish series', exact: true}).click();
     await tab.locator('.pub-error').waitFor();
-    assert.equal(await tab.locator('.pub-error').innerText(), 'Could not publish the series. Check the connection and try again.');
+    assert.equal(await error(), "Could not publish the series. This agent's space is full: delete some of its files and try again.");
+    assert.equal(await tab.getByRole('button', {name: 'Retry', exact: true}).count(), 0);
+    // A failure on the way: the red line and Retry, the series kept.
+    await tab.getByRole('button', {name: 'Publish series', exact: true}).click();
+    await tab.getByRole('button', {name: 'Retry', exact: true}).waitFor();
+    assert.equal(await error(), 'Could not publish the series. Check the connection and try again.');
     assert.equal(await tab.locator('.frame').count(), 3, 'the series stays');
-    await tab.waitForTimeout(61000 - (Date.now() % 60000)); // into the next minute: the name is kept, not made again
+    assert.notEqual(keys[1], keys[0], 'a refused upload\'s file is built again, with a new key');
+    // A caption changed after it: Retry gives way to Publish series, a new file with the caption.
+    await tab.getByLabel('Caption of frame 1').fill('Deals list');
+    await tab.getByLabel('Caption of frame 1').blur();
+    await tab.getByRole('button', {name: 'Publish series', exact: true}).click();
+    await tab.getByRole('button', {name: 'Retry', exact: true}).waitFor();
+    assert.notEqual(keys[2], keys[1], 'a changed series is a new request');
+    // The lost answer: Retry in another minute is the same request (the name is kept, not made again).
+    await tab.waitForTimeout(61000 - (Date.now() % 60000));
     await tab.getByRole('button', {name: 'Retry', exact: true}).click();
     await tab.getByRole('heading', {name: 'Published', exact: true}).waitFor({timeout: 15000});
     await ctx.unroute(at('/api/v1/artifacts'));
-    assert.equal(keys.length, 2);
-    assert.equal(keys[0], keys[1], 'Retry sends the same Idempotency-Key');
+    assert.equal(keys.length, 4);
+    assert.equal(keys[3], keys[2], 'Retry sends the same Idempotency-Key');
     const list = await (await api('GET', '/api/v1/artifacts')).json();
     assert.equal(list.length, before + 1, 'one file, not two');
     assert.equal(await tab.locator('#link').inputValue(), list.find(a => a.title === 'CRM deals: current screens').url);
-    assert.equal(await badge(), '', 'publishing clears the series');
+    // The frame added while publishing is not in the file and stays, with Published above the form.
+    await tab.waitForFunction(() => document.querySelectorAll('.frame').length === 1);
+    assert.deepEqual(await order(tab), ['Late · https://crm.example.com/late']);
+    assert.equal(await badge(), '1', 'publishing removes only the frames it sent');
+    assert.match(await tab.locator('.published .cap').innerText(), /1 frame added while publishing stays for a new series\.$/);
+    assert(await tab.getByRole('button', {name: 'Publish series', exact: true}).isEnabled());
+    await hitTargets(tab, 'published, a frame left');
+    if (shots('published-left')) await tab.screenshot({path: shots('published-left')});
+    await tab.getByRole('button', {name: 'Clear series', exact: true}).click();
+    await tab.locator('.series.done').waitFor();
+    assert.equal(await badge(), '');
     if (shots('published')) await tab.screenshot({path: shots('published')});
     await hitTargets(tab, 'published');
 
@@ -295,6 +339,8 @@ const order = p => p.locator('.frame-where').allInnerTexts();
     const data = JSON.parse(html.match(/<script type="application\/json" id="series">(.*?)<\/script>/s)[1]);
     assert.deepEqual(data.frames.map(f => f.url), where.map(w => w.split(' · ').pop()));
     assert.equal(data.frames[2].caption, 'Stage menu open');
+    assert.equal(data.frames[0].caption, 'Deals list');
+    assert(html.includes('<b>1. Deals list</b>') && !html.includes('Late'));
     assert(!html.includes('secret'), 'no query in the file');
 
     // A pin on a frame names it: the comment's anchor is the image.
@@ -317,6 +363,28 @@ const order = p => p.locator('.frame-where').allInnerTexts();
     assert.equal(submitted?.anchor?.type, 'element');
     assert.equal(submitted.anchor.text, 'Frame 2');
     await viewer.close();
+
+    // A series holds 100 frames: the 101st is refused with "!" on the icon, and an Undo past 100 brings
+    // back what fits and says what did not.
+    await sw.evaluate(async () => {
+      const c = new OffscreenCanvas(32, 20); c.getContext('2d').fillRect(2, 2, 8, 8);
+      const image = await c.convertToBlob({type: 'image/png'});
+      for (let i = 0; i < Series.MAX_FRAMES; i++) await Series.add({image, title: `Screen ${i + 1}`, url: 'https://crm.example.com/x'});
+    });
+    await tab.waitForFunction(() => document.querySelectorAll('.frame').length === 100, null, {timeout: 30000});
+    const full = sw.evaluate(async id => addFrame(await chrome.tabs.get(id)), target);
+    await new Promise(r => setTimeout(r, 300));
+    assert.equal(await badge(), '!');
+    assert.deepEqual(await full, {ok: false, why: 'full'});
+    assert.equal(await badge(), '100');
+    await tab.getByLabel('Remove frame 100').click();
+    await tab.getByText('Frame 100 removed', {exact: true}).waitFor();
+    await late();
+    await tab.getByRole('button', {name: 'Undo', exact: true}).click();
+    await tab.getByText('A series holds at most 100 frames: 1 frame not brought back.', {exact: true}).waitFor();
+    assert.equal(await count(), 100);
+    await sw.evaluate(() => Series.clear());
+    await tab.getByRole('heading', {name: 'No frames yet', exact: true}).waitFor();
 
     // The popup without a series is the screenshot popup again.
     p = await popup();

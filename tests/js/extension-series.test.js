@@ -16,6 +16,9 @@ test('the published address drops the query and the # part', () => {
   assert.equal(Series.address('https://crm.example.com/deals/412?token=abc&q=x#tab=2'), 'https://crm.example.com/deals/412');
   assert.equal(Series.address('http://localhost:8080/'), 'http://localhost:8080/');
   assert.equal(Series.address('not an address'), '');
+  // Not on the web: no address, not "null/home/…".
+  assert.equal(Series.address('file:///home/user/plan.html'), '');
+  assert.equal(Series.address('about:blank'), '');
 });
 
 test('sizes are written as the service writes them', () => {
