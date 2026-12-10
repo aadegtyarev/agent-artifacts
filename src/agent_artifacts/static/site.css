@@ -225,7 +225,6 @@ body:has(.stage[data-history]) :is(.banner, .fan-item[data-act="comment"]) { dis
 .st b { font-weight: 600; }
 .st b.fin { color: var(--green); } .st b.ask { color: var(--red); } .st b.work { color: var(--purple); }
 .st b.mine { color: var(--blue); }
-.addwhole { margin: 10px 0 2px; }
 .foot2 { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
 .note { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
 #compose-key-hint > span { display: inline-block; }
