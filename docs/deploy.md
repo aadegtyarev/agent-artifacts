@@ -247,8 +247,23 @@ docker compose exec app agent-artifacts agent remove ci-bot   # also deletes its
 
 Point `AA_EXTENSION_URL` at `https://github.com/aadegtyarev/agent-artifacts/releases/latest`, or at the
 latest release of your fork. `.github/workflows/extension.yml` builds the Chrome zip and the Firefox
-`.xpi` on a release tag; a fork needs the `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` secrets to sign the
-Firefox package.
+`.xpi` on a release tag and attaches them to the tag's release.
+
+A fork builds an extension of its own: addons.mozilla.org signs an add-on ID only for the account
+that first signed it, so the fork's build needs IDs of its own, and the server must accept them.
+
+1. Create API credentials on addons.mozilla.org and store them as the repository secrets
+   `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`.
+2. Set the repository variables: `EXTENSION_FIREFOX_ID`, an add-on ID such as
+   `screenshots@example.org`; `EXTENSION_CHROME_KEY`, the public key that fixes the Chrome ID,
+   from `openssl genrsa 2048 | openssl rsa -pubout -outform DER | base64 -w0` (an unpacked
+   extension needs only the public key); and `EXTENSION_SERVER`, your server's origin, which the
+   popup then shows on first run so people only press **Connect**.
+3. `python3 extension/build.py` with the same values (`--firefox-id`, `--chrome-key`, `--server`,
+   or the variables above) prints the build's two IDs: set them as `AA_EXTENSION_IDS` on the
+   server, and `AA_EXTENSION_URL` to the fork's latest release.
+4. Push a release tag `vX.Y.Z` matching `project.version`: the workflow builds, signs and
+   attaches the packages.
 
 `compose.yaml` passes `AA_PUBLIC_URL`, `AA_RAW_URL` and `AA_EXTENSION_URL` into the container.
 To change another one, add it under `environment:` in `compose.override.yaml`:
