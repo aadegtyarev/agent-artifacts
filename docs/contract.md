@@ -661,9 +661,10 @@ project routes still work without signing in.
   **Connect**; and signing in to press **Connect extension**. The account page
   names the server in `<meta name="agent-artifacts-server" content="ORIGIN">`
   (the origin of `AA_PUBLIC_URL`); no other page has it. The extension, opened
-  from the toolbar while it has no server saved, reads the tag of the open
-  tab (with `activeTab` and `scripting`) and fills in that origin only when
-  it is the tab's own.
+  from the toolbar while it has no server saved and was built without one,
+  reads the tag of the open https tab (with `activeTab` and `scripting`, for
+  at most half a second) and fills in that origin only when it is the tab's
+  own; a build's server comes first, so no page stands in for it.
   With no keys and no setting the section is hidden.
 - **Create key** and **Connect agent** accept spaces in the name: the service
   trims it and turns each run of whitespace, with the hyphens touching it,

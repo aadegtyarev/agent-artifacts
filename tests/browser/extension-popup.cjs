@@ -135,6 +135,7 @@ async function tabOrder(p) {
     await sw.evaluate(id => new Promise(done => { const look = () => chrome.tabs.get(id).then(t => t.status === 'complete' ? done() : setTimeout(look, 100)); look(); }), target.id);
     preview = ctx.pages().find(pg => pg.url().includes(`/p/${project}`));
     target.title = await sw.evaluate(id => chrome.tabs.get(id).then(t => t.title), target.id);
+    target.url = at(`/p/${project}`); // a page of this server without the account page's tag
     let view = [360, 'light', 'default']; // width, theme and Text size of the popups opened now
     const popup = async (data = {}, init) => {
       const [width, scheme, text] = view;
