@@ -227,8 +227,9 @@ On a phone every title line ends with the fold button (⌄).
 drafts. During placement the same button says **Stop adding comments** and
 uses the plain sheet-button style; the keyboard hint changes from `C` to
 `Esc` on a computer with a fine pointer. It is also available in the title
-area of a selected comment or new draft while placing pins. The title and
-actions can wrap. Stopping leaves the input and the panel in place.
+area of a selected comment or new draft while placing pins; stopped there, it
+stays in that comment's title as **Add comment** until the person leaves the
+comment. The title and actions can wrap. Stopping leaves the input and the panel in place.
 With drafts, **Review drafts** is the primary action at the bottom right of
 the list or thread on both layouts. **Discard** in a new draft offers Undo.
 
