@@ -1,3 +1,6 @@
+import base64
+import hashlib
+import json
 import re
 from urllib.parse import parse_qs, urlsplit
 
@@ -7,6 +10,7 @@ from test_account_pages import BASE, ORIGIN, RAW, FakeGoogle, google_login, requ
 from test_agent_oauth import exchange, pkce, proof, start, workspace_app
 
 from agent_artifacts.accounts import MAX_ACCOUNT_KEYS
+from agent_artifacts.agent_oauth import AuthorizationRequest
 from agent_artifacts.config import Config, WorkspaceConfig
 from agent_artifacts.store import Store
 from agent_artifacts.web import create_app
@@ -373,3 +377,64 @@ def test_idempotency_key_replays_through_an_account_key(tmp_path, monkeypatch):
         own = {"Authorization": f"Bearer {keys['mine']}", "Idempotency-Key": "once"}
         assert post_file(helper, own, b"hello").json()["id"] == first.json()["id"]
         assert len(helper.get("/api/v1/artifacts", headers=own).json()) == 1
+
+
+OWN_CHROME, OWN_FIREFOX = "p" * 32, "screenshots@own.example"
+OWN_FIREFOX_HOST = (
+    "https://" + hashlib.sha1(OWN_FIREFOX.encode(), usedforsecurity=False).hexdigest() + ".extensions.allizom.org"
+)
+
+
+def own_build_app(tmp_path, monkeypatch, extension_ids):
+    monkeypatch.setattr("agent_artifacts.web.GoogleOIDC", FakeGoogle)
+    store = Store(tmp_path, max_total_bytes=1_000_000)
+    workspace = WorkspaceConfig("client", "secret", "company.example")
+    config = Config(tmp_path, BASE, raw_url=RAW, workspace=workspace, accounts=True, extension_ids=extension_ids)
+    return store, create_app(config, store)
+
+
+def test_a_build_of_your_own_signs_in_once_its_ids_are_set(tmp_path, monkeypatch):
+    own = [f"https://{OWN_CHROME}.chromiumapp.org/cb", OWN_FIREFOX_HOST + "/cb"]
+    _, plain = own_build_app(tmp_path / "plain", monkeypatch, ())
+    with TestClient(plain, base_url=BASE) as client:
+        for redirect in own:  # without AA_EXTENSION_IDS only the pinned IDs
+            assert start(client, pkce()[1], redirect_uri=redirect)[0].status_code == 400
+    store, app = own_build_app(tmp_path / "own", monkeypatch, (OWN_CHROME, OWN_FIREFOX))
+    with TestClient(app, base_url=BASE) as browser, TestClient(app, base_url=BASE) as helper:
+        google_login(browser, "subject", "/account")
+        for redirect, label in zip(own, ("Chrome", "Firefox"), strict=True):
+            start(browser, pkce()[1], redirect_uri=redirect)
+            page = browser.get("/account/agents/connect")
+            assert f"extension in {label}" in page.text
+            assert (
+                f"form-action 'self' {redirect.removesuffix('/cb')};" in page.headers["content-security-policy"] + ";"
+            )
+            assert connect_extension(browser, helper, redirect).status_code == 200
+        page = browser.get("/account")
+        assert "Agent Artifacts for Chrome" in page.text and "Agent Artifacts for Firefox" in page.text
+        for redirect in (CHROME, FIREFOX):  # the pinned IDs still sign in
+            assert start(browser, pkce()[1], redirect_uri=redirect)[0].status_code == 303
+
+
+def test_the_request_cookie_cannot_carry_its_own_extensions():
+    fields = ["client", "https://evil.example/cb", "s", "c" * 43, "n" * 43, 2e9, {"https://evil.example": "Chrome"}]
+    cookie = base64.urlsafe_b64encode(json.dumps(fields).encode()).decode().rstrip("=")
+    assert AuthorizationRequest.decode(cookie, 0) is None
+    assert AuthorizationRequest.decode(cookie, 0, {"https://evil.example": "Chrome"}) is None
+
+
+@pytest.mark.parametrize("ids", ["abc", "p" * 31, "q" * 32, "no-at-sign", "a@b c", "{not-a-guid}", "a@b/c"])
+def test_invalid_extension_ids_are_refused_at_startup(tmp_path, monkeypatch, ids):
+    monkeypatch.setenv("AA_EXTENSION_IDS", ids)
+    with pytest.raises(ValueError, match="AA_EXTENSION_IDS"):
+        Config.from_env()
+    with pytest.raises(ValueError, match="AA_EXTENSION_IDS"):
+        Config(tmp_path, BASE, extension_ids=tuple(ids.split()))
+
+
+def test_extension_ids_are_read_from_the_environment(monkeypatch):
+    guid = "{0b7f1c2e-1a2b-4c3d-8e9f-0a1b2c3d4e5f}"
+    monkeypatch.setenv("AA_EXTENSION_IDS", f" {OWN_CHROME}, {OWN_FIREFOX}\n{guid},{OWN_CHROME} ")
+    assert Config.from_env().extension_ids == (OWN_CHROME, OWN_FIREFOX, guid)
+    monkeypatch.delenv("AA_EXTENSION_IDS")
+    assert Config.from_env().extension_ids == ()
