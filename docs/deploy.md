@@ -239,7 +239,7 @@ docker compose exec app agent-artifacts agent remove ci-bot   # also deletes its
 | `AA_PUBLIC_URL` | required by `compose.yaml` | base of the links handed out |
 | `AA_RAW_URL` | empty | [the raw origin](#the-raw-origin-optional) for "Open separately"; empty hides that menu item |
 | `AA_EXTENSION_URL` | empty | absolute HTTPS URL where people get the browser extension; under Extensions in the account it adds **Set up the extension**: this link as **Get the extension**, how to install and connect the extension, and this server to copy; with no extension connected and this empty, that section is hidden |
-| `AA_EXTENSION_IDS` | empty | IDs of a browser extension build of your own that may sign in, besides the pinned ones, separated by commas or spaces: a Chrome extension ID (32 letters `a`–`p`) and a Firefox add-on ID (`name@domain` or a `{GUID}`); anything else stops the start |
+| `AA_EXTENSION_IDS` | empty | IDs of a browser extension build of your own that may sign in, besides the pinned ones, separated by commas or spaces: a Chrome extension ID (32 letters `a`–`p`) and a Firefox add-on ID (`name@domain` or a `{GUID}`), exactly as in the build's manifest, case included; anything else stops the start |
 | `AA_TTL_HOURS` | `48` | lifetime of a file after its last upload; files in a project have none |
 | `AA_MAX_FILE_MB` | `25` | size limit of one file |
 | `AA_MAX_TOTAL_MB` | `2048` | size limit of all stored files |

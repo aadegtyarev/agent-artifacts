@@ -56,7 +56,8 @@ class Config:
             check_https_origin(self.public_url, "AA_PUBLIC_URL", "with accounts enabled")
         if self.extension_url:
             check_extension_url(self.extension_url)
-        check_extension_ids(" ".join(self.extension_ids))
+        for extension_id in self.extension_ids:
+            check_extension_id(extension_id)
         if self.drive is not None and (self.workspace is None or not self.accounts):
             raise ValueError("Drive storage requires Workspace sign-in and accounts")
         if self.drive_read_only and self.drive is None:
@@ -165,24 +166,26 @@ def check_extension_url(url: str) -> str:
     return url
 
 
-# A Chrome extension ID: 32 letters a-p. A Firefox add-on ID: name@domain or a {GUID}.
+# A Chrome extension ID: 32 letters a-p. A Firefox add-on ID, as Firefox takes it: up to
+# 80 characters of name@domain (the name may be empty) or a {GUID}.
 CHROME_ID = re.compile(r"[a-p]{32}")
-FIREFOX_ID = re.compile(
-    r"[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{1,64}|\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}"
-)
+FIREFOX_ID = re.compile(r"[A-Za-z0-9._-]*@[A-Za-z0-9._-]+|\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}")
+
+
+def check_extension_id(extension_id: str) -> str:
+    """``extension_id`` when it is a Chrome extension ID or a Firefox add-on ID, else raise."""
+    if not (CHROME_ID.fullmatch(extension_id) or (len(extension_id) <= 80 and FIREFOX_ID.fullmatch(extension_id))):
+        raise ValueError(
+            f"AA_EXTENSION_IDS: {extension_id!r} is neither a Chrome extension ID "
+            "(32 letters a-p) nor a Firefox add-on ID (name@domain or {GUID})"
+        )
+    return extension_id
 
 
 def check_extension_ids(value: str) -> tuple[str, ...]:
     """The extension IDs in ``value``, separated by commas or spaces; raise on one
     that is neither a Chrome extension ID nor a Firefox add-on ID."""
-    ids = tuple(dict.fromkeys(part for part in re.split(r"[\s,]+", value) if part))
-    for extension_id in ids:
-        if not (CHROME_ID.fullmatch(extension_id) or FIREFOX_ID.fullmatch(extension_id)):
-            raise ValueError(
-                f"AA_EXTENSION_IDS: {extension_id!r} is neither a Chrome extension ID "
-                "(32 letters a-p) nor a Firefox add-on ID (name@domain or {GUID})"
-            )
-    return ids
+    return tuple(dict.fromkeys(check_extension_id(part) for part in re.split(r"[\s,]+", value) if part))
 
 
 def check_raw_url(url: str, public_url: str) -> str:
