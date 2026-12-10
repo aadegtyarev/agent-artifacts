@@ -228,21 +228,27 @@
 
   // A slow or briefly failing server is not the person's doing: load() asks
   // again quietly for up to LOAD_PATIENCE_MS (Drive-backed files can take a
-  // while). After a second the toast spins with "Loading comments…"; past the
-  // patience it says they are taking a while, with Retry. Only a refusal (404,
-  // a limit, a changed sign-in) is an error.
+  // while). After a second of the first load (or of a Retry) the toast spins
+  // with "Loading comments…"; past the patience it says they are taking a
+  // while, with Retry. Only a refusal (404, a limit, a changed sign-in) is an
+  // error. The notices are the latest load's, even when a change overtook it.
   const LOAD_NOTICE_MS = 1000;
   const LOAD_PATIENCE_MS = 10000;
   const passing = (e) => e.status === 0 || e.status === 408 || e.status >= 500;
   let loading = 0;
+  let loadBusy = false;
 
-  async function load() {
+  async function load({ shown = false } = {}) {
     const mine = ++generation;
     loading = mine;
+    loadBusy = true;
     const started = Date.now();
     const current = () => mine === generation;
-    const spin = setTimeout(() => { if (current()) loadNotice("waiting"); }, LOAD_NOTICE_MS);
-    const slow = setTimeout(() => { if (current()) loadNotice("slow"); }, LOAD_PATIENCE_MS);
+    const latest = () => mine === loading;
+    const spin = setTimeout(() => {
+      if (latest() && (shown || !S.loaded)) loadNotice("waiting");
+    }, LOAD_NOTICE_MS);
+    const slow = setTimeout(() => { if (latest()) loadNotice("slow"); }, LOAD_PATIENCE_MS);
     let found;
     let failed = null;
     for (let wait = 1000; ; wait = Math.min(wait * 2, 4000)) {
@@ -259,8 +265,9 @@
     }
     clearTimeout(spin);
     clearTimeout(slow);
+    if (latest()) loadBusy = false;
     if (!current()) { // something newer has landed meanwhile
-      if (loading === mine) loadNotice(null);
+      if (latest()) loadNotice(null);
       return;
     }
     if (failed) {
@@ -523,14 +530,23 @@
   }
 
   // The toast of a load that takes long (see load()): spinning while it
-  // waits, then "taking a while" with Retry; gone once the load lands.
+  // waits, then "taking a while" with Retry; gone once the load lands. It
+  // never covers another message: the spinner is then left out, and Retry
+  // waits until that message has gone.
+  let slowWaiting = false;
   function loadNotice(state) {
+    const ours = toastBox.dataset.owner === "load";
+    const other = toastBox.classList.contains("on") && !ours;
     if (!state) {
-      if (toastBox.dataset.owner === "load") hideToast();
+      slowWaiting = false;
+      if (ours) hideToast();
     } else if (state === "waiting") {
-      toast("Loading comments…", { ms: 0, waiting: true, owner: "load" });
-    } else {
-      toast("Comments are taking a while to load.", { undo: load, label: "Retry", ms: 0, owner: "load" });
+      if (!other) toast("Loading comments…", { ms: 0, waiting: true, owner: "load" });
+    } else if (other) {
+      slowWaiting = true;
+    } else if (!(ours && undoAction)) { // not again: the live region would read it twice
+      toast("Comments are taking a while to load.",
+        { undo: () => load({ shown: true }), label: "Retry", ms: 0, owner: "load" });
     }
   }
 
@@ -566,6 +582,10 @@
     toastBox.dataset.owner = "";
     undoAction = null;
     toastUndo.hidden = true;
+    if (slowWaiting) {
+      slowWaiting = false;
+      loadNotice("slow");
+    }
   }
 
   toastUndo.addEventListener("click", () => {
@@ -2570,6 +2590,11 @@
       return;
     }
     if (mine !== generation || seq !== pollSeq || !Array.isArray(data?.comments)) return;
+    // The server answers again: a load that gave up loads now, drafts too.
+    if (!loadBusy && (slowWaiting || toastBox.dataset.owner === "load")) {
+      load();
+      return;
+    }
     const stateChanged = applyReviewState(data.reviewState);
     const progressChanged = (data.finishProgress || data.reopenId || S.finishRequest || S.reopenId)
       && applyFinishProgress(data);
