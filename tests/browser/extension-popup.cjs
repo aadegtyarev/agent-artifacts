@@ -303,7 +303,10 @@ async function tabOrder(p) {
       await p.getByRole('heading', {name: 'Connect to a server', exact: true}).waitFor();
       await p.getByText('Disconnected.', {exact: true}).waitFor();
       assert.deepEqual(await sw.evaluate(() => chrome.storage.local.get(['key', 'refresh'])), {});
-      assert.equal((await api(key, 'GET', '/api/v1/account/agents')).status(), 401, 'the key is revoked on the server');
+      // The popup revokes after it shows Disconnected: give the request a moment to land.
+      const revoked = async () => (await api(key, 'GET', '/api/v1/account/agents')).status();
+      for (let i = 0; i < 20 && await revoked() !== 401; i++) await new Promise(r => setTimeout(r, 100));
+      assert.equal(await revoked(), 401, 'the key is revoked on the server');
       await p.close();
       console.log(`${label}: not connected, no accounts, capture, failed publish and retry, publish, settings and Disconnect OK`);
     }
