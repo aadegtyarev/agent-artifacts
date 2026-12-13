@@ -5,14 +5,15 @@ State of the redesign work for the next agent: how changes are made and what is 
 - Work in git worktrees next to the repo, one branch per PR.
 - The agent CLI is `skill/agent-artifacts/scripts/artifacts_cli.py`; the key comes from the operator.
 
-## Active handoff — Markdown diagrams, 2026-12-13
+## Handoff — Markdown diagrams, 2026-12-14
 
-- Worktree: `/mnt/hdd/Develop/Hobby/aa-palette-sync`; branch `markdown-palette-sync`, based on `ac8e604` (`v0.9.4`). The working changes are not committed yet; `pyproject.toml` is set to `0.9.5`.
-- The requested Markdown viewer change is in progress: Mermaid colors come from the page's actual WB.CAD palette; diagrams open fitted to the available area; Fit, − and + controls zoom them; the Fit limit uses the viewport's CSS height limit so it still works after zooming out; browser theme changes rerender the diagrams; the zoomed viewport is keyboard-focusable and scrollable.
-- Docs, changelog, API source checks, and `tests/browser/markdown-diagram-controls.cjs` are updated. The browser check passed at 390 px and 1280 px in both themes, including Fit after zoom-out and viewport resize, keyboard zoom/scroll, and a live system-theme change. Regenerate `/tmp/markdown-render-preview.html` from `docs/examples/markdown-render-check.md` with `agent_artifacts.pages.markdown_page` before rerunning the browser script.
-- The first independent review found a Fit-after-zoom-out bug; it was fixed and the browser check now covers it. No review blocker remains known.
-- Checks pass: `design_check.py`, `tests/test_design.py`, the focused Markdown API test, Ruff, and the browser check above. Next: inspect the final diff, commit and open a PR. After merge, update the installed Agent Artifacts skill copy because `skill/agent-artifacts/references/formats.md` changed.
-- The operator previously explicitly directed deployment of new versions to both `art.adsrv.ru` and `wb-art.adsrv.ru`; this patch continues that release unless the operator asks to hold. Before publishing, take fresh backups of the production database and `files/`, then deploy both and verify health plus a new Markdown test link. Do not put keys or server credentials in this file.
+- Status: complete. PR [#236](https://github.com/aadegtyarev/agent-artifacts/pull/236) was squash-merged as `f2011ceee7670a55e49811b94ca5d916bc7ac2de`; tag `v0.9.5` points to that release commit.
+- Both production sites run 0.9.5 and passed health checks: `art.adsrv.ru` and `wb-art.adsrv.ru`. A new test page is [Проверка рендера Markdown](https://art.adsrv.ru/a/9z1w1qW18evUwWs_MQOUIA); it expires at 2026-12-14 19:57:57 UTC.
+- Mermaid diagrams use the Markdown page palette, open fitted, and have Fit/−/+ controls. Fit stays accurate after zooming and viewport resize; diagrams rerender when the browser theme changes and allow keyboard scrolling while zoomed.
+- Verification passed: design check, 11 design tests, the focused Markdown API test, Ruff, and headless Chrome at 390 px and 1280 px in both themes. Browser checks covered fit/reset, zoom buttons, keyboard focus/scroll, viewport resize, and a live theme change. The deployed page was also checked in light and dark themes at 390 px.
+- Backups of both metadata databases and both `files/` directories were made and verified before deployment; details stay in the operator's private backup area.
+- The operator's installed Agent Artifacts skill was synchronized to the merged copy and verified. Only generated `__pycache__` files are excluded from the copy comparison.
+- No follow-up work remains for this change. Do not put keys or server credentials in this file.
 
 ## How the work is done
 
