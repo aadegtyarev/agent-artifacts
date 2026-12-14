@@ -88,19 +88,22 @@ const stripFrontMatter = (source) => {
   let lineStart = firstLineEnd + 1;
   let metadataEnd = -1;
   let bodyStart = -1;
+  let hasField = false;
   while (lineStart <= text.length) {
     const lineEnd = text.indexOf("\n", lineStart);
     const end = lineEnd < 0 ? text.length : lineEnd;
     const line = text.slice(lineStart, end).replace(/\r$/, "");
+    if (lineStart === firstLineEnd + 1 && !line.trim()) return { body: text, metadata: {} };
     if (/^(?:---|\.\.\.)[ \t]*$/.test(line)) {
       metadataEnd = lineStart;
       bodyStart = lineEnd < 0 ? text.length : lineEnd + 1;
       break;
     }
+    if (/^[A-Za-z][A-Za-z0-9_-]*:(?:[ \t]|$)/.test(line)) hasField = true;
     if (lineEnd < 0) break;
     lineStart = lineEnd + 1;
   }
-  if (metadataEnd < 0) return { body: text, metadata: {} };
+  if (metadataEnd < 0 || !hasField) return { body: text, metadata: {} };
 
   const readValue = (raw) => {
     const value = raw.trim();

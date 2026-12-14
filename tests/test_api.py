@@ -223,6 +223,7 @@ def test_markdown_front_matter_parser_keeps_body_and_reads_selected_metadata():
     assert function
     sources = [
         "---\n---\n# Main\n\n---\n\nAfter\n",
+        "---\n\n# Release notes\n\nIntro\n\n---\n\n## Section 2\n",
         "\ufeff---\nid: doc\nstatus: agreed\n"
         'owner_notes: "Context: kept"\ntests:\n'
         "  - tests/a.py::test_a\n---\n# Body\n",
@@ -238,7 +239,8 @@ def test_markdown_front_matter_parser_keeps_body_and_reads_selected_metadata():
     assert node, "Node.js is installed in Dockerfile.ci for browser-related checks"
     result = subprocess.run([node, "-e", script], capture_output=True, check=True, text=True)  # noqa: S603
     assert json.loads(result.stdout) == [
-        {"body": "# Main\n\n---\n\nAfter\n", "metadata": {}},
+        {"body": "---\n---\n# Main\n\n---\n\nAfter\n", "metadata": {}},
+        {"body": "---\n\n# Release notes\n\nIntro\n\n---\n\n## Section 2\n", "metadata": {}},
         {
             "body": "# Body\n",
             "metadata": {

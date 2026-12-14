@@ -1360,7 +1360,9 @@ Raw HTML inside the Markdown, event handlers included, is not filtered: it runs
 in the same sandbox with the same limits as an HTML artifact.
 
 A YAML front matter block at the start of the file (`---` through `---` or
-`...`) is hidden from the rendered view. The stored file and its download are
+`...`) is replaced by selected metadata (status, ID, owner notes and tests).
+The opening marker must be followed by a nonblank line and the block must contain
+at least one top-level `key:` field. The stored file and its download are
 unchanged. Square-bracket IDs beginning `R-`, `AC-`, `D-` or `Q-` are shown as
 compact labels outside code blocks. Mermaid code fences render with the vendored
 Mermaid Tiny 12.4.1 bundle, included inline only for files that contain such a
