@@ -459,6 +459,8 @@ def test_upgrade_from_v12_keeps_existing_exact_project_version(tmp_path):
     )
     before = old.get_drive_version(old_artifact.id, old_artifact.version_id)
     with old._conn(write=True) as db:
+        db.execute("DROP TABLE project_section_order")
+        db.execute("ALTER TABLE artifacts DROP COLUMN sort_order")
         for name in (
             "draft_pin_origins",
             "comment_pin_origins",
