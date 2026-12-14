@@ -224,6 +224,10 @@ def test_markdown_front_matter_parser_keeps_body_and_reads_selected_metadata():
     sources = [
         "---\n---\n# Main\n\n---\n\nAfter\n",
         "---\n\n# Release notes\n\nIntro\n\n---\n\n## Section 2\n",
+        "---\nTitle:\nImportant content\n---\nLater\n",
+        '---\n"title": secret\n---\n# Body\n',
+        "---\n_private: secret\n---\n# Body\n",
+        "---\n\nstatus: draft\n---\n# Body\n",
         "\ufeff---\nid: doc\nstatus: agreed\n"
         'owner_notes: "Context: kept"\ntests:\n'
         "  - tests/a.py::test_a\n---\n# Body\n",
@@ -231,7 +235,8 @@ def test_markdown_front_matter_parser_keeps_body_and_reads_selected_metadata():
         "# No front matter\n",
     ]
     script = (
-        function.group()
+        f"const jsyaml = require({json.dumps(str(pages.STATIC_DIR / 'js-yaml.umd.min.js'))});\n"
+        + function.group()
         + f"\nconst sources = {json.dumps(sources)};\n"
         + "process.stdout.write(JSON.stringify(sources.map(stripFrontMatter)));"
     )
@@ -241,6 +246,10 @@ def test_markdown_front_matter_parser_keeps_body_and_reads_selected_metadata():
     assert json.loads(result.stdout) == [
         {"body": "---\n---\n# Main\n\n---\n\nAfter\n", "metadata": {}},
         {"body": "---\n\n# Release notes\n\nIntro\n\n---\n\n## Section 2\n", "metadata": {}},
+        {"body": "---\nTitle:\nImportant content\n---\nLater\n", "metadata": {}},
+        {"body": "# Body\n", "metadata": {}},
+        {"body": "# Body\n", "metadata": {}},
+        {"body": "# Body\n", "metadata": {"status": "draft"}},
         {
             "body": "# Body\n",
             "metadata": {

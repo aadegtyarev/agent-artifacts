@@ -1356,13 +1356,15 @@ a `<script>` (with `<` escaped, so the text cannot close the tag) together with
 a vendored copy of [marked](https://github.com/markedjs/marked)
 (`src/agent_artifacts/static/marked.umd.js`, v18.1.3, checked against the npm
 package's integrity hash); the viewer's browser renders it in the same sandbox.
+The viewer also includes js-yaml 5.6.0 (`src/agent_artifacts/static/js-yaml.umd.min.js`,
+checked against the npm package's integrity hash) to validate front matter.
 Raw HTML inside the Markdown, event handlers included, is not filtered: it runs
 in the same sandbox with the same limits as an HTML artifact.
 
 A YAML front matter block at the start of the file (`---` through `---` or
 `...`) is replaced by selected metadata (status, ID, owner notes and tests).
-The opening marker must be followed by a nonblank line and the block must contain
-at least one top-level `key:` field. The stored file and its download are
+The block must parse as a YAML mapping. Text that is also a valid YAML mapping
+between these markers is treated as metadata. The stored file and its download are
 unchanged. Square-bracket IDs beginning `R-`, `AC-`, `D-` or `Q-` are shown as
 compact labels outside code blocks. Mermaid code fences render with the vendored
 Mermaid Tiny 12.4.1 bundle, included inline only for files that contain such a

@@ -119,6 +119,7 @@ _env.globals.update(agent_name_pattern=BROWSER_NAME_PATTERN, agent_name_hint=AGE
 
 # Our vendored file, put into a <script> as is.
 _MARKED_JS = Markup((STATIC_DIR / "marked.umd.js").read_text(encoding="utf-8"))  # noqa: S704
+_YAML_JS = Markup((STATIC_DIR / "js-yaml.umd.min.js").read_text(encoding="utf-8"))  # noqa: S704
 # Mermaid Tiny is inserted only into Markdown pages that contain a Mermaid
 # fence. It stays inline so sandboxed artifacts still make no network requests.
 _MERMAID_JS = Markup((STATIC_DIR / "mermaid.tiny.bundle.js").read_text(encoding="utf-8"))  # noqa: S704
@@ -430,6 +431,7 @@ def markdown_page(f: BinaryIO, title: str) -> Page:
     page = _env.get_template("markdown.html").render(
         title=title,
         marked=_MARKED_JS,
+        yaml=_YAML_JS,
         mermaid=_MERMAID_JS if has_mermaid else Markup(""),
         source=Markup(f'"{_HOLE}"'),  # noqa: S704 (our own marker)
         links=Markup(_LINKS_JS),  # noqa: S704 (our own file)
