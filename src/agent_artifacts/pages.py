@@ -7,7 +7,6 @@ from __future__ import annotations
 import codecs
 import hashlib
 import json
-import re
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -441,33 +440,15 @@ def markdown_page(f: BinaryIO, title: str) -> Page:
     return _around((_js_string(t) for t in _text(f)), head, tail), None
 
 
-_FENCE_OPEN = re.compile(rb"^ {0,3}(`{3,}|~{3,})(.*)$")
-_FENCE_CLOSE = re.compile(rb"^ {0,3}(`+|~+)[ \t]*$")
-
-
 def _has_mermaid_fence(f: BinaryIO) -> bool:
-    """Check fences as a stream, so ordinary Markdown pages omit Mermaid's bundle."""
-    fence_char: int | None = None
-    fence_size = 0
-    for raw_line in f:
-        line = raw_line.rstrip(b"\r\n")
-        if fence_char is not None:
-            closing = _FENCE_CLOSE.fullmatch(line)
-            if closing and closing.group(1)[0] == fence_char and len(closing.group(1)) >= fence_size:
-                fence_char = None
-            continue
+    """Conservatively detect possible Mermaid fences in a single streaming pass.
 
-        opening = _FENCE_OPEN.fullmatch(line)
-        if not opening:
-            continue
-        fence = opening.group(1)
-        info = opening.group(2).strip()
-        if fence[0] == ord("`") and b"`" in info:
-            continue
-        if re.match(rb"mermaid(?:[ \t]|$)", info, re.IGNORECASE):
+    False positives only load the bundle unnecessarily; missing a fence breaks
+    rendering. Avoid parsing containers or buffering unclosed front matter.
+    """
+    for raw_line in f:
+        if (b"```" in raw_line or b"~~~" in raw_line) and b"mermaid" in raw_line.lower():
             return True
-        fence_char = fence[0]
-        fence_size = len(fence)
     return False
 
 

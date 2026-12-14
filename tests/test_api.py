@@ -217,6 +217,23 @@ def test_markdown_front_matter_and_mermaid_renderers_are_added_without_changing_
     assert "viewport.tabIndex = 0" in page
 
 
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (b"# Plain\n", False),
+        (b"> ```mermaid\ngraph TD\n", True),
+        (b"- > ~~~MERMAID\ngraph TD\n", True),
+        (b"\xef\xbb\xbf```mermaid\n", True),
+        (b"---\nkey: |\n  ```mermaid\n...\n# Plain\n", True),
+        (b"---\nkey: x\n\n```mermaid\n", True),
+        (b"```text\n```mermaid\n", True),
+        (b"> " * 100000 + b"plain\n", False),
+    ],
+)
+def test_mermaid_bundle_detection_is_conservative(source, expected):
+    assert pages._has_mermaid_fence(io.BytesIO(source)) is expected
+
+
 def test_markdown_front_matter_parser_keeps_body_and_reads_selected_metadata():
     template = (pages.HERE / "templates" / "markdown.html").read_text(encoding="utf-8")
     function = re.search(r"const stripFrontMatter = \(source\) => \{.*?\n\};", template, re.S)
