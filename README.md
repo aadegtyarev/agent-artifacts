@@ -50,8 +50,8 @@ flowchart LR
   `[D-20261213-40]` and `[Q-DS-02]` appear as compact labels.
 - Mermaid code fences render offline in the preview. The bundled Mermaid Tiny
   supports common diagrams such as flowcharts and sequence diagrams; it omits
-  architecture and mind map diagrams. Pages without a Mermaid fence do not
-  include its renderer. Diagrams open fitted to the screen and have zoom
+  architecture and mind map diagrams. A conservative scan loads its renderer
+  for possible Mermaid fences. Diagrams open fitted to the screen and have zoom
   controls. Their palette follows the browser theme, including changes while
   the page is open; keyboard users can focus and scroll a zoomed diagram.
 - [Markdown render check](docs/examples/markdown-render-check.md) exercises
