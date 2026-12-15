@@ -148,7 +148,7 @@ def create_app(
             check_destination=functools.partial(destination_store.check, destination),
         )
 
-    def as_json(a: Artifact) -> dict:
+    def as_json(a: Artifact, agent: str | None = None) -> dict:
         body = {
             "id": a.id,
             "url": f"{config.public_url}/a/{a.id}",
@@ -168,10 +168,12 @@ def create_app(
         }
         if a.version_id is not None:
             body["version_url"] = f"{config.public_url}/a/{a.id}/versions/{a.version_id}"
+        if agent is not None and a.owner != agent:
+            body["agent"] = a.owner  # a peer's file, listed because it is the same account's
         return body
 
-    def project_json(p: Project) -> dict:
-        return {
+    def project_json(p: Project, agent: str | None = None) -> dict:
+        body = {
             "id": p.id,
             "url": f"{config.public_url}/p/{p.id}",
             "title": p.title,
@@ -179,6 +181,9 @@ def create_app(
             "files": p.files,
             "used_bytes": p.used_bytes,
         }
+        if agent is not None and p.owner != agent:
+            body["agent"] = p.owner
+        return body
 
     def linked_subject(owner: str, credential_hash: str) -> str:
         subject = store.accounts.google_subject_for_agent(owner, credential_hash)
@@ -191,9 +196,9 @@ def create_app(
             )
         return subject
 
-    def put_delegated(source, *, owner: str, credential_hash: str, **fields):
+    def put_delegated(source, *, owner: str, credential_hash: str, actor: str | None = None, **fields):
         assert delegated is not None and destination is not None
-        with delegated.open(linked_subject(owner, credential_hash)) as storage:
+        with delegated.open(linked_subject(actor or owner, credential_hash)) as storage:
             if not destination_store.check(destination):
                 storage.validate_folder()
                 destination_store.pin(destination)
@@ -203,14 +208,18 @@ def create_app(
     project_renames = DriveProjectRenames(store)
     moves = DriveMoves(store)
 
-    def move_delegated(artifact_id: str, owner: str, credential_hash: str, changes: dict) -> Artifact | None:
+    def move_delegated(
+        artifact_id: str, owner: str, credential_hash: str, changes: dict, actor: str | None = None
+    ) -> Artifact | None:
         assert delegated is not None
-        with delegated.open(linked_subject(owner, credential_hash)) as storage:
+        with delegated.open(linked_subject(actor or owner, credential_hash)) as storage:
             return moves.move(storage, artifact_id, owner, changes)
 
-    def rename_delegated(artifact_id: str, owner: str, credential_hash: str, title: str) -> Artifact | None:
+    def rename_delegated(
+        artifact_id: str, owner: str, credential_hash: str, title: str, actor: str | None = None
+    ) -> Artifact | None:
         assert delegated is not None
-        subject = linked_subject(owner, credential_hash)
+        subject = linked_subject(actor or owner, credential_hash)
         operation = renames.prepare(artifact_id, owner, title)
         if not isinstance(operation, Rename):
             return operation
@@ -221,7 +230,9 @@ def create_app(
             renames.discard_unsent(operation)
             raise
 
-    def rename_project_delegated(project_id: str, owner: str, credential_hash: str, title: str) -> Project | None:
+    def rename_project_delegated(
+        project_id: str, owner: str, credential_hash: str, title: str, actor: str | None = None
+    ) -> Project | None:
         assert delegated is not None
         operation = project_renames.prepare(project_id, owner, title)
         if not isinstance(operation, ProjectRename):
@@ -229,7 +240,7 @@ def create_app(
         try:
             if config.drive_read_only:
                 raise ApiError(503, "drive_read_only", "Google Drive writes are paused.")
-            with delegated.open(linked_subject(owner, credential_hash)) as storage:
+            with delegated.open(linked_subject(actor or owner, credential_hash)) as storage:
                 return project_renames.execute(storage, operation, owner)
         except (ApiError, DriveConflict, DriveError):
             project_renames.discard_unsent(operation)
@@ -243,7 +254,10 @@ def create_app(
         use_drive: bool,
         if_revision: str | None = None,
         idempotency_key: str | None = None,
+        owner: str | None = None,
     ) -> Response:
+        # ``agent`` is who calls; ``owner`` whose file it is (a peer's, when replacing).
+        owner = owner or agent
         if use_drive and config.drive_read_only:
             return error(503, "drive_read_only", "Google Drive writes are paused.")
         if use_drive and drive is None and delegated is None:
@@ -306,11 +320,11 @@ def create_app(
                     if delegated is None:
                         put = functools.partial(store.put_drive, drive)
                     else:
-                        put = functools.partial(put_delegated, credential_hash=store.agent_key_hash(agent))
+                        put = functools.partial(put_delegated, credential_hash=store.agent_key_hash(agent), actor=agent)
                 artifact = await _stored(
                     put,
                     upload.file,
-                    owner=agent,
+                    owner=owner,
                     name=name,
                     kind=kind.name,
                     size=size,
@@ -386,8 +400,8 @@ def create_app(
                 use_drive=drive is not None or delegated is not None,
                 idempotency_key=idempotency_key,
             )
-        found = await run_in_threadpool(store.list, agent)  # counts comments too
-        return JSONResponse([as_json(a) for a in found])
+        found = await run_in_threadpool(store.list_for_account, agent)  # counts comments too
+        return JSONResponse([as_json(a, agent) for a in found])
 
     async def me(request: Request) -> Response:
         info = await run_in_threadpool(store.agent_info, require_agent(store, request))
@@ -420,9 +434,10 @@ def create_app(
     async def item(request: Request) -> Response:
         agent = require_agent(store, request)
         artifact_id = request.path_params["id"]
+        owner = await run_in_threadpool(store.account_owner, agent, "artifact", artifact_id)
         if request.method == "DELETE":
             try:
-                if await run_in_threadpool(store.delete, artifact_id, owner=agent):
+                if await run_in_threadpool(store.delete, artifact_id, owner=owner):
                     return Response(status_code=204)
             except DriveRetentionBlocked:
                 return error(409, "retention_unresolved", "Drive retention policy is unresolved")
@@ -441,14 +456,14 @@ def create_app(
                 changes["order"] = _sort_order(data["order"])
             try:
                 snapshot = (
-                    await run_in_threadpool(store.get_with_drive, artifact_id, owner=agent)
+                    await run_in_threadpool(store.get_with_drive, artifact_id, owner=owner)
                     if delegated is not None and changes.keys() & {"title", "project"}
                     else None
                 )
                 managed = snapshot[0] if snapshot is not None and snapshot[1] is not None else None
                 moving = managed is not None and "project" in changes and managed.project != changes["project"]
                 if delegated is not None and snapshot is None and "project" in changes:
-                    moving = await run_in_threadpool(store.has_pending_drive_move, artifact_id, owner=agent)
+                    moving = await run_in_threadpool(store.has_pending_drive_move, artifact_id, owner=owner)
                 renaming = managed is not None and "title" in changes and managed.title != changes["title"]
                 if moving or renaming:
                     if "order" in changes:
@@ -463,13 +478,13 @@ def create_app(
                         return error(503, "drive_read_only", "Google Drive writes are paused.")
                     supplied = request.headers["authorization"].partition(" ")[2].strip()
                     if moving:
-                        edited = await _stored(move_delegated, artifact_id, agent, hash_key(supplied), changes)
+                        edited = await _stored(move_delegated, artifact_id, owner, hash_key(supplied), changes, agent)
                     else:
                         edited = await run_in_threadpool(
-                            rename_delegated, artifact_id, agent, hash_key(supplied), changes["title"]
+                            rename_delegated, artifact_id, owner, hash_key(supplied), changes["title"], agent
                         )
                 else:
-                    edited = await _stored(store.edit, artifact_id, owner=agent, changes=changes)
+                    edited = await _stored(store.edit, artifact_id, owner=owner, changes=changes)
             except DriveGrantRequired:
                 return error(
                     403,
@@ -493,14 +508,15 @@ def create_app(
                 return JSONResponse(as_json(edited))
         else:
             # Replacing never moves an existing file to a different provider.
-            snapshot = await run_in_threadpool(store.get_with_drive, artifact_id, owner=agent)
+            snapshot = await run_in_threadpool(store.get_with_drive, artifact_id, owner=owner)
             if snapshot is not None:
-                return await save(request, agent, artifact_id, use_drive=snapshot[1] is not None)
+                return await save(request, agent, artifact_id, use_drive=snapshot[1] is not None, owner=owner)
         return error(404, "not_found", "no such artifact")
 
     async def agent_content(request: Request) -> Response:
         agent = require_agent(store, request)
         artifact_id = request.path_params["id"]
+        owner = await run_in_threadpool(store.account_owner, agent, "artifact", artifact_id)
         if request.method == "PUT":
             headers = request.headers.getlist("if-match")
             if not headers:
@@ -508,13 +524,15 @@ def create_app(
             match = re.fullmatch(r'"([a-f0-9]{32})"', headers[0])
             if len(headers) != 1 or match is None:
                 return error(400, "bad_request", "Expected one quoted artifact revision in If-Match.")
-            snapshot = await run_in_threadpool(store.get_with_drive, artifact_id, owner=agent)
+            snapshot = await run_in_threadpool(store.get_with_drive, artifact_id, owner=owner)
             if snapshot is None:
                 return error(404, "not_found", "no such artifact")
-            return await save(request, agent, artifact_id, use_drive=snapshot[1] is not None, if_revision=match[1])
+            return await save(
+                request, agent, artifact_id, use_drive=snapshot[1] is not None, if_revision=match[1], owner=owner
+            )
 
         try:
-            snapshot = await run_in_threadpool(store.open_owned_content, artifact_id, owner=agent)
+            snapshot = await run_in_threadpool(store.open_owned_content, artifact_id, owner=owner)
         except OSError:
             return error(503, "storage_unavailable", "storage is temporarily unavailable")
         if snapshot is None:
@@ -571,8 +589,8 @@ def create_app(
             data = await json_body(request, {"title"}, {"title"})
             made = await _stored(store.add_project, agent, _title(data["title"]))
             return JSONResponse(project_json(made), status_code=201)
-        found = await run_in_threadpool(store.projects, agent)
-        return JSONResponse([project_json(p) for p in found])
+        found = await run_in_threadpool(store.projects_for_account, agent)
+        return JSONResponse([project_json(p, agent) for p in found])
 
     def project_reviews(project_id: str, owner: str) -> dict[str, dict[str, str]]:
         if not config.review_docs or delegated is None:
@@ -590,9 +608,10 @@ def create_app(
     async def project(request: Request) -> Response:
         agent = require_agent(store, request)
         project_id = request.path_params["id"]
+        owner = await run_in_threadpool(store.account_owner, agent, "project", project_id)
         if request.method == "DELETE":
             try:
-                if await run_in_threadpool(store.delete_project, project_id, owner=agent):
+                if await run_in_threadpool(store.delete_project, project_id, owner=owner):
                     return Response(status_code=204)
             except DeletionPending:
                 return error(409, "deletion_pending", "a file is still within its Undo window")
@@ -603,11 +622,11 @@ def create_app(
             title = _title(data["title"])
             try:
                 if delegated is None:
-                    renamed = await run_in_threadpool(store.rename_project, project_id, owner=agent, title=title)
+                    renamed = await run_in_threadpool(store.rename_project, project_id, owner=owner, title=title)
                 else:
                     supplied = request.headers["authorization"].partition(" ")[2].strip()
                     renamed = await run_in_threadpool(
-                        rename_project_delegated, project_id, agent, hash_key(supplied), title
+                        rename_project_delegated, project_id, owner, hash_key(supplied), title, agent
                     )
             except DriveGrantRequired:
                 return error(
@@ -625,15 +644,15 @@ def create_app(
             if renamed is not None:
                 return JSONResponse(project_json(renamed))
         else:
-            found = await run_in_threadpool(store.project, project_id, owner=agent)
+            found = await run_in_threadpool(store.project, project_id, owner=owner)
             if found is not None:
                 p, files = found
-                review = await run_in_threadpool(project_reviews, project_id, agent)
-                artifacts = [as_json(a) | review.get(a.id, {}) for a in files]
+                review = await run_in_threadpool(project_reviews, project_id, owner)
+                artifacts = [as_json(a, agent) | review.get(a.id, {}) for a in files]
                 saved = await run_in_threadpool(store.project_section_orders, project_id)
                 sections = list(dict.fromkeys(a.section for a in files if a.section is not None))
                 return JSONResponse(
-                    project_json(p)
+                    project_json(p, agent)
                     | {
                         "artifacts": artifacts,
                         "sections": [{"name": name, "order": saved.get(name)} for name in sections],
@@ -647,7 +666,8 @@ def create_app(
         data = await json_body(request, {"section", "order"}, {"section", "order"})
         section = _title(data["section"], "section")
         order = _sort_order(data["order"])
-        result = await run_in_threadpool(store.order_project_section, request.path_params["id"], agent, section, order)
+        owner = await run_in_threadpool(store.account_owner, agent, "project", request.path_params["id"])
+        result = await run_in_threadpool(store.order_project_section, request.path_params["id"], owner, section, order)
         if result is None:
             return error(404, "not_found", "no such project")
         if not result:
@@ -665,13 +685,14 @@ def create_app(
                 since = math.nan
             if not math.isfinite(since):
                 raise ApiError(400, "bad_request", "since must be a number of seconds")
+        owner = await run_in_threadpool(store.account_owner, agent, "project", request.path_params["id"])
         found = await run_in_threadpool(
-            functools.partial(store.agent_summary, request.path_params["id"], owner=agent, since=since)
+            functools.partial(store.agent_summary, request.path_params["id"], owner=owner, since=since)
         )
         if found is None:
             return error(404, "not_found", "no such project")
         now, files = found
-        review = await run_in_threadpool(project_reviews, request.path_params["id"], agent)
+        review = await run_in_threadpool(project_reviews, request.path_params["id"], owner)
         return JSONResponse(
             {
                 "now": now,
