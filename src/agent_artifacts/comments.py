@@ -357,7 +357,7 @@ def comment_routes(
     async def owner_list(request: Request) -> Response:
         agent = require_agent(store, request)
         artifact_id = request.path_params["id"]
-        holder = await run_in_threadpool(store.account_owner, agent, "artifact", artifact_id)
+        owner = await run_in_threadpool(store.account_owner, agent, "artifact", artifact_id)
         if request.method == "POST":
             data = await json_body(request, {"text", "anchor"}, {"text"})
             text = _text(data["text"])
@@ -368,7 +368,7 @@ def comment_routes(
                         artifact_id,
                         text,
                         data.get("anchor"),
-                        owner=holder,
+                        owner=owner,
                         validate_anchor=_anchor,
                     )
                 )
@@ -377,7 +377,7 @@ def comment_routes(
             if comment is None:
                 raise _no_artifact()
             return _answer(_json(comment), 201)
-        found = await run_in_threadpool(store.comments, artifact_id, owner=holder)
+        found = await run_in_threadpool(store.comments, artifact_id, owner=owner)
         if found is None:
             raise _no_artifact()
         updated_at, comments = found
@@ -388,8 +388,8 @@ def comment_routes(
         def pending_reviews() -> dict:
             with store._conn() as db:
                 db.execute("BEGIN")
-                closure = pending_closures(db, holder, artifact_id=artifact_id).get(artifact_id)
-                notes = pending_notes(db, holder, artifact_id=artifact_id).get(artifact_id)
+                closure = pending_closures(db, agent, artifact_id=artifact_id).get(artifact_id)
+                notes = pending_notes(db, agent, artifact_id=artifact_id).get(artifact_id)
                 return {"review_closure": closure} | ({"review_notes": notes} if notes is not None else {})
 
         review = await run_in_threadpool(pending_reviews) if versioned_reviews else {"review_closure": None}

@@ -132,3 +132,62 @@ def test_other_accounts_and_unlinked_agents_see_nothing(env):
     loner = store.add_agent("loner")
     assert client.get("/api/v1/artifacts", headers=auth(loner)).json() == []
     assert store.account_peers("loner") == ["loner"]
+
+
+def test_listings_mix_own_and_peer_items_oldest_first(env):
+    client, store, keys = env
+    later = store.clock
+    project_pc, art_pc = make(client, keys["pc"])
+    store.clock = lambda: later() + 10
+    project_laptop, art_laptop = make(client, keys["laptop"])
+    for me, mirror in (("laptop", ("pc", None)), ("pc", (None, "laptop"))):
+        arts = client.get("/api/v1/artifacts", headers=auth(keys[me])).json()
+        assert [(a["id"], a.get("agent")) for a in arts] == [
+            (art_pc["id"], mirror[0]),
+            (art_laptop["id"], mirror[1]),
+        ]
+        projects = client.get("/api/v1/projects", headers=auth(keys[me])).json()
+        assert [(p["id"], p.get("agent")) for p in projects] == [
+            (project_pc["id"], mirror[0]),
+            (project_laptop["id"], mirror[1]),
+        ]
+
+
+def test_files_go_into_the_project_owners_project_and_never_across_owners(env):
+    client, store, keys = env
+    project, art = make(client, keys["pc"])
+    h = auth(keys["laptop"])
+    up = client.post(
+        "/api/v1/artifacts", headers=h, data={"project": project["id"]}, files={"file": ("b.txt", b"from laptop")}
+    )
+    assert up.status_code == 201 and up.json()["agent"] == "pc" and up.json()["project"] == project["id"]
+    assert store.get(up.json()["id"]).owner == "pc"
+    own = client.post("/api/v1/artifacts", headers=h, files={"file": ("c.txt", b"mine")}).json()
+    other = client.post("/api/v1/projects", headers=h, json={"title": "Laptop's"}).json()
+    moved = client.patch(f"/api/v1/artifacts/{own['id']}", headers=h, json={"project": project["id"]})
+    assert moved.status_code == 409 and moved.json()["error"] == "project_owner_mismatch"
+    crossed = client.patch(f"/api/v1/artifacts/{art['id']}", headers=h, json={"project": other["id"]})
+    assert crossed.status_code == 409
+    assert client.patch(f"/api/v1/artifacts/{own['id']}", headers=h, json={"project": other["id"]}).status_code == 200
+    stranger = auth(keys["stranger"])
+    refused = client.post(
+        "/api/v1/artifacts", headers=stranger, data={"project": project["id"]}, files={"file": ("d.txt", b"x")}
+    )
+    assert refused.status_code == 404
+
+
+def test_peer_orders_a_section_of_another_agents_project(env):
+    client, _, keys = env
+    project = client.post("/api/v1/projects", headers=auth(keys["pc"]), json={"title": "Spec"}).json()
+    client.post(
+        "/api/v1/artifacts",
+        headers=auth(keys["pc"]),
+        data={"project": project["id"], "section": "Docs"},
+        files={"file": ("a.txt", b"hello")},
+    )
+    url = f"/api/v1/projects/{project['id']}/sections/order"
+    body = {"section": "Docs", "order": 3}
+    assert client.put(url, headers=auth(keys["laptop"]), json=body).status_code == 200
+    assert client.put(url, headers=auth(keys["stranger"]), json=body).status_code == 404
+    detail = client.get(f"/api/v1/projects/{project['id']}", headers=auth(keys["pc"])).json()
+    assert detail["sections"] == [{"name": "Docs", "order": 3}]

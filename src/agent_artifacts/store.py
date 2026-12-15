@@ -1047,8 +1047,10 @@ class Store:
         """Whose item ``item_id`` is, for ``agent`` acting on it: ``agent``
         itself, or the peer of the same account that owns it (``kind`` is
         "artifact" or "project"). Falls back to ``agent``, so an unrelated id
-        stays a plain not-found. Callers pass the result as ``owner`` to read,
-        replace, edit or rename; deleting and commenting keep ``owner=agent``."""
+        stays a plain not-found. Agent-API routes pass the result as ``owner`` to
+        every owner-checked call on that item; ``agent`` stays the caller (the
+        Drive subject, idempotency keys, review requests, which are the
+        caller's own)."""
         sql = {
             "artifact": "SELECT owner FROM visible_artifacts WHERE id = ?",
             "project": "SELECT owner FROM visible_projects WHERE id = ?",

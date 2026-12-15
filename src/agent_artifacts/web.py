@@ -196,9 +196,9 @@ def create_app(
             )
         return subject
 
-    def put_delegated(source, *, owner: str, credential_hash: str, actor: str | None = None, **fields):
+    def put_delegated(source, *, owner: str, credential_hash: str, actor: str, **fields):
         assert delegated is not None and destination is not None
-        with delegated.open(linked_subject(actor or owner, credential_hash)) as storage:
+        with delegated.open(linked_subject(actor, credential_hash)) as storage:
             if not destination_store.check(destination):
                 storage.validate_folder()
                 destination_store.pin(destination)
@@ -209,17 +209,15 @@ def create_app(
     moves = DriveMoves(store)
 
     def move_delegated(
-        artifact_id: str, owner: str, credential_hash: str, changes: dict, actor: str | None = None
+        artifact_id: str, owner: str, credential_hash: str, changes: dict, actor: str
     ) -> Artifact | None:
         assert delegated is not None
-        with delegated.open(linked_subject(actor or owner, credential_hash)) as storage:
+        with delegated.open(linked_subject(actor, credential_hash)) as storage:
             return moves.move(storage, artifact_id, owner, changes)
 
-    def rename_delegated(
-        artifact_id: str, owner: str, credential_hash: str, title: str, actor: str | None = None
-    ) -> Artifact | None:
+    def rename_delegated(artifact_id: str, owner: str, credential_hash: str, title: str, actor: str) -> Artifact | None:
         assert delegated is not None
-        subject = linked_subject(actor or owner, credential_hash)
+        subject = linked_subject(actor, credential_hash)
         operation = renames.prepare(artifact_id, owner, title)
         if not isinstance(operation, Rename):
             return operation
@@ -231,7 +229,7 @@ def create_app(
             raise
 
     def rename_project_delegated(
-        project_id: str, owner: str, credential_hash: str, title: str, actor: str | None = None
+        project_id: str, owner: str, credential_hash: str, title: str, actor: str
     ) -> Project | None:
         assert delegated is not None
         operation = project_renames.prepare(project_id, owner, title)
@@ -240,7 +238,7 @@ def create_app(
         try:
             if config.drive_read_only:
                 raise ApiError(503, "drive_read_only", "Google Drive writes are paused.")
-            with delegated.open(linked_subject(actor or owner, credential_hash)) as storage:
+            with delegated.open(linked_subject(actor, credential_hash)) as storage:
                 return project_renames.execute(storage, operation, owner)
         except (ApiError, DriveConflict, DriveError):
             project_renames.discard_unsent(operation)
@@ -283,6 +281,13 @@ def create_app(
             title = None if title_field is None else _title(title_field)
             project_field, section_field = form.get("project"), form.get("section")
             project = None if project_field is None else _project_id(project_field)
+            if project is not None:
+                # A file lives with its project's owner; across agents of one account that is the peer.
+                project_owner = await run_in_threadpool(store.account_owner, agent, "project", project)
+                if artifact_id is None:
+                    owner = project_owner
+                elif project_owner != owner:
+                    return error(409, "project_owner_mismatch", "a file can only move into a project of its own owner")
             section = None if section_field is None else _title(section_field, "section")
             name_field = form.get("name")
             raw_name = name_field if isinstance(name_field, str) and name_field else upload.filename
@@ -307,7 +312,8 @@ def create_app(
                     if seen[0] != fingerprint:
                         return error(409, "idempotency_key_reused", "this Idempotency-Key was used for another request")
                     if seen[1] is not None:  # the first request is done: answer as it did
-                        first = await run_in_threadpool(store.get, seen[1], owner=agent)
+                        first_owner = await run_in_threadpool(store.account_owner, agent, "artifact", seen[1])
+                        first = await run_in_threadpool(store.get, seen[1], owner=first_owner)
                         if first is None:
                             return error(404, "not_found", "no such artifact")
                         return JSONResponse(as_json(first), status_code=201)
@@ -380,7 +386,7 @@ def create_app(
             await form.close()
         if artifact is None:
             return error(404, "not_found", "no such artifact")
-        return JSONResponse(as_json(artifact), status_code=200 if artifact_id else 201)
+        return JSONResponse(as_json(artifact, agent), status_code=200 if artifact_id else 201)
 
     async def collection(request: Request) -> Response:
         agent = require_agent(store, request)
@@ -452,6 +458,10 @@ def create_app(
             if "section" in data:
                 v = data["section"]
                 changes["section"] = None if v is None else _title(v, "section")
+            if changes.get("project") is not None:
+                target = await run_in_threadpool(store.account_owner, agent, "project", changes["project"])
+                if target != owner:
+                    return error(409, "project_owner_mismatch", "a file can only move into a project of its own owner")
             if "order" in data:
                 changes["order"] = _sort_order(data["order"])
             try:
@@ -505,7 +515,7 @@ def create_app(
                     "Drive rename or placement is unresolved. Do not repeat it with different input.",
                 )
             if edited is not None:
-                return JSONResponse(as_json(edited))
+                return JSONResponse(as_json(edited, agent))
         else:
             # Replacing never moves an existing file to a different provider.
             snapshot = await run_in_threadpool(store.get_with_drive, artifact_id, owner=owner)
@@ -642,12 +652,12 @@ def create_app(
             except DriveConflict:
                 return error(409, "storage_conflict", "Drive project rename is unavailable or unresolved.")
             if renamed is not None:
-                return JSONResponse(project_json(renamed))
+                return JSONResponse(project_json(renamed, agent))
         else:
             found = await run_in_threadpool(store.project, project_id, owner=owner)
             if found is not None:
                 p, files = found
-                review = await run_in_threadpool(project_reviews, project_id, owner)
+                review = await run_in_threadpool(project_reviews, project_id, agent)
                 artifacts = [as_json(a, agent) | review.get(a.id, {}) for a in files]
                 saved = await run_in_threadpool(store.project_section_orders, project_id)
                 sections = list(dict.fromkeys(a.section for a in files if a.section is not None))
@@ -692,7 +702,7 @@ def create_app(
         if found is None:
             return error(404, "not_found", "no such project")
         now, files = found
-        review = await run_in_threadpool(project_reviews, request.path_params["id"], owner)
+        review = await run_in_threadpool(project_reviews, request.path_params["id"], agent)
         return JSONResponse(
             {
                 "now": now,
