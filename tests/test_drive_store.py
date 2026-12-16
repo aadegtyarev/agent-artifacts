@@ -9,7 +9,6 @@ from contextlib import contextmanager
 
 import pytest
 
-from agent_artifacts import store as store_module
 from agent_artifacts.drive_storage import DriveAccessError, DriveRevision, DriveTransientError
 from agent_artifacts.store import (
     DriveArtifactError,
@@ -207,17 +206,15 @@ def test_drive_files_take_no_space_on_the_server(setup):
     assert put(store, drive, b"more").expires_at is None
 
 
-def test_upgrade_keeps_live_drive_files_and_leaves_expired_ones_gone(tmp_path, monkeypatch):
+def test_start_drops_the_lifetimes_an_older_release_gave_and_leaves_expired_files_gone(tmp_path):
     now = time.time()
-    with monkeypatch.context() as before:
-        before.setattr(store_module, "_MIGRATIONS", store_module._MIGRATIONS[:27])
-        store = Store(tmp_path, max_total_bytes=1000)
-        store.add_agent("alice")
-        drive = FakeDrive()
-        live, expired = put(store, drive, b"live"), put(store, drive, b"gone")
-        disk = store.put(io.BytesIO(b"disk"), owner="alice", name="d.txt", kind="txt", size=4)
-        expire(store, live.id, now + 3600)
-        expire(store, expired.id, now - 1)
+    store = Store(tmp_path, max_total_bytes=1000)
+    store.add_agent("alice")
+    drive = FakeDrive()
+    live, expired = put(store, drive, b"live"), put(store, drive, b"gone")
+    disk = store.put(io.BytesIO(b"disk"), owner="alice", name="d.txt", kind="txt", size=4)
+    expire(store, live.id, now + 3600)
+    expire(store, expired.id, now - 1)
     store = Store(tmp_path, max_total_bytes=1000)
     assert store.get(live.id).expires_at is None
     assert store.get(expired.id) is None
@@ -345,7 +342,7 @@ def test_changes_during_spooling_cause_no_remote_mutation(setup, change):
             kind="txt",
             size=3,
             artifact_id=art.id,
-            project=project.id if change == "project" else None,
+            project=project.id,
         )
 
     if change in ("expiry", "owner"):
@@ -377,7 +374,7 @@ def test_create_changes_during_spooling_create_no_remote_file(setup, change):
             name="a",
             kind="txt",
             size=3,
-            project=project.id if change == "project" else None,
+            project=project.id,
         )
     assert drive.files == {}
 

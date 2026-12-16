@@ -16,8 +16,7 @@ skill and its `artifacts_cli.py` command.
 3. The agent uploads a screenshot, a Markdown note, a PDF or a zip of results.
    The person views the first three in the browser and downloads the zip.
 4. The person forwards the link to a colleague, who opens it without any login.
-5. Two days later the file is gone. The link shows "expired or not found". A
-   file kept in Google Drive stays.
+5. Two days later the file is gone. The link shows "expired or not found".
 6. The agent uploads a mockup. The person and colleagues click spots on it and
    leave comments there, then finish the review and send it to the agent.
    The agent takes the comments, reads the spot each one points at, fixes the
@@ -90,7 +89,7 @@ owner's own key.
 | Call | Purpose | Answer |
 | --- | --- | --- |
 | `POST /api/v1/artifacts` | upload; multipart field `file`, optional fields `name`, `title`, `project` and `section`; optional `Idempotency-Key` header | `201` + artifact JSON, `409 idempotency_key_reused` or `idempotency_in_progress` |
-| `PUT /api/v1/artifacts/{id}` | replace the file, same fields; resets the lifetime; the type may change | `200` + artifact JSON |
+| `PUT /api/v1/artifacts/{id}` | replace the file, same fields; starts its lifetime again, if it has one; the type may change | `200` + artifact JSON |
 | `GET /api/v1/artifacts/{id}/content` | the exact current file with its original name and `X-Artifact-Revision` | `200` + original bytes |
 | `PUT /api/v1/artifacts/{id}/content` | replace with the same multipart fields and a quoted `If-Match` revision from the download | `200` + artifact JSON, `412 revision_conflict` if the revision changed |
 | `PATCH /api/v1/artifacts/{id}` | any of `{"title", "project", "section", "order"}`, without uploading again | `200` + artifact JSON |
@@ -165,8 +164,9 @@ artifact ID, Drive file, exact revisions, comments and mapped review Doc
 stay the same. Do not unfile a file with retained review evidence or a Doc.
 If the move is unresolved, retry only the identical request. The project
 changes in SQLite only after the Drive objects reach the verified target.
-A file that expired before 0.13.0 may complete an already journaled move by its
-owner, but its browser URL stays expired until completion. See the
+A file that expired while files in Google Drive still had a lifetime may
+complete an already journaled move by its owner, but its browser URL stays
+expired until completion. See the
 [Drive move plan](plans/workspace-drive-move.md).
 
 Artifact JSON:
@@ -191,7 +191,8 @@ Artifact JSON:
 ```
 
 `expires_at` is `null` for a file in a project and for a file kept in Google
-Drive.
+Drive. The service cannot delete a file in Google Drive yet: `DELETE` of it, or
+of a project that holds one, answers `409 retention_unresolved`.
 
 Errors are `{"error": "<code>", "message": "<text>"}` with codes
 `bad_request`, `unauthorized`, `not_found`, `too_large`, `unsupported_type`,
@@ -223,8 +224,9 @@ only, at most 16 KB, with `Content-Length`.
 A project groups one agent's files under a title. Files in a project have no
 lifetime: they stay until the agent deletes them or the project. They count
 toward the agent's quota and the total limit like any other file, and those
-limits are what bounds them. Files kept in Google Drive have neither a lifetime
-nor a limit here, in a project or not: only the space of the Drive bounds them.
+limits are what bounds them. Files kept in Google Drive have no lifetime and
+count toward neither, in a project or not: only the space of the Drive bounds
+their total size.
 
 | Call | Purpose | Answer |
 | --- | --- | --- |
@@ -243,6 +245,9 @@ Project JSON:
  "title": "Landing redesign", "created_at": "2026-11-20T10:00:00Z",
  "files": 6, "used_bytes": 3145728}
 ```
+
+`used_bytes` of a project is the size of all its files, those in Google Drive
+included, unlike `used_bytes` of an [agent](#admin-calls).
 
 The summary lists every file of the project in the order added: `waiting`
 counts its open comments with `agent` `waiting`, `accepted` those resolved
@@ -348,7 +353,9 @@ User JSON, the same in `/api/v1/me`:
 
 `used_bytes` is the space on the server, which the quota bounds: files in Google
 Drive are counted in `files` only. When uploads go to Google Drive,
-`quota_bytes` in `/api/v1/me` is `null`.
+`quota_bytes` in `/api/v1/me` is `null`. A file uploaded to the server's disk
+before stays there when replaced, with its lifetime, the quota and the total
+limit.
 
 `/api/v1/me` adds `limits`, read from the same settings the upload checks
 use: `ttl_seconds` (lifetime of a file outside a project; `null` when uploads
@@ -1460,9 +1467,10 @@ missing from `files/` (a database restored without them), with their
 comments; more than 5 missing at once is taken for a missing folder, and
 then none is removed and an error is logged. A file in a project has no expiry
 (`NULL` in the database, which every live-file query treats as live). Files
-in projects and in Google Drive never expire, so over time the total limit, not the lifetime,
+in projects never expire, so over time the total limit, not the lifetime,
 decides how much is kept; an admin watches `stats` and raises the limits if
-needed.
+needed. Files in Google Drive have no expiry either, but the total limit and
+`stats` leave their size out.
 
 ## Deployment
 
@@ -1539,8 +1547,8 @@ teaches:
   the old one should stay, for example to compare variants;
 - for a job with several files, a project: one project per job, a title and
   a section for every file, and the project's `url` as the link to give;
-- that a file outside a project expires, and a project file stays until
-  deleted;
+- that a file outside a project expires, unless it is kept in Google Drive,
+  and a project file stays until deleted;
 - HTML must be one self-contained file: inline CSS and JS, images as `data:`
   URIs, no CDN or web fonts, internal navigation by `#anchor`, no
   `localStorage`;

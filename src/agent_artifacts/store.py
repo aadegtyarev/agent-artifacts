@@ -423,14 +423,6 @@ def _migrate_to_v27(db: sqlite3.Connection) -> None:
     )
 
 
-def _migrate_to_v28(db: sqlite3.Connection) -> None:
-    """Files kept in Google Drive no longer expire; those that already did stay gone."""
-    db.execute(
-        "UPDATE artifacts SET expires_at = NULL WHERE expires_at > CAST(strftime('%s', 'now') AS REAL) "
-        "AND id IN (SELECT artifact_id FROM drive_refs)"
-    )
-
-
 def _repair_comment_seq(db: sqlite3.Connection) -> None:
     """A counter behind its comments (added to a database that had comments,
     or comments written by an older version after a rollback) would hand out
@@ -439,6 +431,15 @@ def _repair_comment_seq(db: sqlite3.Connection) -> None:
     db.execute(
         f"UPDATE artifacts SET comment_seq = {last} "  # noqa: S608 (a constant)
         f"WHERE comment_seq < COALESCE({last}, 0)"
+    )
+
+
+def _drop_drive_lifetimes(db: sqlite3.Connection) -> None:
+    """Files in Google Drive have no lifetime; 0.12.2 and older gave them one,
+    also after a rollback. Those whose lifetime has ended stay gone."""
+    db.execute(
+        "UPDATE artifacts SET expires_at = NULL WHERE expires_at > ? AND id IN (SELECT artifact_id FROM drive_refs)",
+        (time.time(),),
     )
 
 
@@ -473,7 +474,6 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v25,
     _migrate_to_v26,
     _migrate_to_v27,
-    _migrate_to_v28,
 )
 
 
@@ -494,6 +494,7 @@ def _migrate(db: sqlite3.Connection) -> None:
                     )
                 else:
                     _repair_comment_seq(db)
+                    _drop_drive_lifetimes(db)
                 db.execute("COMMIT")
                 return
             # Already at version 1 without the number: only stamped, so its

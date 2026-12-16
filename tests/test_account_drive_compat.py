@@ -53,7 +53,8 @@ def test_disk_undo_keeps_its_space_but_does_not_stop_drive_uploads(workspace):
 
 
 def test_me_says_that_drive_uploads_have_no_lifetime_and_no_quota(workspace):
-    browser, _, _, agent, _ = workspace
+    browser, store, _, agent, _ = workspace
+    store.set_settings(user_quota_bytes=1000)
     me = browser.get("/api/v1/me", headers=agent).json()
     assert me["limits"]["ttl_seconds"] is None and me["quota_bytes"] is None
 
@@ -97,6 +98,7 @@ def test_upgrade_keeps_a_pending_cabinet_deletion(tmp_path, monkeypatch):
     migrations = store_module._MIGRATIONS
     with monkeypatch.context() as account_only:
         account_only.setattr(store_module, "_MIGRATIONS", migrations[:8])
+        account_only.setattr(store_module, "_drop_drive_lifetimes", lambda db: None)  # no Drive tables yet
         old = Store(tmp_path, max_total_bytes=30, clock=lambda: 100)
         _, account, owner = claim(old, "owner")
         artifact_id = "a" * 22

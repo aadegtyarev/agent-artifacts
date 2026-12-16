@@ -70,7 +70,8 @@ USAGE = """usage: artifacts_cli.py <command> [args]
   set ID [--title TEXT] [--project ID|none] [--section TEXT|none] [--order INTEGER|none]
                             change a file's details without uploading it
                             again; none takes it out of its project (a new
-                            lifetime starts) or clears the section or order
+                            lifetime starts, except in Google Drive) or clears
+                            the section or order
   project-new TITLE         a new project; prints its JSON (id, url)
   projects                  your projects and those of your account's other
                             agents (agent: the owner), with files and used_bytes

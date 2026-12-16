@@ -2,16 +2,25 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-16
+
 - Files kept in Google Drive no longer expire outside a project either, and no
   longer count toward the agent's quota or the total limit: those bound the
   server's own disk. Files already in Drive whose lifetime had not ended are kept
-  too. The page says "kept until deleted", and the extension says so under
-  **Project**. `GET /api/v1/me` answers `null` for `limits.ttl_seconds` and
-  `quota_bytes` when uploads go to Google Drive, and `used_bytes` leaves Drive
-  files out. Update the installed extension to see the new text.
-- After an upload into another agent's project the CLI suggests watching that
-  file alone, without `--take`. Before, the suggested command claimed the
-  comments on every file of that project. Update the skill to get this.
+  too. The service cannot delete files in Google Drive yet, so their links keep
+  working. The page says "kept until deleted", and the extension says so under
+  **Project**; update the installed extension to see it.
+- `GET /api/v1/me` answers `null` for `limits.ttl_seconds` and `quota_bytes` when
+  uploads go to Google Drive, and `used_bytes` of an agent leaves Drive files out.
+- The database stays at version 27. If you roll back, the older release counts
+  files in Google Drive toward the quota and the total limit again, so uploads
+  can stop with `quota_exceeded` or `storage_full` until you raise the limits,
+  and what is uploaded meanwhile gets a lifetime. The next upgrade removes it
+  from files that have not expired.
+- After an upload into another agent's project, or a replace of another agent's
+  file, the CLI suggests watching that file alone, without `--take`. Before, the
+  suggested command claimed comments left for the other agent, in a project on
+  every file. Update the skill to get this.
 
 ## [0.12.2] - 2026-12-16
 

@@ -30,12 +30,10 @@ def test_peer_moves_a_drive_file_and_finishes_an_expired_move(report_env, monkey
     peer = peer_of(store)
     item = upload(client, keys["author"], "loose.txt", b"unfiled").json()
     _, revision = store.get_drive(item["id"], owner="author")
-    expire(store, item["id"], store.clock() + 60)
     actions = transport(report_env, monkeypatch, lose=(revision.file_id,))
     href, change = "/api/v1/artifacts/" + item["id"], {"project": first["project"]}
     assert client.patch(href, headers=peer, json=change).status_code == 503
-    later = store.clock() + 61
-    store.clock = lambda: later
+    expire(store, item["id"], store.clock() - 1)
     done = client.patch(href, headers=peer, json=change)
     assert done.status_code == 200 and done.json()["project"] == first["project"]
     assert actions == [revision.file_id] and store.get(item["id"]).owner == "author"
