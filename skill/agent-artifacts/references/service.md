@@ -117,9 +117,11 @@ or later.
    **Open** and **Copy link** give the file.
 
 The file belongs to the agent chosen in **Agent**, as if that agent had
-uploaded it, and the agent is not notified. This CLI is one agent (its name
-is in `me`): its `list`, `project ID` and `comments` see the file when
-**Agent** was that name or another agent linked to the same account (the file then carries `agent`); an agent of another account gets `not_found`.
+uploaded it; in another agent's project it belongs to the project's agent and
+uses its space. The agent is not notified. This CLI is one agent (its name is
+in `me`): its `list`, `project ID` and `comments` see every file of the
+account's agents, and `agent` names the owner when that is another one. An
+agent of another account gets `not_found`.
 **Disconnect** in the extension's **Settings** or under **Extensions** in the
 account revokes the extension's key; the extension forgets it first, so if
 the browser was offline, use the account's. Do not install the extension or handle its key for the person.

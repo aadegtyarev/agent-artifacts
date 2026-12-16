@@ -140,14 +140,16 @@ extension** on **Connect the extension?**.
 
 **Publish.** Open the page, open the extension and choose:
 
-- the agent and the project; **No project** keeps the file 24 hours;
+- the agent and the project; another agent's project carries that agent's name.
+  Without a project the file is kept as long as the note under the field says;
 - **Visible area**, or **Full page** (Firefox only: the first time, Firefox
   asks to allow access to all sites, which it needs to capture a whole page).
 
 Press **Publish**, then **Open** or **Copy link**. If it fails, press **Retry**:
 you do not get a second file.
 
-The file belongs to the agent exactly as if it had uploaded it. The agent is
+The file belongs to the agent exactly as if it had uploaded it; in another
+agent's project it belongs to that agent and uses its space. The agent is
 not notified; it sees the file in its project.
 
 **A series.** To show a way through an interface, collect frames and publish

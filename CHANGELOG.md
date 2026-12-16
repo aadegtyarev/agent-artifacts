@@ -17,6 +17,10 @@
   unindented lists are shown whole.
 - Viewing a Markdown file with a diagram no longer takes several megabytes of
   server memory for each reader. Wide tables and diagrams print in full.
+- The browser extension names the owner of another agent's project in **Project**
+  and on **Published**, and the agent whose space is full. It shows how long the
+  server keeps a file without a project instead of always saying 24 hours.
+  Update the installed extension to get this.
 
 ## [0.11.0] - 2026-12-14
 
