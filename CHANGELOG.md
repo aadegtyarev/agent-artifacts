@@ -14,6 +14,10 @@
 - A comment on a line of front matter says "spot not found" instead of pointing
   at another paragraph.
 - Checks in front matter written without dashes are shown.
+- In the browser extension, typing goes on in the same field when the projects of
+  the chosen agent come late; before, the letters could choose another agent. The
+  series tab no longer says that the extension is not connected while it reads
+  the account. Update the installed extension to get this.
 
 ## [0.12.1] - 2026-12-16
 

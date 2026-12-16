@@ -707,7 +707,8 @@ series** is disabled. A failure on the way is the popup's red line, and
 **Retry** replaces **Publish series** until the series or a choice changes; a refusal that a Retry would only repeat
 (the agent's space or the server full, the agent or the project gone) is the
 red line with its own next step and no **Retry**. A change of **Agent** waits for
-its projects as in the popup. While publishing, the frames
+its projects as in the popup; while the account is read, **Agent** waits too.
+While publishing, the frames
 cannot be moved, captioned or removed, and an **Undo** still on screen goes.
 ✕ and **Clear series** act at once, with the [toast](#toast)'s **Undo**
 ("Frame N removed", "Series cleared · N frames"). After ✕ focus goes to the
