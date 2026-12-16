@@ -561,7 +561,8 @@ the person presses **Restore account**.
 Under **Agent keys**, show the agent label, not its credential. **Add an
 agent** opens one panel; it is already open in an account with no agents. The
 **New agent** and **Existing agent** choices stay in place as the fields
-change. Prefill a free name that the person can edit; spaces in it, with any
+change. Above the name, **New agent** says "The agent will be able to read,
+change and delete every file and project of the account." Prefill a free name that the person can edit; spaces in it, with any
 hyphens next to them, become one hyphen. A refused or taken name is the
 [field note](#text-fields) under the name. A full account is said in the
 panel's status line, or at the top of the page without scripts. Refusals of
@@ -572,14 +573,16 @@ panel's status line, or at the top of the page without scripts. Refusals of
 A link from an existing agent opens the code form directly. Check a complete
 code in place; **Continue** is only the form fallback when the script is not
 available. **Link agent** confirms the named agent, the account and the files
-and projects that will join it. Editing the code clears the preview; a failed
+and projects that will join it, and says that the linked agent and the
+account's other agents get full access to each other's files and projects. Editing the code clears the preview; a failed
 request can be retried. No second sign-in or new key is part of this path.
 
 **Connect an agent?** is where an agent's helper on the person's computer
 asks for a key. It uses the `.join` column of the revoke page: the signed-in
 email, the **Agent name** field prefilled as in **Create key**, the primary
-**Connect agent** and a **Cancel** link. Say that the key goes to the agent
-and is not shown, and where to revoke it. The page has one field and one
+**Connect agent** and a **Cancel** link. Say that the agent will be able to
+read, change and delete every file and project of the account, that the key
+goes to the agent and is not shown, and where to revoke it. The page has one field and one
 action, so every answer of the server (a refused or taken name, a changed
 request, too many waiting connections, a full account) is the
 [field note](#text-fields) under the name, which keeps the name as checked and

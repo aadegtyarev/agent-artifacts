@@ -58,7 +58,8 @@ different key, the old file is kept next to it as `env.bak-<date>-<time>`.
 
 If you have an account on the service, you can skip the key: `login`
 opens **Connect an agent?** in your browser, you sign in if asked and press
-**Connect agent**, and it saves a new key the same way:
+**Connect agent**, and it saves a new key the same way. Every agent of your
+account can read, change and delete all files and projects of the account:
 
 ```bash
 uv run ~/.claude/skills/agent-artifacts/scripts/artifacts_cli.py login https://art.example.org

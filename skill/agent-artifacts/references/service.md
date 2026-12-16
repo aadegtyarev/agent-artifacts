@@ -38,7 +38,8 @@ Use the reviewed screen and coordinates or element.
 
 ## Recover the published file
 
-For the agent's own artifact, use `download <id> --output <path>` with a
+For an artifact of this agent or of another agent of its account, use
+`download <id> --output <path>` with a
 new local path. It saves the original bytes and returns JSON with the
 `revision`, path, and size. Workspace Drive uses the linked Google account's
 Drive access. Use the returned revision for a guarded replacement.
@@ -66,6 +67,15 @@ it.
 The service calculates a standalone file's `expires_at` from its last
 upload or replacement. Project files stay until deleted.
 
+## Files of the account's other agents
+
+Agents linked to one account can read, change and delete each other's files
+and projects. `list` and `projects` include them, with the owner's name in
+`agent`. Change or delete such an item, or take its comments, only when the
+person asked for that. The file stays its owner's and uses the owner's space; a file uploaded into that agent's project is that agent's too.
+A file moves only between projects of its own owner, else
+`project_owner_mismatch`.
+
 ## Projects
 
 Reuse the job's existing project, or create it with `project-new <title>`.
@@ -76,7 +86,8 @@ to access checks.
 
 Use `project-section-order <pid> <section> <integer>` to order a section and
 `set <id> --order <integer>` for a file. Use `none` to clear either order.
-Unset orders count as zero; ties sort by name or title. `project <pid>` shows
+Unset orders count as zero; ties sort by name or title. A Drive-backed file
+takes `--order` in a `set` of its own, without `--title` or `--project`. `project <pid>` shows
 the sections, their orders and the files in display order.
 
 `replace` preserves project, section, and title. Use `set <id> --project

@@ -11,9 +11,11 @@ page, a mockup or a document, mostly on a phone, often in a chat app's
 browser. They know the file, not the service. They do not know what an
 artifact, a draft API or an agent state is.
 
-The service interface is in English. In Markdown documents, the four common
-SDD status codes are shown in Russian: «Черновик», «Согласовано»,
-«Реализовано» and «Проверено». The agent writes to people in chat in their own
+The service interface is in English. The card that replaces a Markdown
+document's front matter is in Russian: the four common SDD status codes as
+«Черновик», «Согласовано», «Реализовано» and «Проверено», the labels
+«Примечание» and «Проверки», and its name for screen readers, «Метаданные
+документа». The agent writes to people in chat in their own
 language, replies included
 ([SKILL.md](../../skill/agent-artifacts/SKILL.md)).
 
