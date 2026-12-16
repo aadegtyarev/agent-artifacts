@@ -638,7 +638,11 @@ series has frames, **Series · N frames**.
 
 On **Publish screenshot**, the [segmented control](#segmented-control)
 **Visible area** / **Full page** sits above a short preview, then **Agent**,
-**Project**, **Title** and the primary **Publish**. In Chrome **Full page** is
+**Project**, **Title** and the primary **Publish**. **Project** lists the
+projects of every agent of the account, another agent's as "TITLE · AGENT", and
+**No project**, whose field note gives the server's lifetime: "Without a project
+the file is kept 48 hours." **Published** names the agent that owns the file: the
+project's. In Chrome **Full page** is
 disabled and a caption below the control says why. In Firefox, until the
 extension has access to all sites, the caption says that **Full page** asks for
 it once; the first **Full page** asks the browser, and a refusal keeps
@@ -706,8 +710,8 @@ Without a connection the panel says to open the extension from the toolbar and
 connect; the series is kept. A connection made, ended or moved to another server
 in another window shows at once.
 
-**Published** stands alone in the middle (at most 420 px): the agent and the
-project, the link, **Open** and **Copy link**, and "The agent was not notified.
+**Published** stands alone in the middle (at most 420 px): the agent that owns
+the file and the project, the link, **Open** and **Copy link**, and "The agent was not notified.
 It sees the file in its project. The series was cleared from this browser:
 frames you add start a new one." Publishing removes only the frames it sent:
 frames added meanwhile stay, under the frames' column, with the form below
