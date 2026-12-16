@@ -296,7 +296,9 @@ def test_markdown_front_matter_parser_keeps_body_and_reads_selected_metadata():
     node = shutil.which("node")
     assert node, "Node.js is installed in Dockerfile.ci for browser-related checks"
     result = subprocess.run([node, "-e", script], capture_output=True, check=True, text=True)  # noqa: S603
-    assert json.loads(result.stdout) == [
+    parsed = json.loads(result.stdout)
+    assert [p.pop("front") + p["body"] for p in parsed] == [s.removeprefix("\ufeff") for s in sources]
+    assert parsed == [
         {"body": "---\n---\n# Main\n\n---\n\nAfter\n", "metadata": {}},
         {"body": "---\n\n# Release notes\n\nIntro\n\n---\n\n## Section 2\n", "metadata": {}},
         {"body": "---\nTitle:\nImportant content\n---\nLater\n", "metadata": {}},
