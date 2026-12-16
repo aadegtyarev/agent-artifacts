@@ -10,8 +10,8 @@
   [texts for both stores](docs/extension-stores.md) and the
   [privacy policy](docs/extension-privacy.md) are in the repository.
 - The Firefox extension now declares what it sends to your server: screenshots,
-  and the titles and addresses of the captured pages. It declared that it sends
-  nothing. Firefox asks you to agree to this when it updates the extension.
+  the titles and addresses of the captured pages, and the key the server gave it.
+  It declared that it sends nothing. Firefox asks you to agree to this when it updates the extension.
 - In the extension's lists of agents and projects, letters such as "g" are no
   longer cut off at the bottom.
 

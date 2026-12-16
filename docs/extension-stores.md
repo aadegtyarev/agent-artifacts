@@ -56,7 +56,7 @@ server the person connected.
 | Permission | Why |
 | --- | --- |
 | `activeTab` | Takes the screenshot of the tab on which the person opened the extension, pressed its shortcut or chose its menu item. |
-| `scripting` | Reads one `meta` tag of the current page to recognise an Agent Artifacts server and fill in its address. |
+| `scripting` | Reads one `meta` tag of the current page to recognise an Agent Artifacts server and fill in its address; in Firefox also the size of the page, for **Full page**. |
 | `storage` | Keeps the server's address, the key, the last chosen agent and project, and that a series is waiting. |
 | `identity` | Opens the server's sign-in window and receives its answer. |
 | `contextMenus` | Adds **Add to series**, **Add to series in 3 s** and **Open series** to the page's menu. |
@@ -71,9 +71,10 @@ purpose or used for lending.
 
 ## Firefox: data and source
 
-The manifest declares `websiteContent` and `browsingActivity` as required data:
-the screenshots, and the titles and addresses of the captured pages, go to the
-server the person chose.
+The manifest declares the same data as required: `websiteContent` (the
+screenshots), `browsingActivity` (the titles and, in a series, the addresses of
+the captured pages) and `authenticationInfo` (the key the server issued). All of
+it goes only to the server the person chose.
 
 The package is not minified. `python3 extension/build.py` builds it from this
 repository with the standard library of Python 3.12 or later.

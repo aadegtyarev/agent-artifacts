@@ -57,7 +57,7 @@ def test_the_web_store_package_is_the_chrome_one_without_the_key(tmp_path):
 def test_firefox_is_told_what_leaves_the_browser(tmp_path):
     build.build(dist=tmp_path)
     declared = manifests(tmp_path)[1]["browser_specific_settings"]["gecko"]["data_collection_permissions"]
-    assert declared == {"required": ["websiteContent", "browsingActivity"]}
+    assert declared == {"required": ["authenticationInfo", "browsingActivity", "websiteContent"]}
 
 
 def test_a_build_of_your_own_has_its_ids_and_server(tmp_path):
