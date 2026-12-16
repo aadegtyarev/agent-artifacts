@@ -44,6 +44,7 @@ ignore = ["S101"]
 # Test values, not secrets.
 "tests/**" = ["S105", "S106"]
 # Fixtures imported from another test module and used as test arguments.
+"tests/test_account_drive.py" = ["F811"]
 "tests/test_drive_archive.py" = ["F811"]
 "tests/test_drive_moves.py" = ["F811"]
 "tests/test_drive_project_rename.py" = ["F811"]

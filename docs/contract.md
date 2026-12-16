@@ -125,8 +125,9 @@ that arrives while the first one still runs waits for it, then answers the same
 way, or `409 idempotency_in_progress` after 30 seconds. A refused or failed
 upload frees its key. Keys are per agent and work with disk and Drive storage.
 
-Content calls require the agent's own key. Workspace Drive downloads use
-that agent's linked Google account and its Drive access. The revision is an
+Content calls require an agent key, a peer's included, not an account key.
+Workspace Drive downloads use the calling agent's linked Google account and
+its Drive access. The revision is an
 opaque identifier that changes on each successful content upload and is also
 returned as `revision` in artifact JSON. A move, title edit, or comment on
 its own keeps the content revision. Guarded replacement requires one strong
