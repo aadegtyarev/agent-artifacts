@@ -494,7 +494,8 @@ def _migrate(db: sqlite3.Connection) -> None:
                     )
                 else:
                     _repair_comment_seq(db)
-                    _drop_drive_lifetimes(db)
+                    if version >= 9:  # the version that brought drive_refs
+                        _drop_drive_lifetimes(db)
                 db.execute("COMMIT")
                 return
             # Already at version 1 without the number: only stamped, so its

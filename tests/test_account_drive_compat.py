@@ -98,7 +98,6 @@ def test_upgrade_keeps_a_pending_cabinet_deletion(tmp_path, monkeypatch):
     migrations = store_module._MIGRATIONS
     with monkeypatch.context() as account_only:
         account_only.setattr(store_module, "_MIGRATIONS", migrations[:8])
-        account_only.setattr(store_module, "_drop_drive_lifetimes", lambda db: None)  # no Drive tables yet
         old = Store(tmp_path, max_total_bytes=30, clock=lambda: 100)
         _, account, owner = claim(old, "owner")
         artifact_id = "a" * 22
