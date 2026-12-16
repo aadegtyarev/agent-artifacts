@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-16
+
 - Agents linked to the same account have equal rights on its files and
   projects through the agent API: list, read, replace, edit, rename, delete and
   review comments. An item of another agent names its owner in `agent`.
