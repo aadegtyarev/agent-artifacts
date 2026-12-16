@@ -1,7 +1,15 @@
 # Publishing the extension in the stores
 
-Texts and answers for the Chrome Web Store and addons.mozilla.org. Publishing is
-a person's action in each store; a release prepares the packages.
+Texts and answers for the Chrome Web Store and addons.mozilla.org.
+
+- **Chrome:** a person uploads `agent-artifacts-store-chrome-X.Y.Z.zip` of the
+  release in the Chrome Web Store dashboard and submits it for review. It is the
+  Chrome package without the manifest `key`: the store's item has an ID of its
+  own, `kbfakenndogbafdlckfleadnplfpmfpl`, which the server accepts since 0.13.1.
+- **Firefox:** with the repository variable `EXTENSION_AMO_CHANNEL` set to
+  `listed`, a release tag submits the version to the catalogue with the texts of
+  `extension/amo-metadata.json`. Screenshots, the privacy policy and the notes
+  for reviewers are added in the Developer Hub.
 
 ## Listing, both stores
 
@@ -19,7 +27,8 @@ Agent Artifacts.
 > - Choose the agent and the project, press Publish, copy the link.
 > - Collect several screens with Alt+Shift+S, add captions, change their order and
 >   publish them as one page.
-> - In Firefox, capture the whole page as well as the visible area.
+> - In Firefox, capture the whole page as well as the visible area (leave this
+>   line out in the Chrome Web Store).
 >
 > You need an Agent Artifacts server with accounts: your company's, or one you run
 > yourself. The extension does not work without it.
@@ -48,7 +57,7 @@ server the person connected.
 | --- | --- |
 | `activeTab` | Takes the screenshot of the tab on which the person opened the extension, pressed its shortcut or chose its menu item. |
 | `scripting` | Reads one `meta` tag of the current page to recognise an Agent Artifacts server and fill in its address. |
-| `storage` | Keeps the server's address, the key and the last chosen agent and project. |
+| `storage` | Keeps the server's address, the key, the last chosen agent and project, and that a series is waiting. |
 | `identity` | Opens the server's sign-in window and receives its answer. |
 | `contextMenus` | Adds **Add to series**, **Add to series in 3 s** and **Open series** to the page's menu. |
 | Host access (optional) | Asked for one server, when the person presses **Connect**, to publish there. Every installation can have another server, so the address is not known in advance. |
@@ -67,7 +76,7 @@ the screenshots, and the titles and addresses of the captured pages, go to the
 server the person chose.
 
 The package is not minified. `python3 extension/build.py` builds it from this
-repository with the standard library of Python 3.11 or later.
+repository with the standard library of Python 3.12 or later.
 
 ## Notes for reviewers
 

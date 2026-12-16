@@ -1,4 +1,4 @@
-"""Build the browser extension: dist/chrome and dist/firefox, and a zip of each.
+"""Build the browser extension: dist/chrome and dist/firefox, a zip of each, and one for the Chrome Web Store.
 
     python3 extension/build.py [--server URL] [--firefox-id ID] [--chrome-key KEY]
 
@@ -10,7 +10,8 @@ A build of your own, signed with your own addons.mozilla.org account, needs its 
 --server fills in the popup's server field on first run, so people only press Connect;
 without it the popup fills in the server of an account page it is opened on. Each
 option also comes from EXTENSION_SERVER, EXTENSION_FIREFOX_ID and EXTENSION_CHROME_KEY. The IDs
-of the build are printed: the server lists them in AA_EXTENSION_IDS.
+of the build are printed: the server lists them in AA_EXTENSION_IDS. The Chrome Web Store gives
+its item an ID of its own, so its zip has no key.
 """
 
 import argparse
@@ -132,7 +133,14 @@ def build(server: str = "", firefox_id: str = FIREFOX_ID, chrome_key: str = "", 
             for file in sorted(f for f in out.rglob("*") if f.is_file()):
                 z.write(file, file.relative_to(out))
         zips.append(archive)
-    return zips
+    store = dist / f"agent-artifacts-store-chrome-{version}.zip"
+    with zipfile.ZipFile(zips[0]) as chrome, zipfile.ZipFile(store, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in chrome.namelist():
+            data = chrome.read(name)
+            if name == "manifest.json":
+                data = json.dumps({k: v for k, v in json.loads(data).items() if k != "key"}, indent=2) + "\n"
+            z.writestr(name, data)
+    return [*zips, store]
 
 
 def main(argv: list[str] | None = None) -> int:
