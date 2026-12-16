@@ -10,6 +10,13 @@
   `Idempotency-Key` names the owner in `agent` like the first answer.
 - `quota_exceeded` names the agent whose space is full when that is a peer, and
   an upload into a peer's project counts as the uploading agent's most recent.
+- Pins of comments made on Markdown files before 0.9.4 are placed on the text
+  they were put on again, not on the element that now has its position.
+- A Mermaid diagram that cannot be drawn shows its source instead of an empty
+  space. Front matter values may take any YAML form: multi-line notes and
+  unindented lists are shown whole.
+- Viewing a Markdown file with a diagram no longer takes several megabytes of
+  server memory for each reader. Wide tables and diagrams print in full.
 
 ## [0.11.0] - 2026-12-14
 

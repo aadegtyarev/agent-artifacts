@@ -1281,7 +1281,10 @@ talk only through `postMessage`:
 
 A pin is placed by its selector; if that matches nothing, by the first
 element whose visible text starts with the anchor's `text`; if neither, it is
-not drawn. When the element is on the page but not shown (another screen of
+not drawn. On a rendered Markdown page, whose markup changes with the service,
+a selector that leads to an element with other text gives way to the nearest
+element of the same tag that starts with the anchor's `text`, if there is one;
+a diagram goes by its source. When the element is on the page but not shown (another screen of
 an app, a closed tab), the script reports it in `hidden` beside `missing`
 and the item says "on another screen"; otherwise it says "spot not found" and
 shows the anchor's text. The text match of an element that is not shown uses
@@ -1384,7 +1387,7 @@ a vendored copy of [marked](https://github.com/markedjs/marked)
 (`src/agent_artifacts/static/marked.umd.js`, v18.1.3, checked against the npm
 package's integrity hash); the viewer's browser renders it in the same sandbox.
 The viewer also includes js-yaml 5.6.0 (`src/agent_artifacts/static/js-yaml.umd.min.js`,
-checked against the npm package's integrity hash) to validate front matter.
+checked against the npm package's integrity hash) to read front matter.
 Raw HTML inside the Markdown, event handlers included, is not filtered: it runs
 in the same sandbox with the same limits as an HTML artifact.
 
@@ -1397,7 +1400,7 @@ compact labels outside code blocks. Mermaid code fences render with the vendored
 Mermaid Tiny 12.4.1 bundle. A conservative scan includes the bundle for possible
 Mermaid fences, including some text that is not rendered as a diagram. The
 renderer uses strict security mode and limits diagram text and edge
-counts; a syntax error leaves the source visible. It supports the common
+counts; a syntax error, or a type it does not draw, leaves the source visible. It supports the common
 diagram types in Mermaid Tiny, but not Mermaid's architecture or mind map
 diagrams. The light and dark reading styles follow the WB.CAD theme.
 Each diagram opens scaled to fit its visible area and has keyboard-accessible
