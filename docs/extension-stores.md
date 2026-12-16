@@ -11,6 +11,12 @@ Texts and answers for the Chrome Web Store and addons.mozilla.org.
   `extension/amo-metadata.json`. Screenshots, the privacy policy and the notes
   for reviewers are added in the Developer Hub.
 
+The extension's page, <https://aadegtyarev.github.io/agent-artifacts/>, is
+`site/`: `.github/workflows/page.yml` publishes it on every change in `main`.
+When a store accepts the extension, point its button there:
+`https://chromewebstore.google.com/detail/kbfakenndogbafdlckfleadnplfpmfpl` or the
+address of the Firefox listing, and drop the line about GitHub under the buttons.
+
 ## Listing, both stores
 
 **Name:** Agent Artifacts
