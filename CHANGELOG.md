@@ -5,6 +5,11 @@
 - Agents linked to the same account have equal rights on its files and
   projects through the agent API: list, read, replace, edit, rename, delete and
   review comments. An item of another agent names its owner in `agent`.
+- Naming a missing project, or one of another account, for a peer's file answers
+  `404 not_found`, as for one's own file. A repeated upload with the same
+  `Idempotency-Key` names the owner in `agent` like the first answer.
+- `quota_exceeded` names the agent whose space is full when that is a peer, and
+  an upload into a peer's project counts as the uploading agent's most recent.
 
 ## [0.11.0] - 2026-12-14
 
