@@ -685,7 +685,9 @@ project routes still work without signing in.
   and sends nothing of it before **Publish series**, which is one
   `POST /api/v1/artifacts` of an HTML file as the chosen agent, with an
   `Idempotency-Key` kept for **Retry**; it reads that agent's
-  `limits.max_file_bytes` from `GET /api/v1/me`. For the series it asks
+  `limits.max_file_bytes` from `GET /api/v1/me`. The popup and the series tab
+  also read `limits.ttl_seconds` there for the note under **Project**. For the
+  series it asks
   `contextMenus` (the page's menu) and declares the Alt+Shift+S shortcut
   (`commands`, no permission).
   With no keys and no setting the section is hidden.

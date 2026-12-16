@@ -13,6 +13,11 @@
 - Markup in a page that breaks the search for one pin no longer hides all pins.
 - Wide and zoomed diagrams print in full. Checks in front matter written as
   `path: note` are shown again.
+- The browser extension says why a screenshot cannot be published, as it did
+  for a series: the file or request is too large, or the space of the named
+  agent is full. After a change of **Agent** it waits for that agent's projects
+  before **Publish**; without a connection it shows an error. Update the
+  installed extension to get this.
 
 ## [0.12.0] - 2026-12-16
 
