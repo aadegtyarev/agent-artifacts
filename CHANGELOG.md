@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-16
+
 - Pins of comments made before 0.9.4 on a Markdown file with front matter or
   diagrams stay in place after the file was replaced with the text changed as
   asked. In 0.9.4 to 0.12.1 they moved to a neighbouring element. They still can
