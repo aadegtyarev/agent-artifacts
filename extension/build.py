@@ -94,7 +94,8 @@ def manifest(browser: str, version: str, firefox_id: str, chrome_key: str) -> di
             "gecko": {
                 "id": firefox_id,
                 "strict_min_version": "140.0",
-                "data_collection_permissions": {"required": ["none"]},
+                # Screenshots, and titles and addresses of the captured pages, go to the person's server.
+                "data_collection_permissions": {"required": ["websiteContent", "browsingActivity"]},
             },
         }
     return data
