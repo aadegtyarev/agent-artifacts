@@ -1257,7 +1257,8 @@ talk only through `postMessage`:
   sends the pins to draw: a key, a short label (a number or a letter), the
   anchor, whose (own or other's), the fill (draft, awaiting approval, in
   force, rejected), the badge (the agent's state, the person's unsent
-  decision or an unseen reply) and whether it is lit, never texts or names;
+  decision or an unseen reply), whether the file was replaced after it and
+  whether it is lit, never texts or names;
   with them, whether pins are large and shaped (Settings), each taken only
   when it is `true`, and the dot's colour by name (Settings → Dot), taken
   only when it is the string `red`, `green` or `yellow` (anything else is red)
@@ -1289,8 +1290,12 @@ A pin is placed by its selector; if that matches nothing, by the first
 element whose visible text starts with the anchor's `text`; if neither, it is
 not drawn. On a rendered Markdown page, whose markup changes with the service,
 a selector that leads to an element with other text gives way to the nearest
-element of the same tag that starts with the anchor's `text`, if there is one;
-a diagram goes by its source. When the element is on the page but not shown (another screen of
+element of the same tag whose whole text (its first 200 characters) is the
+anchor's `text`, if there is one. An anchor on a diagram, its drawing or its
+controls has the diagram's source as `text` and goes by it. When the file was
+replaced after the comment, a table cell and a link keep their selector: the
+text may be what the comment asked to change, and another element often says
+the same. When the element is on the page but not shown (another screen of
 an app, a closed tab), the script reports it in `hidden` beside `missing`
 and the item says "on another screen"; otherwise it says "spot not found" and
 shows the anchor's text. The text match of an element that is not shown uses
