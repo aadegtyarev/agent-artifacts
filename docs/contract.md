@@ -1127,9 +1127,10 @@ the file was replaced while it was open.
   `{"type": "point", "x", "y"}`, the point as fractions (0 to 1) of the
   image's width and height. On a page it is `{"type": "element", "selector",
   "text", "x", "y", "width"}`: a CSS selector of the element tapped (at most
-  512 characters), the start of its visible text (at most 200), the point as
-  fractions of the element's box, and the window width in pixels at the time,
-  which tells the agent which layout the person saw. It may also carry
+  512 characters), the start of its visible text (at most 200; for a diagram of
+  a Markdown file, of its source), the point as fractions of the element's box,
+  and the window width in pixels at the time, which tells the agent which layout
+  the person saw. It may also carry
   `screen`, the name of the screen the element was on (at most 80: the
   outermost section, article, dialog or labelled block around it or itself,
   not main and not a control, by its
