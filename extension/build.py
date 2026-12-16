@@ -97,7 +97,9 @@ def manifest(browser: str, version: str, firefox_id: str, chrome_key: str) -> di
                 "strict_min_version": "140.0",
                 # What goes to the person's server: screenshots, titles and addresses of the captured
                 # pages, and the key that server issued.
-                "data_collection_permissions": {"required": ["authenticationInfo", "browsingActivity", "websiteContent"]},
+                "data_collection_permissions": {
+                    "required": ["authenticationInfo", "browsingActivity", "websiteContent"]
+                },
             },
         }
     return data
