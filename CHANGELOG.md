@@ -2,8 +2,8 @@
 
 ## [Unreleased]
 
-- The upgrade notes say how to end an agent's access with accounts off and which
-  earlier releases work with a newer database.
+## [0.12.1] - 2026-12-16
+
 - A pin on a table cell or a link of a Markdown file stays there after its text
   was changed as asked. In 0.12.0 it moved to another one with the old text.
 - Pins made on tables and most diagrams of Markdown files with 0.9.4 to 0.11.0,
@@ -18,6 +18,8 @@
   agent is full. After a change of **Agent** it waits for that agent's projects
   before **Publish**; without a connection it shows an error. Update the
   installed extension to get this.
+- The upgrade notes say how to end an agent's access with accounts off and which
+  earlier releases work with a newer database.
 
 ## [0.12.0] - 2026-12-16
 
