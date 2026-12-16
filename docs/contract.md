@@ -192,8 +192,10 @@ Errors are `{"error": "<code>", "message": "<text>"}` with codes
 `type_mismatch`, `quota_exceeded`, `storage_full`, `too_many` (a limit of
 [Projects](#projects)), `too_many_comments`, `too_many_drafts`,
 `too_many_replies`, and `forbidden` for admin calls. `quota_exceeded` also
-carries `used_bytes` and `quota_bytes`; a replace counts only the new file's
-size. Uploads must carry `Content-Length`; a body
+carries `used_bytes` and `quota_bytes`, and `agent` when the full space is a
+[peer's](#accounts-and-devices-optional) (its file, or an upload into its
+project): only that agent's files count there. A replace counts only the new
+file's size. Uploads must carry `Content-Length`; a body
 larger than the file limit is refused before it is read.
 
 Comments on the caller's own artifact (see [Comments](#comments)):
@@ -292,6 +294,7 @@ trimming, so "Mockups" and "mockups" are two sections.
 | --- | --- |
 | a project that does not exist or belongs to another account, in a path or a field | `404 not_found` |
 | an empty or unknown PATCH, `title: null`, an empty or too long text | `400 bad_request` |
+| a file and a project of two different agents of the account | `409 project_owner_mismatch` |
 | a section without a project | `400 bad_request` |
 | over a limit in the table below | `409 too_many` |
 
@@ -791,6 +794,7 @@ call that takes a file or project id (read, replace, edit, rename, delete,
 comments, replies, `take`, drafts) works on a peer's item as on one's own. The
 file stays registered to its first owner: its quota, project and links do not
 change, and Drive writes go through the calling agent's linked Google account.
+The upload itself counts as the calling agent's most recent one.
 A file is put only into a project of its own owner: uploading with a peer's project registers the new file to that peer (its quota), and moving a file into a project of a different owner answers `409 project_owner_mismatch`. The `review-report` calls of Workspace reviews, and the review requests that come with them, stay with the owner's own key.
 
 Linking an agent therefore gives it full access to every file and project of the account, and the claim and connect pages say so.

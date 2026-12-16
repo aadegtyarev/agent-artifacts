@@ -135,7 +135,11 @@ On `not_found`, check the ID, ownership, expiry, and recovery options before
 deciding whether a new upload is authorized. On `too_large`, reduce size
 within the requested format. On `unauthorized`, verify the key via `me`.
 On HTTP 429, back off before retrying. On `storage_full`, report the issue.
-On `quota_exceeded`, inspect only files you made for the same project.
+On `quota_exceeded`, inspect only files you made for the same project; an
+`agent` in the error names the other agent whose space is full, and only its
+files free space there.
+On `project_owner_mismatch`, the file and the project belong to different
+agents of the account: choose a project of the file's owner.
 Explain what can be freed and obtain authorization before deletion; a
 replacement, an older variant, or a duplicate may still have links or
 discussion the person needs.
