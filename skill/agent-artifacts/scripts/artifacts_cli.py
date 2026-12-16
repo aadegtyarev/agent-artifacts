@@ -960,18 +960,17 @@ def _watch_hint(c: Client, answer: str) -> str:
     try:
         art = json.loads(answer)
         fid, link, project = art["id"], art["url"], art.get("project")
+        peer = "agent" in art  # another agent's: its comments are not ours to take
     except (ValueError, KeyError, TypeError):
         return answer
     if not isinstance(fid, str) or not isinstance(link, str):
         return answer
     targets = [("a", fid)] + ([("p", project)] if isinstance(project, str) else [])
     if _watched(c, targets) is False:
-        if isinstance(project, str):
+        if isinstance(project, str) and not peer:
             link = link.rsplit("/a/", 1)[0] + f"/p/{project}"
-        _hint(
-            f"nothing on this computer watches {link} for review comments; start"
-            f" `wait {link} --take` in the background now"
-        )
+        command = f"wait {link}" if peer else f"wait {link} --take"
+        _hint(f"nothing on this computer watches {link} for review comments; start `{command}` in the background now")
     return answer
 
 

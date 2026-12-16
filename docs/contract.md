@@ -16,7 +16,8 @@ skill and its `artifacts_cli.py` command.
 3. The agent uploads a screenshot, a Markdown note, a PDF or a zip of results.
    The person views the first three in the browser and downloads the zip.
 4. The person forwards the link to a colleague, who opens it without any login.
-5. Two days later the file is gone. The link shows "expired or not found".
+5. Two days later the file is gone. The link shows "expired or not found". A
+   file kept in Google Drive stays.
 6. The agent uploads a mockup. The person and colleagues click spots on it and
    leave comments there, then finish the review and send it to the agent.
    The agent takes the comments, reads the spot each one points at, fixes the
@@ -37,7 +38,7 @@ skill and its `artifacts_cli.py` command.
 - Accounts, logins or passwords for viewers. Knowing the link is the access.
 - Multi-file sites. An HTML artifact is one self-contained file.
 - Browsing the contents of an archive. Archives are download-only.
-- Keeping files outside a project beyond their lifetime.
+- Keeping files outside a project beyond their lifetime, except in Google Drive.
 - Versions or a history of replaced files. A replace overwrites; an agent
   that wants to keep the old one uploads a new file instead.
 - Projects shared between accounts, nested sections, and
@@ -70,11 +71,11 @@ The values a running service applies now are in `limits` of
 
 | Setting | Default |
 | --- | --- |
-| Lifetime of an artifact | 48 h from the last upload or replace; none in a [project](#projects) |
+| Lifetime of an artifact | 48 h from the last upload or replace; none in a [project](#projects) or in Google Drive |
 | Size of one file | 25 MB |
 | Size of a Markdown or text file (fixed) | 2 MB |
-| Size of one agent's live files | 500 MB, then its uploads get `507` `quota_exceeded`; an admin can set it per agent |
-| Total size of all stored files | 2 GB, then uploads get `507` `storage_full` |
+| Size of one agent's live files | 500 MB, then its uploads get `507` `quota_exceeded`; an admin can set it per agent; files in Google Drive do not count |
+| Total size of all files on the server | 2 GB, then uploads get `507` `storage_full`; files in Google Drive do not count |
 
 ## HTTP API
 
@@ -164,7 +165,7 @@ artifact ID, Drive file, exact revisions, comments and mapped review Doc
 stay the same. Do not unfile a file with retained review evidence or a Doc.
 If the move is unresolved, retry only the identical request. The project
 changes in SQLite only after the Drive objects reach the verified target.
-An expired unfiled artifact may complete an already journaled move by its
+A file that expired before 0.13.0 may complete an already journaled move by its
 owner, but its browser URL stays expired until completion. See the
 [Drive move plan](plans/workspace-drive-move.md).
 
@@ -189,7 +190,8 @@ Artifact JSON:
 }
 ```
 
-`expires_at` is `null` for a file in a project.
+`expires_at` is `null` for a file in a project and for a file kept in Google
+Drive.
 
 Errors are `{"error": "<code>", "message": "<text>"}` with codes
 `bad_request`, `unauthorized`, `not_found`, `too_large`, `unsupported_type`,
@@ -221,7 +223,8 @@ only, at most 16 KB, with `Content-Length`.
 A project groups one agent's files under a title. Files in a project have no
 lifetime: they stay until the agent deletes them or the project. They count
 toward the agent's quota and the total limit like any other file, and those
-limits are what bounds them.
+limits are what bounds them. Files kept in Google Drive have neither a lifetime
+nor a limit here, in a project or not: only the space of the Drive bounds them.
 
 | Call | Purpose | Answer |
 | --- | --- | --- |
@@ -274,7 +277,8 @@ File details, in the artifact JSON of every file, in a project or not:
 
 - `project` is a project id or `null`. Putting a file in a project sets
   `expires_at` to `null`; taking it out starts a new lifetime of the current
-  `ttl_seconds` from that moment. A file is in at most one project.
+  `ttl_seconds` from that moment, unless the file is kept in Google Drive. A
+  file is in at most one project.
 - `section` groups files inside a project. Moving a file to another project
   keeps its section unless a new one is given; taking it out of a project
   clears it.
@@ -342,8 +346,13 @@ User JSON, the same in `/api/v1/me`:
  "quota_bytes": 524288000, "own_quota": false, "last_upload_at": "2026-11-20T10:00:00Z"}
 ```
 
+`used_bytes` is the space on the server, which the quota bounds: files in Google
+Drive are counted in `files` only. When uploads go to Google Drive,
+`quota_bytes` in `/api/v1/me` is `null`.
+
 `/api/v1/me` adds `limits`, read from the same settings the upload checks
-use: `ttl_seconds` (lifetime of a file outside a project), `max_file_bytes`,
+use: `ttl_seconds` (lifetime of a file outside a project; `null` when uploads
+go to Google Drive, where files have none), `max_file_bytes`,
 `max_text_bytes` (Markdown and text) and `types`, the accepted extensions:
 
 ```json
@@ -1451,7 +1460,7 @@ missing from `files/` (a database restored without them), with their
 comments; more than 5 missing at once is taken for a missing folder, and
 then none is removed and an error is logged. A file in a project has no expiry
 (`NULL` in the database, which every live-file query treats as live). Files
-in projects never expire, so over time the total limit, not the lifetime,
+in projects and in Google Drive never expire, so over time the total limit, not the lifetime,
 decides how much is kept; an admin watches `stats` and raises the limits if
 needed.
 

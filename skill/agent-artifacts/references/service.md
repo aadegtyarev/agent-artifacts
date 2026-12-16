@@ -65,7 +65,8 @@ requires its own Drive access and the shared artifact URL does not grant
 it.
 
 The service calculates a standalone file's `expires_at` from its last
-upload or replacement. Project files stay until deleted.
+upload or replacement. Project files and files kept in Google Drive stay
+until deleted (`expires_at` is `null`).
 
 ## Files of the account's other agents
 

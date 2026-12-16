@@ -10,6 +10,7 @@ import requests
 from starlette.testclient import TestClient
 from test_drive_archive import close
 from test_drive_rename import sign_reader
+from test_drive_store import expire
 from test_drive_web import upload
 from test_workspace_drive import reply
 from test_workspace_review_routes import endpoint, round_body  # noqa: F401
@@ -154,12 +155,14 @@ def test_expired_pending_move_can_only_be_reconciled_by_its_owner(report_env, mo
     client, store, _, keys, _, first, _ = report_env
     owner = keys["author"]
     item = upload(client, owner, "expiring.txt", b"retained bytes").json()
-    artifact, revision = store.get_drive(item["id"], owner="author")
+    _, revision = store.get_drive(item["id"], owner="author")
+    expire(store, item["id"], store.clock() + 60)
     actions = transport(report_env, monkeypatch, lose=(revision.file_id,))
     href = "/api/v1/artifacts/" + item["id"]
     change = {"project": first["project"]}
     assert client.patch(href, headers=owner, json=change).status_code == 503
-    store.clock = lambda: artifact.expires_at + 1
+    later = store.clock() + 61
+    store.clock = lambda: later
     assert store.get(item["id"]) is None
     assert client.patch(href, headers=keys["viewer"], json=change).status_code == 404
     assert client.patch(href, headers=owner, json=change | {"title": "Different"}).status_code == 409

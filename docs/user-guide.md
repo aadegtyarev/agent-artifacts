@@ -187,9 +187,9 @@ account.
 
 | What | Limit |
 | --- | --- |
-| Lifetime of a link | 48 hours unless the service is set otherwise; starts again on each update; none for files in a project |
+| Lifetime of a link | 48 hours unless the service is set otherwise; starts again on each update; none for files in a project or in Google Drive |
 | One file | 25 MB; Markdown and text 2 MB |
-| All your live files | 500 MB unless the admin gave you another limit |
+| All your live files | 500 MB unless the admin gave you another limit; none for files in Google Drive |
 | File types | `.html` `.htm` `.md` `.txt` `.pdf` `.png` `.jpg` `.jpeg` `.gif` `.webp` `.svg` `.zip` `.tar.gz` `.tgz` |
 
 File and invitation deadlines show the date, time and UTC offset in your

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+- Files kept in Google Drive no longer expire outside a project either, and no
+  longer count toward the agent's quota or the total limit: those bound the
+  server's own disk. Files already in Drive whose lifetime had not ended are kept
+  too. The page says "kept until deleted", and the extension says so under
+  **Project**. `GET /api/v1/me` answers `null` for `limits.ttl_seconds` and
+  `quota_bytes` when uploads go to Google Drive, and `used_bytes` leaves Drive
+  files out. Update the installed extension to see the new text.
+- After an upload into another agent's project the CLI suggests watching that
+  file alone, without `--take`. Before, the suggested command claimed the
+  comments on every file of that project. Update the skill to get this.
+
 ## [0.12.2] - 2026-12-16
 
 - Pins of comments made before 0.9.4 on a Markdown file with front matter or
