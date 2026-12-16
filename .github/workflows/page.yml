@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.repository == 'aadegtyarev/agent-artifacts' # not in forks
     runs-on: ubuntu-latest
     environment:
       name: github-pages
