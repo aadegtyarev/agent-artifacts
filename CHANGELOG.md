@@ -4,6 +4,15 @@
 
 - The upgrade notes say how to end an agent's access with accounts off and which
   earlier releases work with a newer database.
+- A pin on a table cell or a link of a Markdown file stays there after its text
+  was changed as asked. In 0.12.0 it moved to another one with the old text.
+- Pins made on tables and most diagrams of Markdown files with 0.9.4 to 0.11.0,
+  and on images before 0.9.4, are placed where they were put.
+- A comment on a diagram keeps the diagram's source as its text, so the pin
+  stays with that diagram when others are added.
+- Markup in a page that breaks the search for one pin no longer hides all pins.
+- Wide and zoomed diagrams print in full. Checks in front matter written as
+  `path: note` are shown again.
 
 ## [0.12.0] - 2026-12-16
 
