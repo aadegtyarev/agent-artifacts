@@ -1566,9 +1566,9 @@ class Store:
         return placed
 
     def edit(self, artifact_id: str, *, owner: str, changes: dict) -> Artifact | None:
-        """Change a live artifact's ``title``, ``project`` or ``section``
-        (the keys of ``changes``; None clears the last two) without uploading
-        it again; None when ``owner`` has no such artifact. Raises what
+        """Change a live artifact's ``title``, ``project``, ``section`` or
+        ``order`` (the keys of ``changes``; None clears the last three) without
+        uploading it again; None when ``owner`` has no such artifact. Raises what
         _placed raises."""
         now = self.clock()
         with self._conn(write=True) as db:

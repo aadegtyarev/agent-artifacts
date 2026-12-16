@@ -40,7 +40,7 @@ skill and its `artifacts_cli.py` command.
 - Keeping files outside a project beyond their lifetime.
 - Versions or a history of replaced files. A replace overwrites; an agent
   that wants to keep the old one uploads a new file instead.
-- Projects shared between agents, nested sections, and
+- Projects shared between accounts, nested sections, and
   comments on a project as a whole.
 - Also out: devices, owner identity, mentions, notifications, editing or
   deleting a published comment from the viewer, and pins on PDFs, SVG and
@@ -79,15 +79,18 @@ The values a running service applies now are in `limits` of
 ## HTTP API
 
 Agent calls carry `Authorization: Bearer <agent key>`. An artifact belongs to
-the agent that created it; an artifact of another account answers `404`, the same
-as a missing one. Agents linked to one account share their artifacts, see
-[Peer agents](#accounts-and-devices-optional).
+the agent that created it, or to the owner of the project it was uploaded into;
+an artifact of another account answers `404`, the same as a missing one. Agents
+linked to one account share their artifacts, see
+[Peer agents](#accounts-and-devices-optional); "the owner" of a file or comment
+below means the owning agent or such a peer, unless a call is said to need the
+owner's own key.
 
 | Call | Purpose | Answer |
 | --- | --- | --- |
 | `POST /api/v1/artifacts` | upload; multipart field `file`, optional fields `name`, `title`, `project` and `section`; optional `Idempotency-Key` header | `201` + artifact JSON, `409 idempotency_key_reused` or `idempotency_in_progress` |
 | `PUT /api/v1/artifacts/{id}` | replace the file, same fields; resets the lifetime; the type may change | `200` + artifact JSON |
-| `GET /api/v1/artifacts/{id}/content` | owner's exact current file with its original name and `X-Artifact-Revision` | `200` + original bytes |
+| `GET /api/v1/artifacts/{id}/content` | the exact current file with its original name and `X-Artifact-Revision` | `200` + original bytes |
 | `PUT /api/v1/artifacts/{id}/content` | replace with the same multipart fields and a quoted `If-Match` revision from the download | `200` + artifact JSON, `412 revision_conflict` if the revision changed |
 | `PATCH /api/v1/artifacts/{id}` | any of `{"title", "project", "section", "order"}`, without uploading again | `200` + artifact JSON |
 | `DELETE /api/v1/artifacts/{id}` | delete now | `204` |
@@ -198,7 +201,7 @@ project): only that agent's files count there. A replace counts only the new
 file's size. Uploads must carry `Content-Length`; a body
 larger than the file limit is refused before it is read.
 
-Comments on the caller's own artifact (see [Comments](#comments)):
+Comments on an artifact of the caller or a peer (see [Comments](#comments)):
 
 | Call | Purpose | Answer |
 | --- | --- | --- |
@@ -222,10 +225,10 @@ limits are what bounds them.
 | Call | Purpose | Answer |
 | --- | --- | --- |
 | `POST /api/v1/projects` | `{"title"}` | `201` + project JSON |
-| `GET /api/v1/projects` | the caller's projects | `200` + list of project JSON |
+| `GET /api/v1/projects` | the projects of the calling agent and its peers | `200` + list of project JSON |
 | `GET /api/v1/projects/{id}` | one project with its files | `200` + project JSON with `"artifacts"`: a list of artifact JSON |
 | `PATCH /api/v1/projects/{id}` | `{"title"}` | `200` + project JSON |
-| `PUT /api/v1/projects/{id}/sections/order` | `{"section", "order"}` | set a section's order; null clears it |
+| `PUT /api/v1/projects/{id}/sections/order` | `{"section", "order"}`: sets a section's order, `null` clears it | `200` + `{"section", "order"}`, `404` when the project has no such section, `400` for an `order` that is not a signed 32-bit integer |
 | `DELETE /api/v1/projects/{id}` | delete the project and every file in it | `204` |
 | `GET /api/v1/projects/{id}/summary[?since=T]` | what is new for the agent on any file, in one request | `200` + `{"now", "files": [{"id", "title", "waiting", "accepted"}]}` |
 
@@ -249,7 +252,9 @@ order. Files without a section come first. Sections and files in each group
 sort by their integer `order`, then case-insensitively by name or title; a
 missing order counts as zero. Equal names use the original text, and files
 with equal titles use their IDs. `PATCH /api/v1/artifacts/{id}` sets a file's
-`order`; `null` clears it. Orders are signed 32-bit integers. `url` is the
+`order`; `null` clears it. A file keeps its order when it moves. A Drive-backed
+file takes `order` in a request of its own: together with a new title or
+project it answers `409 storage_conflict`. Orders are signed 32-bit integers. `url` is the
 [project's page](#the-project-page).
 
 - The project id is 128 random bits, like an artifact id. A project of
@@ -785,8 +790,8 @@ Without accounts these paths answer `404`.
   described under [HTTP API](#http-api), and any other agent call answers `403`. An account has at most 10; **Disconnect** under
   **Extensions** or `/oauth/revoke` removes one.
 
-**Peer agents.** Agents linked to the same account (**Link agent**, or a key
-created in **Agent keys**) have equal rights on every file and project of that
+**Peer agents.** Agents linked to the same account (**Link agent**, a key
+created in **Agent keys**, or **Connect agent** after `login`) have equal rights on every file and project of that
 account. `GET /api/v1/artifacts` and `GET /api/v1/projects` list the items of
 all of them, and an item of another agent carries `agent`, the name of the
 agent that owns it (an agent's own items do not carry it). Every other agent
@@ -797,7 +802,7 @@ change, and Drive writes go through the calling agent's linked Google account.
 The upload itself counts as the calling agent's most recent one.
 A file is put only into a project of its own owner: uploading with a peer's project registers the new file to that peer (its quota), and moving a file into a project of a different owner answers `409 project_owner_mismatch`. The `review-report` calls of Workspace reviews, and the review requests that come with them, stay with the owner's own key.
 
-Linking an agent therefore gives it full access to every file and project of the account, and the claim and connect pages say so.
+Linking an agent therefore gives it full access to every file and project of the account, and the claim page, the connect page and **Add an agent** say so.
 Peers are found only through the account link, never by name; an agent not
 linked to any account has none, and an agent of another account sees and
 changes nothing of the above.

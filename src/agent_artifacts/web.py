@@ -1202,7 +1202,7 @@ def _title(v: object, field: str = "title") -> str:
 
 
 def _project_id(v: object) -> str:
-    """A project field: an id, or 404 like a project of another agent's."""
+    """A project field: an id, or 404 like a project of another account's."""
     if not isinstance(v, str):
         raise ApiError(400, "bad_request", "project must be a project id")
     if not re.fullmatch(ID_RE, v):
