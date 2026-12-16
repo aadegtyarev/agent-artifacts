@@ -15,8 +15,8 @@
 - The database stays at version 27. If you roll back, the older release counts
   files in Google Drive toward the quota and the total limit again, so uploads
   can stop with `quota_exceeded` or `storage_full` until you raise the limits,
-  and what is uploaded meanwhile gets a lifetime. The next upgrade removes it
-  from files that have not expired.
+  and a file uploaded or replaced outside a project meanwhile gets a lifetime.
+  The next upgrade removes it from files in Google Drive that have not expired.
 - After an upload into another agent's project, or a replace of another agent's
   file, the CLI suggests watching that file alone, without `--take`. Before, the
   suggested command claimed comments left for the other agent, in a project on

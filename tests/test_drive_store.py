@@ -221,6 +221,18 @@ def test_start_drops_the_lifetimes_an_older_release_gave_and_leaves_expired_file
     assert store.get(disk.id).expires_at == disk.expires_at
 
 
+def test_start_leaves_drive_lifetimes_in_a_newer_database(tmp_path):
+    store = Store(tmp_path, max_total_bytes=1000)
+    store.add_agent("alice")
+    art = put(store, FakeDrive(), b"live")
+    at = time.time() + 3600
+    expire(store, art.id, at)
+    with sqlite3.connect(tmp_path / "meta.sqlite") as db:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        db.execute(f"PRAGMA user_version = {version + 1}")
+    assert Store(tmp_path, max_total_bytes=1000).get(art.id).expires_at == at
+
+
 def test_failed_version_insert_rolls_back_publication_and_keeps_attempt(setup):
     store, drive, _ = setup
     art = put(store, drive, b"old")

@@ -201,7 +201,8 @@ When your space is full, an upload fails with `quota_exceeded`. The agent then
 deletes a file only if it clearly superseded it in the same project (an
 earlier variant, a duplicate) and tells you which; otherwise it asks what to
 delete. Files outside a project also go away on their own when their
-lifetime ends, except those kept in Google Drive.
+lifetime ends, except those kept in Google Drive: they have no lifetime, and the
+service cannot delete them yet, so their links keep working.
 
 A page cannot load anything from the internet: no CDN scripts, web fonts or
 external images. The skill already tells the agent to put everything into one
