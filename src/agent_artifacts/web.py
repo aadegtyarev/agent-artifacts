@@ -1413,7 +1413,7 @@ def create_app(
                 with suppress(asyncio.CancelledError):
                     await task
 
-    middleware = [Middleware(_CommonHeaders)]
+    middleware = [Middleware(_CommonHeaders), Middleware(_PlainPaths)]
     main_auth = None
     if config.workspace is not None:
         auth_store = WorkspaceAuthStore(config.data_dir / "workspace-auth.sqlite", config.workspace)
@@ -1778,6 +1778,23 @@ def _account_routes(
 ) -> list:
     account = AccountPages(store, config, workspace, own_folders, move)
     return [*account.routes(), *AgentOAuth(store, account, config.extension_ids).routes()]
+
+
+class _PlainPaths:
+    """No address of the service has a control character. A route would still take one with a line feed
+    at its end (``$`` matches before it), past the checks that look at the path as a whole."""
+
+    _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+    def __init__(self, app) -> None:  # noqa: ANN001
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:  # noqa: ANN001
+        if scope["type"] == "http" and self._CONTROL.search(scope["path"]):
+            response = Response("Not found", status_code=404, headers={"Cache-Control": "no-store"})
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 class _CommonHeaders:
