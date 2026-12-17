@@ -163,7 +163,7 @@
   }
 
   // The name is kept only when it was changed here, so a person never asked
-  // is still asked when comment mode first comes on. Empty is No name, as
+  // is still asked when the first review is sent. Empty is No name, as
   // the name dialog's button. comments.js cleans it as the server wants.
   function saveName() {
     if (!nameInput) return;

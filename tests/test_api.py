@@ -1126,10 +1126,10 @@ def test_the_frame_takes_the_pin_look_only_when_strictly_true():
     assert 'layer.style.setProperty("--dot", dotColour(m.dot))' in pins
 
 
-def test_a_tap_on_an_empty_spot_lets_go_only_outside_comment_mode():
+def test_a_tap_on_an_empty_spot_lets_go_only_when_it_places_nothing():
     # The frame reports a plain tap away from what the page acts on, never in
-    # pin mode; the viewer takes it only from its frame, outside pin mode,
-    # and lets go only when something is selected and comment mode is off.
+    # pin mode; the viewer takes it only from its frame, outside pin mode, and
+    # lets go only of an open comment, where a tap places nothing.
     static = Path(__file__).parent.parent / "src" / "agent_artifacts" / "static"
     pins = (static / "pins.js").read_text()
     assert "if (picking || !tapped || e.defaultPrevented" in pins
@@ -1149,7 +1149,7 @@ def test_a_tap_on_an_empty_spot_lets_go_only_outside_comment_mode():
     comments = (static / "comments.js").read_text()
     blank = comments[comments.index("function blank() {") :]
     blank = blank[: blank.index("\n  }\n")]
-    assert "if (S.mode || !S.sel || keeps()) return;" in blank and "toast" not in blank
+    assert "if (!panelOpen() || placing() || !S.sel || keeps()) return;" in blank and "toast" not in blank
     keeps = comments[comments.index("function keeps() {") :]
     assert "fields.reply.value.trim() ||" in keeps[: keeps.index("\n  }\n")]
 

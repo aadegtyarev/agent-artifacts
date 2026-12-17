@@ -13,10 +13,10 @@
 {%- endmacro %}
 
 {#- Shown beside the floating ≡ on entering full screen, three times at most
-    (viewer.js). `comments`: the long press turns comment mode on or off. #}
+    (viewer.js). `comments`: the long press opens and closes comments. #}
 {% macro float_tip(comments=True) %}
 <div id="float-tip" class="float-tip" role="status" hidden>
-  <p class="float-tip-text">{% if comments %}<span>Hold — comment mode</span>{% endif %}<span>Double-tap — exit full screen</span></p>
+  <p class="float-tip-text">{% if comments %}<span>Hold — comments</span>{% endif %}<span>Double-tap — exit full screen</span></p>
   <div class="float-tip-buttons"><button type="button" id="float-tip-hide" class="btn">Hide</button><button type="button" id="float-tip-ok" class="btn pri">OK</button></div>
 </div>
 {%- endmacro %}

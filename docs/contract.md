@@ -528,13 +528,13 @@ no-referrer`.
 
 The header is one bar: the file's title with its size and expiry on a second
 line under it (for a file in a project, the project's title instead, see
-below). From 900 px on, the Comments bubble opens or closes the panel for
-reading; it is not a placement switch. At all widths **Full screen** sits
+below). From 900 px on, the Comments bubble opens and closes comments (see
+[Comments](#comments)) and carries the number of those that need the person. At all widths **Full screen** sits
 beside the **≡** menu. The narrower viewer shows just those two header buttons.
 The menu holds, top to bottom:
 
-- **Show comments** / **Hide comments** toggles the panel. Desktop also shows
-  **Add comment** and **Full screen**, with their shortcut labels;
+- **Show comments** / **Hide comments** opens and closes comments, with the
+  same number. Desktop also shows **Full screen**, and the shortcut labels of both;
 - **Project files** on a file in a project, opening its file list;
 
 - **Open separately**: the file at [the raw origin](#the-raw-origin) in a
@@ -614,24 +614,28 @@ opens the menu with **Show comments** / **Hide comments** and **Exit full
 screen**. **Project files** remains available for a project file.
 
 In the desktop viewer, the floating button only opens and closes the menu.
-The menu labels the shortcuts: `C` starts placement, `Shift+C` toggles the
-panel, and `F` toggles full screen. Latin `C` and Cyrillic `С` both work.
-`C` starts placement even when a sandboxed page has the keyboard focus.
-`Shift+C` and `F` are handled in the viewer itself; a browser's built-in PDF
-controls keep their focus. Shortcuts do not intercept typing or modified browser keys.
+The menu labels the shortcuts: `C` opens and closes comments (so does `Shift+C`),
+and `F` toggles full screen. Latin `C` and Cyrillic `С` both work, also when a
+sandboxed page has the keyboard focus. `F` is handled in the viewer itself; a
+browser's built-in PDF controls keep their focus. Shortcuts do not intercept typing or modified browser keys.
 
 In the narrow viewer, the floating button still drags and snaps to the nearer
-side edge. Its blue ring and small bubble show placement mode. A touch hold
-(500 ms) toggles placement; a double tap (within 300 ms and 20 px) exits full
-screen. The second tap does not activate a menu item. The hint is shown at
+side edge. A touch hold (500 ms) opens and closes comments; a double tap
+(within 300 ms and 20 px) exits full screen. The second tap does not activate a menu item. The hint is shown at
 most three times unless hidden sooner (`aa-full-tip`). Leaving the browser's
 full screen by itself does not close the viewer's full-screen layout.
+
+At every width the floating button carries the number of comments that need
+the person, while comments and the menu are closed. Full screen has no strip
+to show unsent drafts, so closing comments there with drafts shows "N drafts,
+not sent yet" with **Review drafts** for a few seconds; entering and leaving
+full screen does not, nor does it replace a message with another action.
 
 The viewer never uses the browser's history: Back belongs to the content. The
 page is as tall as the visible area (`100dvh`, with
 `interactive-widget=resizes-content`), so the area shrinks with the on-screen
 keyboard and a text field inside the content stays above it, with or without
-full screen. Outside comment mode the content works as usual; a tap on an
+full screen. With comments closed the content works as usual; a tap on an
 image does nothing.
 
 **Zoom.** On a page, a Markdown or text file or an image, a pinch over the
@@ -647,7 +651,7 @@ its `position: fixed` elements move with it). The point under the fingers
 stays under them. Zoomed, one finger moves the content, also the finger left
 after a pinch (along an axis the page does not scroll by itself, `overflow:
 hidden`, the script moves it); at 1x one finger scrolls as before. A double
-tap outside comment mode, not on a pin and not on anything the page acts on
+tap that places no comment, not on a pin and not on anything the page acts on
 (as for a tap on an empty spot: a link, a control, an editable element; such
 a target gets both taps), zooms in to 2x at its point, and back to 1x when
 zoomed; let go under 1.05x, the content is back at 1x. On a computer Ctrl +
@@ -679,7 +683,7 @@ header has the project's title, the number of files and "kept until
 deleted", **Full screen** and the "≡" menu with **Share…** (the project
 page's link to copy, no download), **Settings…**, and **Account** when
 accounts are enabled, as in the viewer
-(without comment mode); in full screen **Exit full screen** comes first, and a
+(without comments); in full screen **Exit full screen** comes first, and a
 double tap on the floating button and its tip work as there. The page sends the
 same headers as the viewer page (`noindex`, `no-referrer`, its own CSP with
 `frame-ancestors 'none'`). A missing or deleted project gives the `404`
@@ -722,8 +726,8 @@ in [Comments](#comments)) catches such a click in the bubble phase, cancels it a
 sends the viewer the path and fragment; a link the viewer then refuses does
 nothing. The viewer:
 
-- accepts it only from its frame's window (`event.source`), outside comment
-  mode, and only while the page has a user activation from that click
+- accepts it only from its frame's window (`event.source`), while a tap
+  places no comment, and only while the page has a user activation from that click
   (`navigator.userActivation.isActive`; a click in the frame counts for its
   parent too), so the content cannot move the tab on its own;
 - matches the path in full against `^/(a|p)/[A-Za-z0-9_-]{22}$` and the
@@ -736,9 +740,9 @@ nothing. The viewer:
   scrolls to it after rendering.
 
 At worst, content can send the person to another page of the same service
-on a click inside it. Comment mode takes precedence: while it is on, a tap
-places a pin and follows no link; outside it, while a comment's pin is lit,
-the first tap only lets go of the comment. Links with a modifier key, a
+on a click inside it. Comments take precedence: while they are open, a tap
+places a pin and follows no link, and over one comment, while its pin is lit,
+the first tap only lets go of it. Links with a modifier key, a
 `target` other than `_self` (`target="_blank"` included), or `download`, a
 click the page's own script already cancelled, links to other sites, and
 links to `/raw`, `/download` or with a query string behave as before. The
@@ -1069,19 +1073,27 @@ other key, nor the owner agent, sees or changes it. Without browser storage
 the key lives as long as the page, and the viewer says that drafts will not
 outlast it. The name the person gives is kept by the browser too.
 
-**Comment mode.** **Add comment** starts placement. The sheet's button becomes
-**Stop adding comments**; the menu's **Add comment** is checked. Stop adding
-comments or press Escape to leave placement without discarding or saving input,
-closing the panel or finishing a review. Closing the panel also ends placement. At the first nonempty Finish review
-submission, the viewer asks for a name once
-("No name" leaves it `anonymous`). While comment mode is on, a tap
-on the content places a draft pin where a pin is possible (a link or a button
-under it does not fire) and opens the sheet with a field and **Add**. Add
-keeps the draft on the server; the mode stays on for the next spot. A draft
-always has a spot: what is about the whole file goes in the general comment
-when the review is sent. Drafts
-and all pins show with comment mode off too, so the page can be used (another
-screen of an app) and the pins come back with their elements. A pin whose
+**Open and closed.** Comments are either closed or open; there is no separate
+mode for adding them. Closed, the file has no pins and works as its author made it.
+Open, all pins show, and a tap on the file places a draft pin where a pin is
+possible (a link or a button under it does not fire) and opens the sheet with
+a field and **Add**; **Add** keeps the draft on the server, and the next tap places
+another. The list says "Tap a spot to comment." ("Click" for a mouse). While
+one comment is open, a tap on the file closes that comment and places nothing.
+In the archive, while a review is being finished, and on content that takes no
+pins, open comments are there to read and a tap places nothing.
+
+Comments open and close by the header's bubble or the panel's tab on a
+computer, by the strip and the fold button on a phone, and everywhere by the
+menu, `C` on a keyboard and a long press on the floating button. Escape closes
+them too; in a new comment's empty field it first returns to the list. Closing
+never saves or sends anything: a new comment's text, a reply or an edit
+waits for comments to open again, and only an empty new comment goes.
+They are closed when the page opens and when full screen starts or ends.
+
+A draft always has a spot: what is about the whole file goes in the general comment
+when the review is sent. At the first nonempty Finish review submission, the
+viewer asks for a name once ("No name" leaves it `anonymous`). A pin whose
 element is on the page but not shown reads "on another screen"; one whose
 element is gone reads "spot not found".
 
@@ -1090,12 +1102,13 @@ bottom sheet with three heights:
 
 | Height | Holds |
 | --- | --- |
-| strip | one line of words, no icons, its parts joined by " · " and zeros left out: "**N need you**" in bold (the agent's answers, `done`, `wrote` or `asked`, and colleagues' comments awaiting approval, without a decision or reply draft of the person's), "N drafts" (the comments the person's drafts add, decide or reply to) with **Finish review** at the right, and, without drafts, "N in progress" (`waiting` and `working`); with none of these, "N comments"; "›" at the end on a phone when there is no **Finish review**; while placing a pin the strip instead shows the placement hint and **Stop adding comments** |
+| strip | one line of words, no icons, its parts joined by " · " and zeros left out: "**N need you**" in bold (the agent's answers, `done`, `wrote` or `asked`, and colleagues' comments awaiting approval, without a decision or reply draft of the person's), "N drafts" (the comments the person's drafts add, decide or reply to) with **Finish review** at the right, and, without drafts, "N in progress" (`waiting` and `working`); with none of these, "N comments", or "Add a comment" on a file without any; "›" at the end on a phone when there is no **Finish review**. On a phone, after **Add** the strip instead reads "N drafts · Tap a spot to add more." with **Done**: comments are still open, and **Done** closes them |
 | middle | list, selected item, compose or Finish review, as tall as its content up to 60% of the visible viewport and the available stage; the body scrolls when capped |
 | full | the same view filling the stage; an item also shows Others below its thread |
 
 A drag changes the height only; what the sheet shows stays. A tap changes
-what it shows and the height follows. A tap on the strip opens the list at
+what it shows and the height follows. The strip means closed comments, but
+for the one after **Add**; the other two heights mean open ones. A tap on the strip opens the list at
 middle height. A tap on a row opens that item at middle height. A tap on a pin with the list open
 lights its row and brings it into view, the sheet stays; otherwise it opens
 the item at middle height. With one item pulled up to full, a tap on a row under it,
@@ -1105,24 +1118,24 @@ the grip steps middle and full, a tap on one item's title goes back to the list.
 The fold button returns the narrow sheet to the strip and keeps typed text.
 When the narrow viewer is not in full screen the strip remains available,
 including on files with no comments.
-Outside comment mode, while a comment's pin is lit on the page, the first tap
+With one comment open and its pin lit on the page, the first tap
 anywhere on the file but a pin (a page, its links, buttons and fields too, or
 an image and the space around it; not a drag, a scroll or a long press, which
 work as ever) only does the same: the page does not get its click (no link
 opens, no button fires; on a touch screen no field takes the focus), the pin
 is no longer lit,
 on a phone the sheet folds to the strip and on a computer the panel shows the
-list. Taps after it reach the page as usual. The page still sees the touch
+list. Taps after it reach the page on a phone, where comments are now
+closed, and place comments on a computer, where they are open. The page still sees the touch
 begin, so a control that reacts to that alone (a slider's thumb) may move. A
 selected comment without a lit pin on the page lets go on a tap on an empty
 spot of the file only. With a reply typed or an edit changed the comment
-stays and taps reach the page; a tap on an empty spot does nothing. With
-nothing selected, a tap is the page's as always.
+stays and taps reach the page; a tap on an empty spot does nothing.
 In a new comment on a computer, Enter saves the draft like the arrow;
 Shift+Enter, Ctrl+Enter and Meta+Enter insert a new line. Enter does not publish
 and does not save while composing with an IME. Reply and edit shortcuts are
 unchanged; use **Review drafts** to publish saved drafts.
-The draft preview opens at middle height without starting placement. A typed
+The draft preview opens at middle height. A typed
 new draft can be discarded explicitly with **Discard** and restored using
 **Undo**. The keyboard pushes the sheet up and the pin stays in sight above
 it. Buttons show only on the selected item:
@@ -1147,8 +1160,8 @@ views sit in a panel at the right, and the strip's line heads it. At 900 px
 and wider, drag the side handle to resize the panel; release within 32 px
 of the right edge to fold it. Clicking the tab, or pressing Enter or Space
 on it, toggles the panel and restores the width used before folding. Left and
-Right resize while the open panel's handle has focus. These actions do not
-change comment mode or discard drafts. The manually chosen width lasts for
+Right resize while the open panel's handle has focus. Folding the panel
+closes comments and discards no drafts. The manually chosen width lasts for
 this page and is clamped to the available space.
 
 **Review drafts** shows first, under "Not decided yet", what waits for the
@@ -1172,8 +1185,7 @@ finished Workspace review sees **Reopen review** there instead): it opens the
 same screen, titled **General comment**, for that comment alone. Nothing is
 sent before the drafts have loaded, since sending publishes all of them. On
 content that takes no pins (PDF, SVG, archives, or a page whose pin script is
-blocked) **Add comment** opens that screen directly, and **Back** returns to
-**Add comment**. The pending action reads **Sending…**,
+blocked) it is the way to start, and the primary action of an empty list. The pending action reads **Sending…**,
 **Publishing…**, or **Finishing…**. A failed submission keeps the input
 available for retry.
 
@@ -1431,8 +1443,9 @@ talk only through `postMessage`:
   own `<meta>` CSP blocks inline scripts or the page leaves a tag unclosed,
   the viewer offers comments without pins: no pin placement, and an item
   with an anchor shows its anchor's text;
-- the viewer turns pin placement on in comment mode and off outside it, and
-  sends the pins to draw: a key, a short label (a number or a letter), the
+- the viewer turns pin placement on while a tap places a comment (see **Open
+  and closed**) and off otherwise, and
+  sends the pins to draw, none while comments are closed: a key, a short label (a number or a letter), the
   anchor, whose (own or other's), the fill (draft, awaiting approval, in
   force, rejected), the badge (the agent's state, the person's unsent
   decision or an unseen reply), whether the file was replaced after it and
@@ -1461,8 +1474,13 @@ talk only through `postMessage`:
   landmark or structure role, an editable element, one in the tab order,
   one with an `onclick` or a pointer cursor). A click the page's own script
   cancelled or stopped before it reached the window is not reported. The
-  viewer takes it only outside comment mode and while it has a user
-  activation from that tap.
+  viewer takes it only while placing is off and while it has a user
+  activation from that tap;
+- with the keyboard focus in the page, the script reports `C`
+  (`toggle-comments`) once the page itself has left the key alone, and, while placing,
+  Escape. The viewer takes the first only in the desktop layout, while the frame has the focus
+  and a user activation: a page that forges it can open or close comments,
+  and nothing else.
 
 A pin is placed by its selector; if that matches nothing, by the first
 element whose visible text starts with the anchor's `text`; if neither, it is

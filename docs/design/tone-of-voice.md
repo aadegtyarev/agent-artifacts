@@ -62,7 +62,7 @@ dialog; "address" is the network address in the 429 error).
 | This person | you, your ("Your draft", "Your reply") | author key | me, my, user |
 | Personal options | Settings… | Preferences | Options |
 | Passing the link on | Share… | Export | Send |
-| Panel and placement | "Show comments" / "Hide comments" for the panel; "Add comment" to start placement, "Stop adding comments" to leave it; the menu's "Add comment" stays checked during placement; "Commenting on" / "Commenting off" for the touch gesture | annotate mode, edit mode | |
+| Comments on the file | "Show comments" / "Hide comments"; "Add a comment" on the strip of a file without any; "Done" after adding on a phone | comment mode, annotate mode, edit mode | |
 | The comment's spot | spot ("Tap a spot", "spot not found") | pin point | anchor, element |
 | Time | "just now", "5 min ago", "2 h ago", "Nov 3", "Nov 3, 2025" | timestamps | seconds |
 
@@ -97,8 +97,8 @@ image", "“Send”", "on the page".
 
 | Place | Text |
 | --- | --- |
-| Strip | "**N need you** · N drafts" or "**N need you** · N in progress"; omit absent counts. Use "N comments" if nothing needs attention or the server count is still loading. The narrow strip adds "›" where it leads to the list and has no Finish review button. |
-| List title | "Loading comments…" / "Comments" in Workspace; "Comments · N" or "No comments yet" on the public viewer |
+| Strip | "**N need you** · N drafts" or "**N need you** · N in progress"; omit absent counts. Use "N comments" if nothing needs attention or the server count is still loading. Without comments the narrow strip says "Add a comment"; after Add, "N drafts · Tap a spot to add more.". It adds "›" where it leads to the list and has no Finish review button. |
+| List title | "Loading comments…" / "Comments" in Workspace; "Comments · N", "Tap a spot to comment" with nothing to list, or "No comments yet" where a tap places nothing, on the public viewer |
 | Groups | "Need you · N", "Your drafts · N", "In progress · N", "Discussion · N", "Closed · N" |
 | Item navigation | "‹ All", "2 of 7 · on the image"; "Others" over the rest |
 | Compose | "New draft" |
@@ -112,7 +112,7 @@ image", "“Send”", "on the page".
 | Viewer header | "12.3 KB · goes to the archive Nov 24, 2026 at 10:00 UTC+03:00" (device time zone); "12.3 KB · kept until deleted" for a file in Google Drive; "12.3 KB · in the archive since Dec 17" |
 | Archive bar | "In the archive: read only" / "Its project is in the archive: read only" |
 | Invite deadline | "This invite works once, until Nov 24, 2026 at 10:00 UTC+03:00." (device time zone) |
-| Full-screen tip | "Hold — comment mode" / "Double-tap — exit full screen" (a gesture, a dash, what it does) |
+| Full-screen tip | "Hold — comments" / "Double-tap — exit full screen" (a gesture, a dash, what it does) |
 
 ## Patterns
 
@@ -134,8 +134,7 @@ screen.
 ### Empty states
 
 Say what is missing and give a next step when there is one. Use "No comments
-yet", "Use Add comment to start.", "Nobody has commented yet."
-or "No files yet". The extension's series tab says "No frames yet" and names
+yet" or "No files yet". The extension's series tab says "No frames yet" and names
 the shortcut and the menus that add one.
 For a spot on the file use "Tap a spot to comment." or "Click a spot to
 comment." according to the pointer, not the screen width.
@@ -161,7 +160,7 @@ says only that it is done. The table shows feedback already in the product:
 | Frame removed from a series | Frame 2 removed + Undo |
 | Series cleared | Series cleared · 3 frames + Undo |
 | Finish review | Review sent to the agent / Review published |
-| Long press on the floating ≡ | Commenting on / Commenting off |
+| Comments closed in full screen with drafts | 1 draft, not sent yet + Review drafts |
 | Copy in Share | Link copied. (in the dialog) |
 | Workspace session ended | You’re signed out. + Sign in |
 | Workspace tab has an older session | Your sign-in changed. + Reload page |
