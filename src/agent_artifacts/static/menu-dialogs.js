@@ -96,17 +96,29 @@
   // The toast sits under the dialog's scrim, so the dialog says it itself.
   const link = $("share-link");
   const note = $("share-note");
-  document.addEventListener("aa:share-link", (e) => {
-    const { url, from } = e.detail || {};
-    if (typeof url !== "string") return;
-    link.value = url;
+  // The account has one dialog for all its rows: a row of the person's own
+  // folder says so and leads to its access in Google Drive.
+  function share({ shareLink, shareAccess }, from) {
+    link.value = shareLink;
+    const own = $("share-own");
+    if (own) {
+      const access = $("share-access");
+      own.hidden = shareAccess === undefined;
+      access.hidden = !shareAccess;
+      access.href = shareAccess || "";
+      const company = $("share-company");
+      if (company) company.hidden = !own.hidden;
+    }
     open("share", from);
+  }
+  document.addEventListener("aa:share-link", (e) => {
+    const { row, from } = e.detail || {};
+    if (typeof row?.shareLink === "string") share(row, from);
   });
   document.addEventListener("click", (e) => {
     const button = e.target.closest?.("[data-share-link]");
     if (!button) return;
-    link.value = button.dataset.shareLink;
-    open("share", button);
+    share(button.dataset, button);
   });
   link.addEventListener("focus", () => link.select());
   $("share-copy").addEventListener("click", () => {

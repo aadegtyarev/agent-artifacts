@@ -141,6 +141,13 @@ early. To sign everybody out at once, for instance when you roll back to a relea
 before 0.14.0, which does not ask, stop the service and delete
 `workspace-auth.sqlite`.
 
+With accounts and files in Drive, each person may add a folder of their own My
+Drive in the account and keep projects and files there instead of the shared
+folder ([contract](contract.md#places)). The service reaches it with that
+person's grant only, so it needs no other scope or setting. Such files take the
+person's space in Google Drive and go with that person's Google account, unless
+your Workspace administrator transfers them.
+
 Deleting a file or a project erases it in Google Drive too, past Google's trash.
 A backup of the database brings back the record of a deleted file, not the file.
 Set `AA_DRIVE_READ_ONLY=1` before you start the service on a restored database:

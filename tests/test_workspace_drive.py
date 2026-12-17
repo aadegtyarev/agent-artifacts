@@ -114,7 +114,7 @@ def env(tmp_path, monkeypatch):
             return folder.request(method, url, **kwargs)
 
         def seen_by_viewer(self, method, url, **kwargs):
-            """Nothing of somebody's own folder, except the project folders shared with this person."""
+            """Nothing of somebody's own folder, except the files and project folders shared with this person."""
             parts = urlsplit(url).path.split("/")
             entry = folder.entries.get(parts[parts.index("files") + 1], {})
             chain = [entry.get("id"), *entry.get("parents", [])]
@@ -124,10 +124,9 @@ def env(tmp_path, monkeypatch):
             found = folder.request(method, url, **kwargs)
             if found.data and "ownedByMe" in found.data:
                 found.data["ownedByMe"] = False
-            if entry.get("parents") == [folder.own_root]:
-                data = dict(found.data)
-                del data["parents"]  # Google does not name a parent the person cannot open
-                return Response(data=data)
+            around = set(chain[1:])
+            if found.data and folder.own_root in around and not folder.shared & around:
+                found.data.pop("parents", None)  # Google does not name a parent the person cannot open
             return found
 
     monkeypatch.setattr(GoogleOIDC, "_exchange", exchange)
@@ -361,7 +360,7 @@ def test_routes_use_each_actor_or_fail_closed(env):
         response = client.get(path)
         assert (
             response.status_code == 403
-            and b"Ask your administrator" in response.content
+            and b"ask your administrator" in response.content
             and DATA not in response.content
         )
     own_marker = page_marker(client, urlsplit(disk["url"]).path)
@@ -388,7 +387,7 @@ def test_a_project_shows_its_names_only_to_people_who_can_open_its_folder(env):
     assert "salaries" in client.get(page).text and calls["operations"][-1][0] == "viewer"
     login(client, "denied", destination=page)
     refused = client.get(page)
-    assert refused.status_code == 403 and "could not open this project" in refused.text
+    assert refused.status_code == 403 and "Google Drive does not open this" in refused.text
     assert "salaries" not in refused.text and "Quiet" not in refused.text
     refused = client.get(counters)
     assert refused.status_code == 403 and refused.json()["error"] == "drive_access_denied"

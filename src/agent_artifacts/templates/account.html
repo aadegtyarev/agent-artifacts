@@ -2,8 +2,8 @@
 {% import "menu.html" as menu %}
 {% import "icons.html" as icon %}
 {% import "files.html" as files %}
-{% macro share(kind, id, title, origin) %}
-  <button type="button" class="btn" data-share-link="{{ origin }}/{{ kind }}/{{ id }}" aria-haspopup="dialog" aria-label="Share {{ title }}">Share…</button>
+{% macro share(kind, id, title, origin, access) %}
+  <button type="button" class="btn" data-share-link="{{ origin }}/{{ kind }}/{{ id }}"{% if access is not none %} data-share-access="{{ access }}"{% endif %} aria-haspopup="dialog" aria-label="Share {{ title }}">Share…</button>
 {% endmacro %}
 {% macro deletion(kind, id, title, scope) %}
   <form method="post" action="/account/delete">
@@ -13,15 +13,15 @@
     <button type="submit" class="btn" aria-label="Delete {{ title }}">Delete</button>
   </form>
 {% endmacro %}
-{% macro row_actions(kind, item, origin, scope=none) %}
+{% macro row_actions(kind, item, origin, access, scope=none) %}
   <button type="button" class="btn account-row-trigger" data-account-menu data-row-title="{{ item.title }}"
       aria-label="Actions for {{ item.title }}" aria-haspopup="dialog" aria-controls="account-row-menu" aria-expanded="false" hidden>{{ icon.dots() }}</button>
   <div class="account-row-actions">
-    {{ share('p' if kind == 'project' else 'a', item.id, item.title, origin) }}{{ deletion(kind, item.id, item.title, scope) }}
+    {{ share('p' if kind == 'project' else 'a', item.id, item.title, origin, access.get(item.id)) }}{{ deletion(kind, item.id, item.title, scope) }}
   </div>
 {% endmacro %}
-{% macro file_row(row, origin) %}
-    <li class="account-row">{{ files.link(row, named='account-file') }}{{ row_actions('file', row.a, origin) }}</li>
+{% macro file_row(row, origin, access, place=none) %}
+    <li class="account-row">{{ files.link(row, named='account-file', place=place) }}{{ row_actions('file', row.a, origin, access) }}</li>
 {%- endmacro %}
 {% block body %}
 {% if deletions or toast %}
@@ -51,18 +51,19 @@
     {#- The square folds the project's files in place; the title opens the
         project. Without scripts the files stay listed under it. #}
     <div class="account-project">
-    <div class="account-row">{% if rows %}<button type="button" class="ft account-fold" data-project-fold="{{ project.id }}" aria-expanded="false" aria-controls="account-project-files-{{ project.id }}" aria-label="Files in {{ project.title }}">{{ icon.down() }}</button>{% endif %}<span class="ft account-project-mark">{{ icon.files() }}</span><h3><a class="pf" href="/p/{{ project.id }}" aria-labelledby="account-project-{{ project.id }}" aria-describedby="account-count-{{ project.id }}"><span class="tx"><span class="main" id="account-project-{{ project.id }}">{{ project.title }}</span><span class="st" id="account-count-{{ project.id }}">{{ rows|length }} {{ 'file' if rows|length == 1 else 'files' }}</span></span></a></h3>{{ row_actions('project', project, origin, project_scopes[project.id]) }}</div>
-    {% if rows %}<ul id="account-project-files-{{ project.id }}" class="account-project-files">{% for row in rows %}{% if row.heading %}<li><h4 class="sec">{{ row.heading }}</h4></li>{% endif %}{{ file_row(row, origin) }}{% endfor %}</ul>{% endif %}
+    <div class="account-row">{% if rows %}<button type="button" class="ft account-fold" data-project-fold="{{ project.id }}" aria-expanded="false" aria-controls="account-project-files-{{ project.id }}" aria-label="Files in {{ project.title }}">{{ icon.down() }}</button>{% endif %}<span class="ft account-project-mark">{{ icon.files() }}</span><h3><a class="pf" href="/p/{{ project.id }}" aria-labelledby="account-project-{{ project.id }}" aria-describedby="account-count-{{ project.id }}"><span class="tx"><span class="main" id="account-project-{{ project.id }}">{{ project.title }}</span><span class="st" id="account-count-{{ project.id }}">{% if project.id in own_access %}My folder · {% endif %}{{ rows|length }} {{ 'file' if rows|length == 1 else 'files' }}</span></span></a></h3>{{ row_actions('project', project, origin, own_access, project_scopes[project.id]) }}</div>
+    {% if rows %}<ul id="account-project-files-{{ project.id }}" class="account-project-files">{% for row in rows %}{% if row.heading %}<li><h4 class="sec">{{ row.heading }}</h4></li>{% endif %}{{ file_row(row, origin, own_access) }}{% endfor %}</ul>{% endif %}
     </div>
     {% else %}<p class="empty">No projects yet</p>{% endfor %}
   </section>
   <section aria-labelledby="account-files">
     <h2 id="account-files" class="sec">Files without a project</h2>
-    {% if standalone %}<ul>{% for row in standalone %}{{ file_row(row, origin) }}{% endfor %}</ul>
+    {% if standalone %}<ul>{% for row in standalone %}{{ file_row(row, origin, own_access, 'My folder' if row.a.id in own_access else none) }}{% endfor %}</ul>
     {% else %}<p class="empty">No files yet</p>{% endif %}
   </section>
   </div>{% endif %}
   <div class="account-access">
+  {% if places %}{% include "account-places-panel.html" %}{% endif %}
   <section aria-labelledby="account-agents">
     <h2 id="account-agents" class="sec" tabindex="-1">Agent keys</h2>
     {% if agents %}<ul class="account-agent-list">
@@ -116,5 +117,5 @@
     <button type="button" class="btn account-menu-cancel" data-account-menu-close>Cancel</button>
   </div>
 </dialog>
-{{ menu.share_dialog('', company_only=email is not none) }}
+{{ menu.share_dialog('', company_only=email is not none, rows=places is not none) }}
 {% endblock %}

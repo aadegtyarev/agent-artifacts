@@ -298,7 +298,7 @@ body:has(.stage[data-history]) :is(.banner, .fan-item[data-act="comment"]) { dis
   background: none; border: 0; border-radius: 8px; font: inherit; font-size: 15px;
   cursor: pointer; transition: background 0.15s; }
 .seg .opt::before { content: ""; position: absolute; inset: -4px 0; }
-.seg .opt[aria-checked="true"] { background: var(--seg-on); font-weight: 600;
+.seg .opt:is([aria-checked="true"], [aria-pressed="true"]) { background: var(--seg-on); font-weight: 600;
   box-shadow: 0 1px 3px var(--shadow-1), 0 0 0 0.5px var(--hair); }
 .seg .opt:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .sfoot .towhom { margin: 0 0 10px; }
@@ -710,6 +710,7 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 .account-page { overflow-wrap: anywhere; zoom: var(--ts); }
 .account-page .btn { min-width: 38px; font-size: 15px; }
 .account-page a { color: var(--blue); }
+.account-page a.btn { text-decoration: none; }
 .account-page ul { list-style: none; margin: 0; padding: 0; }
 /* Sections take the list's group titles; a column's first starts at its top. */
 .account-page h2.sec { margin: 24px 0 4px; }
@@ -790,6 +791,16 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 .account-details > summary .pchev { transform: rotate(-90deg); transition: transform 0.15s; }
 .account-details[open] > summary .pchev { transform: none; }
 .account-details > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+/* Where files are saved: the default place, the folders, adding one's own. */
+#account-place .seg { margin-top: 6px; }
+#account-place .opt { font-size: 14px; }
+.account-page .account-folders { margin-top: 8px; }
+.account-folders a.btn { display: inline-flex; align-items: center; color: var(--fg); }
+.account-details > p { margin: 4px 0 10px; }
+.account-details > form + form { margin-top: 14px; }
+.account-details .field-note { margin: 4px 0 10px; }
+.account-details .account-form .linkrow input { margin: 0; max-width: none; }
+.account-details .account-form .linkrow { margin-top: 4px; }
 .account-setup { margin-top: 4px; }
 /* Set up the extension: numbered steps, not rows; the server in the Share dialog's link row. */
 .account-access .account-steps > li { display: list-item; min-height: 0; padding: 0; box-shadow: none; }

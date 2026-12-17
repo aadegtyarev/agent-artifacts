@@ -501,8 +501,8 @@ button to the account page.
 When account pages are enabled, the signed-in landing becomes **Your
 account**. Both entry modes use the same account page. With files or
 projects, **Projects** and **Files without a project** come first, with real
-links to the work. **Agent keys** and **Devices** follow in reading and
-keyboard order; from 900 px they sit in a narrower column to the right.
+links to the work. **Where files are saved** (with files in Google Drive),
+**Agent keys** and **Devices** follow in reading and keyboard order; from 900 px they sit in a narrower column to the right.
 An empty account stays in one column, starts with agent setup and doesn't
 reserve a column for an empty file list.
 
@@ -532,6 +532,20 @@ right. **This device** stays in sight; the others fold under **Other devices
 reads "Sign out device" to a screen reader. **Add an agent**, **Show setup text** and **Account recovery** unfold
 in place: 16/600 `--blue`, min h 44, a chevron turned right while folded.
 
+**Where files are saved** lists the **Shared folder** and the person's own one,
+**My folder**, as lines with **Open**, which opens the folder in Google Drive.
+Without an own folder there is no choice to make: **Add my folder** unfolds
+**Create a folder in my Drive** (primary) and a link row for a folder the person
+has. With one, **Save new files to** is a [segmented control](#segmented-control) of
+**Shared**, **My folder** and **Ask me**, kept at once, with a muted line under
+it; **Change my folder** unfolds another link row and **Stop using my folder**,
+or, while something is in the folder, says to move or delete it first. What was
+done, or why a link was refused, is a [field note](#text-fields) in this
+section: a message that tells who can open the files must not disappear like a
+toast. A project of the own folder, and a file of it outside a project, has
+"My folder · " before its count or size. Never write who has access: the service
+does not know it, Google Drive does.
+
 Each project or file has a three-dot **Actions for …** button (32 visual,
 44 × 44 touch): the round icon button of the sheet, muted and without a fill
 until it is hovered, pressed or open. **Share…** and **Delete** are 44 px rows. They open in a
@@ -539,7 +553,14 @@ popover next to the button from 900 px; on a phone use a bottom sheet. Opening
 or dismissing actions does not move the list; Escape returns focus to the
 trigger. Without the menu script the two actions remain in the row.
 **Share…** reuses the Share dialog, returns focus to the trigger and copies
-the existing link. Show whether sign-in is required.
+the existing link. Show whether sign-in is required. For a project or file of
+the own folder, its owner reads "This is in your folder. You set who can open it
+in Google Drive." instead, over **Manage access in Google Drive**,
+a 44 px row to the folder or the file there. The Share dialog of the viewer and
+of the project page says the same to the owner, and nothing to other people.
+Somebody who opens a link that Google Drive does not open for them gets **You do
+not have access**, whom to ask, and **Try again**, without any title and without
+a word about whose folder it is.
 **Delete** on a file or project hides it immediately and uses the top-centred
 [Undo toast](#toast). Show the project name and number of files there, not in
 an extra confirmation. Keep independent deletions separate. If the project

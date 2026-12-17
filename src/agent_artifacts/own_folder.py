@@ -52,6 +52,15 @@ class PlaceError(Exception):
         self.code = code
 
 
+def drive_link(kind: str, object_id: str | None) -> str:
+    """The page in Google Drive where a person sets who may open a file or a folder; empty without one."""
+    if object_id is None:
+        return ""
+    if kind == "file":
+        return f"https://drive.google.com/file/d/{_segment(object_id)}/view"
+    return f"https://drive.google.com/drive/folders/{_segment(object_id)}"
+
+
 @dataclass(frozen=True)
 class Places:
     default: str = SHARED
@@ -59,7 +68,7 @@ class Places:
 
     @property
     def own_url(self) -> str | None:
-        return f"https://drive.google.com/drive/folders/{_segment(self.own)}" if self.own else None
+        return drive_link("folder", self.own) or None
 
 
 class OwnFolders:
@@ -75,6 +84,10 @@ class OwnFolders:
         yet, before the first folder the service makes or takes."""
         self._conn, self._open, self._shared = connect, open_drive, shared_root
         self._pin_shared, self._clock = pin_shared, clock
+
+    @property
+    def shared_url(self) -> str:
+        return drive_link("folder", self._shared)
 
     # Reading
 
@@ -93,6 +106,22 @@ class OwnFolders:
         with self._conn() as db:
             row = db.execute("SELECT account_id FROM account_agents WHERE agent = ?", (agent,)).fetchone()
         return row[0] if row else None
+
+    def belongs(self, root: str, subject: str) -> bool:
+        """Is this the own folder of the person with this Google account?"""
+        with self._conn() as db:
+            return bool(
+                db.execute(
+                    "SELECT 1 FROM account_places p JOIN human_accounts h ON h.id = p.account_id "
+                    "WHERE p.root_id = ? AND h.google_subject = ?",
+                    (root, subject),
+                ).fetchone()
+            )
+
+    def in_use(self, account_id: str) -> bool:
+        with self._conn() as db:
+            row = self._row(db, account_id)
+            return row is not None and self._holds(db, row[0])
 
     def root_for_new(self, agent: str, place: str | None) -> str | None:
         """Where a new project, or a new file without one, goes; none for the shared folder."""
@@ -204,16 +233,22 @@ class OwnFolders:
         with self._conn(write=True) as db:
             self._release(db, account_id)
 
+    @staticmethod
+    def _holds(db: sqlite3.Connection, root: str) -> bool:
+        return bool(
+            db.execute(
+                "SELECT 1 FROM projects WHERE drive_root = ?1 UNION ALL SELECT 1 FROM drive_names n "
+                "JOIN drive_folders f ON f.folder_id = n.folder_id WHERE f.root_id = ?1 LIMIT 1",
+                (root,),
+            ).fetchone()
+        )
+
     def _release(self, db: sqlite3.Connection, account_id: str) -> None:
         row = self._row(db, account_id)
         if row is None:
             return
         root = row[0]
-        if db.execute(
-            "SELECT 1 FROM projects WHERE drive_root = ?1 UNION ALL SELECT 1 FROM drive_names n "
-            "JOIN drive_folders f ON f.folder_id = n.folder_id WHERE f.root_id = ?1 LIMIT 1",
-            (root,),
-        ).fetchone():
+        if self._holds(db, root):
             raise PlaceError("own_folder_in_use", "Move or delete what is in your folder first.")
         (subject,) = db.execute("SELECT google_subject FROM human_accounts WHERE id = ?", (account_id,)).fetchone()
         give_up_folders(db, root, subject, self._clock())

@@ -107,9 +107,9 @@
     if (share) {
       e.stopPropagation();
       const from = active.trigger;
-      const url = share.dataset.shareLink;
+      const row = share.dataset;
       close();
-      document.dispatchEvent(new CustomEvent("aa:share-link", { detail: { url, from } }));
+      document.dispatchEvent(new CustomEvent("aa:share-link", { detail: { row, from } }));
       return;
     }
     if (e.target.closest("[data-account-menu-close]")) { close(); return; }
@@ -121,4 +121,48 @@
   wide.addEventListener("change", () => close());
   window.addEventListener("resize", place);
   window.addEventListener("scroll", place, { passive: true });
+})();
+
+// Save new files to: the choice is kept in place, without the form's reload.
+(() => {
+  const form = document.getElementById("account-place");
+  if (!form) return;
+  const note = document.getElementById("account-place-note");
+  const options = [...form.querySelectorAll("button[name=default]")];
+  const show = (value) => {
+    for (const option of options) {
+      const on = option.value === value;
+      option.setAttribute("aria-pressed", String(on));
+      if (on) note.textContent = option.dataset.note;
+    }
+  };
+  let kept = options.find((option) => option.getAttribute("aria-pressed") === "true")?.value;
+  let last = 0;
+  let sending = Promise.resolve();
+  const send = async (value, turn) => {
+    if (turn !== last) return; // a later choice waits behind this one
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        redirect: "error",
+        headers: { Accept: "application/json" },
+        body: new URLSearchParams({ default: value }),
+      });
+      if (!response.ok) throw new Error("not kept");
+      kept = value;
+    } catch {
+      if (turn !== last) return;
+      show(kept);
+      note.textContent = "Could not save the choice. Reload the page and try again.";
+    }
+  };
+  form.addEventListener("submit", (e) => {
+    const value = e.submitter?.value;
+    if (!value) return;
+    e.preventDefault();
+    const turn = ++last;
+    show(value);
+    // One at a time: the server must get the choices in the order they were made.
+    sending = sending.then(() => send(value, turn));
+  });
 })();
