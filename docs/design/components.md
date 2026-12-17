@@ -144,14 +144,12 @@ The session notice reuses the toast action's visible size, touch target and
 keyboard focus. When the current form has unsent text, the action opens a
 new tab and the notice asks the person to copy that text.
 
-In the account, deletion uses the same toast box and **Undo**, pinned at the
-top centre in both layouts without covering the heading on arrival. Start with
-what and how many were deleted (one file, or one project and its file count),
-then the title. The count must be readable even if the title is long. Stack
-active messages if needed; pressing one Undo restores only that item. Show
-each for the remaining server Undo time,
-not a fresh minute on reload. On a just-completed deletion, focus its Undo;
-when it expires, move focus only if the discarded message had it.
+In the account, what was done uses the same toast box, pinned at the top centre
+in both layouts without covering the heading on arrival: "Archived · Launch
+notes" with **Undo** for ten seconds, "Restored · Launch notes", "File deleted".
+What the message is about comes first, then the title. On arrival focus its
+**Undo**; when the message goes, move focus only if it had it. A reload does not
+show it again.
 
 Inside an open dialog the dialog's own status line speaks instead, because the
 toast sits under the scrim.
@@ -514,7 +512,7 @@ Projects start folded: the square before the title is a button
 folded, that shows the files in place, indented to the title (20 px on a
 phone); the title still opens the project page. Opening never moves the row
 pressed; 12 px follow an open project's files. Open projects are kept in the
-tab (`sessionStorage`), so the reload after Delete or Undo keeps them.
+tab (`sessionStorage`), so the reload after Archive, Delete or Undo keeps them.
 Within an open project, section headings use the project page's group title
 style and files follow the same order as on the project page.
 Without scripts, or for an empty project, the square holds the `files` icon
@@ -548,8 +546,8 @@ does not know it, Google Drive does.
 
 Each project or file has a three-dot **Actions for …** button (32 visual,
 44 × 44 touch): the round icon button of the sheet, muted and without a fill
-until it is hovered, pressed or open. **Share…**, the move between the two folders
-and **Delete** are 44 px rows. They open in a popover next to the button from
+until it is hovered, pressed or open. **Share…**, the move between the two folders,
+**Archive** and **Delete…** are 44 px rows. They open in a popover next to the button from
 900 px, as wide as its longest row; on a phone use a bottom sheet. Opening
 or dismissing actions does not move the list; Escape returns focus to the
 trigger. Without the menu script the actions remain in the row.
@@ -574,10 +572,23 @@ the item itself, a sentence above the list says that they can still open it and
 leads to its access in Google Drive; unlike the toast it stays until the page is
 loaded again. After a move to the shared folder the toast has no Undo and goes
 after four seconds.
-**Delete** on a file or project hides it immediately and uses the top-centred
-[Undo toast](#toast). Show the project name and number of files there, not in
-an extra confirmation. Keep independent deletions separate. If the project
-changed since the account was shown, refresh the list without deleting it.
+**Archive** acts at once, with the top-centred [Undo toast](#toast). **Delete…**
+asks first, in a dialog of the Share kind: "Delete “Launch notes” for good?", for
+a project "Delete “Product launch” with its 10 files for good?", what is erased,
+that nobody can bring it back, **Cancel** and **Delete** (`.btn.pri`). Google
+Drive is named only when something of the item is there. Without scripts, and
+when the project changed since the question, the same words are on a page.
+What is in the archive is at the end of the lists, under **Archive · N**, a
+folded blue line like **Add an agent**, kept open in the tab; none when the
+archive is empty. Under it "Read only. Links still open for the people who have
+access.", then the same rows: projects first, then files, the newest first, with
+"Archived Dec 10" before the count or the size, and "from Landing redesign" for a
+file of a project. **Restore** is a button of the row, on a phone a row of the
+menu. The menu keeps **Share…** and **Delete…**. A file of an archived
+project has no **Restore**, the one put away before it too: the project returns
+first.
+Without scripts the actions are buttons, under the name when the row gets too
+narrow.
 Use the `.join` column for other account forms, the compact `.btn` from the
 sheet and the existing short dialog field. Keep the same pre-Text dimensions
 in both entry modes and the account at narrow and desktop widths. A larger tap target is not a larger

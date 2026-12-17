@@ -145,14 +145,16 @@ Apply a reversible action without a confirmation prompt. Show the result
 as a short past-tense message and offer **Undo**. Use a confirmation only
 when the stakes justify interrupting the person; say what will happen and
 what cannot be undone. Do not offer an Undo that cannot safely restore the
-previous state. The table shows feedback already in the product:
+previous state. Deletion for good in the account is such a case: it asks, then
+says only that it is done. The table shows feedback already in the product:
 
 | Action | Toast |
 | --- | --- |
 | Draft edited | Saved |
 | Draft deleted | Draft deleted + Undo |
-| Account file deleted | Deleted 1 file · Launch notes + Undo |
-| Account project deleted | Deleted 1 project, 10 files · Product launch + Undo |
+| File or project put in the archive | Archived · Launch notes + Undo |
+| Brought back from the archive | Restored · Launch notes |
+| Account file or project deleted | File deleted / Project deleted |
 | New draft dropped with text in it | Draft discarded + Undo |
 | Accept all | Accepted 2, approved 1 + Undo |
 | Frame removed from a series | Frame 2 removed + Undo |

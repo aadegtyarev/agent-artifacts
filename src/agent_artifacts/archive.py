@@ -58,6 +58,19 @@ class Archive:
         self._conn, self._clock, self._lifetime = connect, clock, lifetime
         self._draft_ttl, self._max_projects = draft_ttl, max_projects
 
+    def found(self, account_id: str, kind: str, item: str) -> tuple[str, str, float | None] | None:
+        """The agent and the title of this account's file or project, and its own date in the archive."""
+        sql = (
+            "SELECT p.owner, p.title, p.archived_at FROM visible_projects p JOIN account_agents g ON g.agent = p.owner "
+            "WHERE p.id = :item AND g.account_id = :account"
+            if kind == "project"
+            else "SELECT a.owner, COALESCE(a.title, a.name), a.archived_at FROM visible_artifacts a "
+            "JOIN account_agents g ON g.agent = a.owner "
+            "WHERE a.id = :item AND g.account_id = :account AND (a.expires_at IS NULL OR a.expires_at > :now)"
+        )
+        with self._conn() as db:
+            return db.execute(sql, {"item": item, "account": account_id, "now": self._clock()}).fetchone()
+
     def holds(self, kind: str, item: str) -> bool:
         """Whether this file or project is read only: in the archive itself or with its project."""
         active, every = (
@@ -146,7 +159,7 @@ class Archive:
             "SELECT COUNT(*) FROM projects WHERE owner = ? AND archived_at IS NULL", (owner,)
         ).fetchone()
         if active >= self._max_projects:
-            raise ArchiveError("too_many", f"an agent has at most {self._max_projects} projects outside the archive")
+            raise ArchiveError("too_many", f"An agent has at most {self._max_projects} projects outside the archive.")
         db.execute("UPDATE projects SET archived_at = NULL WHERE id = ?", (item,))
         self._wake_drafts(
             db,

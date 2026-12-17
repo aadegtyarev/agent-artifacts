@@ -29,7 +29,8 @@ def test_in_google_drive_nothing_moves(home):  # noqa: F811
         assert done.status_code == 200 and done.json()["place"] == "shared"
     assert folder.entries == before
     page = client.get("/account")
-    assert page.status_code == 200 and "Plan" not in page.text and f"/a/{item}" not in page.text
+    lists, _, archive = page.text.partition('<details id="account-archive"')
+    assert "Plan" not in lists and f"/a/{item}" not in lists and "Plan" in archive and f"/a/{item}" in archive
     assert {who: opens(client, who, *links) for who in seen} == seen
 
 

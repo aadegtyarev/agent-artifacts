@@ -26,7 +26,7 @@ from .archive import Archive
 from .credentials import NAME_RE as NAME_RE
 from .credentials import hash_key as hash_key
 from .credentials import new_key as _new_key
-from .drive_erase import EraseBlocked, forget_files, forget_project
+from .drive_erase import EraseBlocked, in_drive
 from .drive_layout import ROOTS_SCHEMA as DRIVE_ROOTS_SCHEMA
 from .drive_layout import SCHEMA as DRIVE_LAYOUT_SCHEMA
 from .drive_layout import DriveLayout, display_name, project_scope, require_own_root, require_settled
@@ -803,10 +803,6 @@ _PROJECT_SQL = (
 )
 
 
-class DeletionPending(Exception):
-    """A project has a file still inside its independent Undo window."""
-
-
 class NameTaken(Exception):
     pass
 
@@ -870,7 +866,7 @@ class Store:
         finally:
             db.close()
         self.accounts = accounts.Accounts(self._conn, self.clock)
-        self.trash = trash.Trash(self._conn, self.clock, self.accounts.bound_account, DRAFT_TTL_SECONDS)
+        self.trash = trash.Trash(self._conn, self.clock, self.accounts.bound_account, self.storage.delete)
         self.drive_layout = DriveLayout(self._conn)
         self.archive = Archive(
             self._conn,
@@ -1937,32 +1933,25 @@ class Store:
     def delete_project(self, project_id: str, *, owner: str, erase_as: str | None = None) -> bool:
         """The project, its files and their comments: the rows in one
         transaction, then the files."""
-        with self._conn(write=True) as db:
-            if self._project(db, project_id, owner) is None:
-                return False
-            if db.execute(
-                "SELECT 1 FROM account_deletions d JOIN artifacts a ON a.id = d.artifact_id "
-                "WHERE a.project = ? AND d.deadline > ? LIMIT 1",
-                (project_id, self.clock()),
-            ).fetchone():
-                raise DeletionPending
-            if erase_as is not None:
-                try:
-                    forget_project(db, project_id, erase_as, self.clock())
-                except EraseBlocked as reason:
-                    raise DriveConflict(str(reason)) from None
-            elif db.execute(
-                "SELECT 1 FROM drive_refs d JOIN artifacts a ON a.id = d.artifact_id WHERE a.project=? "
-                "UNION ALL SELECT 1 FROM drive_moves WHERE old_project=? OR new_project=? LIMIT 1",
-                (project_id,) * 3,
-            ).fetchone():
-                raise DriveRetentionBlocked
-            ids = [r[0] for r in db.execute("SELECT id FROM artifacts WHERE project = ?", (project_id,))]
-            gone = db.execute("DELETE FROM projects WHERE id = ? AND owner = ?", (project_id, owner)).rowcount > 0
-        if gone:
-            for artifact_id in ids:
-                self.storage.delete(artifact_id)
-        return gone
+        try:
+            with self._conn(write=True) as db:
+                if self._project(db, project_id, owner) is None:
+                    return False
+                if (
+                    erase_as is None
+                    and db.execute(
+                        "SELECT 1 FROM drive_refs d JOIN artifacts a ON a.id = d.artifact_id WHERE a.project=? "
+                        "UNION ALL SELECT 1 FROM drive_moves WHERE old_project=? OR new_project=? LIMIT 1",
+                        (project_id,) * 3,
+                    ).fetchone()
+                ):
+                    raise DriveRetentionBlocked
+                on_disk = trash.forget(db, "project", project_id, erase_as, self.clock())
+        except EraseBlocked as reason:
+            raise DriveConflict(str(reason)) from None
+        for artifact_id in on_disk:
+            self.storage.delete(artifact_id)
+        return True
 
     # Comments and drafts; they go with their artifact (ON DELETE CASCADE).
 
@@ -2623,27 +2612,19 @@ class Store:
     def delete(self, artifact_id: str, *, owner: str, erase_as: str | None = None) -> bool:
         """For good. A file in Drive is queued to be erased there with the
         grant of ``erase_as``, the Google subject of the owner's account."""
-        with self._conn(write=True) as db:
-            if db.execute(
-                "SELECT 1 FROM drive_refs d JOIN visible_artifacts a ON a.id = d.artifact_id "
-                "WHERE a.id = ? AND a.owner = ?",
-                (artifact_id, owner),
-            ).fetchone():
-                if erase_as is None:
+        try:
+            with self._conn(write=True) as db:
+                sql = "SELECT 1 FROM visible_artifacts WHERE id = ? AND owner = ?"
+                if db.execute(sql, (artifact_id, owner)).fetchone() is None:
+                    return False
+                if erase_as is None and in_drive(db, artifact=artifact_id):
                     raise DriveRetentionBlocked
-                try:
-                    forget_files(db, [artifact_id], erase_as, self.clock())
-                except EraseBlocked as reason:
-                    raise DriveConflict(str(reason)) from None
-                return True
-            sql = (
-                "DELETE FROM artifacts WHERE id = ? AND owner = ? "
-                "AND id IN (SELECT id FROM visible_artifacts WHERE id = ?)"
-            )
-            gone = db.execute(sql, (artifact_id, owner, artifact_id)).rowcount > 0
-        if gone:
-            self.storage.delete(artifact_id)
-        return gone
+                on_disk = trash.forget(db, "file", artifact_id, erase_as, self.clock())
+        except EraseBlocked as reason:
+            raise DriveConflict(str(reason)) from None
+        for disk_id in on_disk:
+            self.storage.delete(disk_id)
+        return True
 
     def purge_expired(self) -> int:
         """Removes expired artifacts and those whose file is lost; returns

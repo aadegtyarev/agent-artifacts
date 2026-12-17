@@ -247,7 +247,13 @@ earlier variant, a duplicate) and tells you which; otherwise it asks what to
 delete. Files outside a project also go away on their own when their
 lifetime ends, except those kept in Google Drive: they have no lifetime and stay
 until you delete them. Deleting such a file erases it in Google Drive too, past
-its trash, so nobody can bring it back. In the account you have a minute to undo.
+its trash, so nobody can bring it back. **Delete…** in the account asks once and
+then does the same.
+
+To get a file or a project out of the way and keep it, choose **Archive** in its
+⋯ menu in the account. It leaves the lists and becomes read only, and its link
+keeps opening for the same people. It waits under **Archive** at the end of the
+page: **Restore** brings it back.
 
 A page cannot load anything from the internet: no CDN scripts, web fonts or
 external images. The skill already tells the agent to put everything into one

@@ -1,6 +1,7 @@
 // Projects start folded: the square before a project's title shows its files
 // in place, the title opens the project. The open ones are kept for this tab,
-// so the reload after Delete or Undo keeps them open.
+// so the reload after Archive, Delete or Undo keeps them open. So is the
+// archive itself.
 (() => {
   const key = "agent-artifacts:account-open-projects";
   let open = [];
@@ -22,9 +23,16 @@
       try { sessionStorage.setItem(key, JSON.stringify(open)); } catch { /* this page only */ }
     });
   }
+  const archive = document.getElementById("account-archive");
+  const archiveKey = "agent-artifacts:account-open-archive";
+  if (!archive) return;
+  try { archive.open = sessionStorage.getItem(archiveKey) === "1"; } catch { /* none kept */ }
+  archive.addEventListener("toggle", () => {
+    try { sessionStorage.setItem(archiveKey, archive.open ? "1" : "0"); } catch { /* this page only */ }
+  });
 })();
 
-// Enhance the account's existing Share, Move and Delete forms. Without top-layer
+// Enhance the account's existing Share, Move, Archive and Delete forms. Without top-layer
 // support they stay in their rows; the menu adds no second submission path.
 (() => {
   const page = document.querySelector(".account-workspace");
@@ -119,37 +127,44 @@
     }
   });
   menu.addEventListener("submit", (e) => {
-    // Only a move that lets more people in asks first.
-    const { moveTitle, moveWho } = e.target.dataset;
-    const dialog = document.getElementById("move-dialog");
-    if (!active || !dialog || !moveWho) return;
+    // Deletion asks first, and a move that lets more people in.
+    const { moveTitle, moveWho, deleteTitle, deleteWhat, deleteConfirm } = e.target.dataset;
+    const name = deleteConfirm ? "delete" : moveWho ? "move" : null;
+    const dialog = name && document.getElementById(`${name}-dialog`);
+    if (!active || !dialog) return;
     e.preventDefault();
-    document.getElementById("move-title").textContent = `Move “${moveTitle}” to the shared folder?`;
-    document.getElementById("move-who").textContent = moveWho;
-    for (const name of ["kind", "target"]) {
-      dialog.querySelector(`[name=${name}]`).value = e.target.elements[name].value;
+    const [heading, text] = name === "delete"
+      ? [deleteTitle, deleteWhat]
+      : [`Move “${moveTitle}” to the shared folder?`, moveWho];
+    dialog.querySelector("h2").textContent = heading;
+    dialog.querySelector("p").textContent = text;
+    for (const field of ["kind", "target"]) {
+      dialog.querySelector(`[name=${field}]`).value = e.target.elements[field].value;
     }
+    if (deleteConfirm) dialog.querySelector("[name=confirm]").value = deleteConfirm;
     const from = active.trigger;
     close();
-    document.dispatchEvent(new CustomEvent("aa:dialog", { detail: { name: "move", from } }));
+    document.dispatchEvent(new CustomEvent("aa:dialog", { detail: { name, from } }));
   });
   wide.addEventListener("change", () => close());
   window.addEventListener("resize", place);
   window.addEventListener("scroll", place, { passive: true });
 })();
 
-// Google Drive takes a second or two to move something: say so, and take no
-// second press.
+// Archive, Restore, Delete and a move take no second press, whose answer would
+// say that the item is not there. Google Drive takes a second or two to move
+// something: say so.
 (() => {
   let pressed = null;
   document.addEventListener("submit", (e) => {
-    if (e.defaultPrevented || e.target.getAttribute("action") !== "/account/move") return;
+    const action = e.target.getAttribute("action");
     const button = e.submitter;
-    if (!button) return;
+    if (e.defaultPrevented || !button || !/^\/account\/(move|archive|restore|delete)$/.test(action)) return;
     pressed = { button, text: button.textContent, label: button.getAttribute("aria-label") };
+    button.disabled = true;
+    if (action !== "/account/move") return;
     button.removeAttribute("aria-label");
     button.textContent = "Moving…";
-    button.disabled = true;
   });
   window.addEventListener("pageshow", (e) => {
     if (!e.persisted || !pressed) return;

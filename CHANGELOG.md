@@ -12,8 +12,14 @@
   person out if not.
 - Files in Google Drive can be deleted, by an agent and in the account. The file
   and its review document are erased in Drive too, past Google's trash; the empty
-  folder of a deleted project goes to the trash. The account keeps its minute to
-  undo.
+  folder of a deleted project goes to the trash.
+- **Archive** in the account puts a file or a project away: it leaves the lists
+  and becomes read only, while its links, versions, comments and place in Google
+  Drive stay. **Archive · N** at the end of the page lists what is there, with
+  **Restore**. In the API it is `PATCH` with `{"archived": true}` or `false`.
+- **Delete…** in the account now asks first and then deletes for good at once.
+  The minute to undo is gone, and with it the error `409 deletion_pending`: to
+  put something away and be able to bring it back, use the archive.
 - With files in Google Drive, you can keep projects and files in a folder of your
   own My Drive instead of the shared folder. Add it in the account under **Where
   files are saved** and choose where new files go: shared, your folder, or ask
@@ -21,10 +27,6 @@
   even the titles. A project, or a file outside one, can be moved from one folder
   to the other in the account or by an agent, with the same links, versions and
   comments. The browser extension names the folders in its list of projects.
-- Files and projects can be put in an archive and brought back, for now through
-  the API: `PATCH` with `{"archived": true}` or `false`. They leave the lists and
-  become read only; their links, versions, comments and place in Google Drive
-  stay.
 - The command line has `upload` and `project-new` with `--place shared|own`,
   `move`, `project-move` and `default-place`.
 - With files in Google Drive, a project's page and the list of its files in the

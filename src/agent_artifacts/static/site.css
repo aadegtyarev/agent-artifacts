@@ -791,6 +791,15 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 .account-details > summary .pchev { transform: rotate(-90deg); transition: transform 0.15s; }
 .account-details[open] > summary .pchev { transform: none; }
 .account-details > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+/* The archive, at the bottom of the lists. Restore is a button of the row, and
+   on a phone an entry of its menu, so that the date fits. */
+.account-archive { margin-top: 24px; }
+.account-archive > ul, .account-archive > .account-project:first-of-type { margin-top: 8px; }
+.account-restore-menu { display: none; }
+@media (max-width: 640px) {
+  .account-restore { display: none; }
+  .account-restore-menu { display: block; }
+}
 /* Where files are saved: the default place, the folders, adding one's own. */
 #account-place .seg { margin-top: 6px; }
 #account-place .opt { flex: 1 1 auto; padding: 0 4px; font-size: 14px; white-space: nowrap; }
@@ -842,6 +851,12 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 /* Only the enhanced view hides the original Share and Delete actions. */
 .account-menus .account-row > .account-row-actions { display: none; }
 .account-menus .account-work .account-row { flex-wrap: nowrap; }
+/* Without scripts a row shows its actions as buttons: they go under the name when it gets too little room. */
+:root:not([data-text-size]) .account-row:has(> .account-row-actions) > :is(h3, .pf) { flex-basis: 260px; }
+@media (max-width: 640px) {
+  :root:not([data-text-size]) .account-row:has(> .account-row-actions) > :is(h3, .pf) { flex-basis: 200px; }
+}
+:root:not([data-text-size]) .account-row-actions { flex-wrap: wrap; padding-block: 6px; }
 /* The round icon button of the sheet (‹ ›): muted, filled only when pressed,
    hovered or open, so a long list is not a column of grey squares. */
 .account-workspace .account-row-trigger { width: 32px; min-width: 32px; padding: 0; margin-inline-end: 3px;

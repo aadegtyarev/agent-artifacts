@@ -98,7 +98,7 @@ def test_what_went_wrong_is_said_on_the_page(moves):  # noqa: F811
         answer = send(client, kind="project", target=item, place="own")
         assert answer.status_code == status and text in answer.text
     busy = client.post("/account/delete", headers=SAME, data={"kind": "project", "target": item})
-    assert busy.status_code == 409 and "It is being moved." in busy.text
+    assert busy.status_code == 409 and "It is being saved or moved." in busy.text
 
 
 def test_without_an_own_folder_there_is_nothing_to_move(home):  # noqa: F811
