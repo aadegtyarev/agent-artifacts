@@ -335,10 +335,12 @@ class AccountPages:
         def collect():
             now = self.store.clock()
             agents = self.accounts.linked_agents(principal.account_id)
-            projects, standalone, grouped = [], [], defaultdict(list)
+            projects, standalone, grouped, archived = [], [], defaultdict(list), defaultdict(list)
             for agent in agents:
                 for a in self.store.list(agent.name):
                     (grouped[a.project] if a.project else standalone).append(a)
+                for a in self.store.list(agent.name, archived=True):
+                    archived[a.project].append(a)
                 projects.extend(self.store.projects(agent.name))
             for project in projects:
                 found = self.store.project(project.id, owner=project.owner)
@@ -365,7 +367,8 @@ class AccountPages:
                 "extensions": self.accounts.account_keys(principal.account_id),
                 "projects": [(p, pages.file_rows(grouped[p.id], now)) for p in projects],
                 "project_scopes": {
-                    p.id: project_delete_scope(p.title, (a.id for a in grouped[p.id])).fingerprint for p in projects
+                    p.id: project_delete_scope(p.title, (a.id for a in [*grouped[p.id], *archived[p.id]])).fingerprint
+                    for p in projects
                 },
                 "standalone": pages.file_rows(standalone, now),
                 "devices": devices,

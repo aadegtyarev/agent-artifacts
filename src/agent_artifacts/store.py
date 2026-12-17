@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 from . import accounts, kinds, trash
+from .archive import Archive
 from .credentials import NAME_RE as NAME_RE
 from .credentials import hash_key as hash_key
 from .credentials import new_key as _new_key
@@ -473,6 +474,13 @@ def _migrate_to_v31(db: sqlite3.Connection) -> None:
         db.execute(statement)
 
 
+def _migrate_to_v32(db: sqlite3.Connection) -> None:
+    from .archive import SCHEMA
+
+    for statement in _statements(SCHEMA):
+        db.execute(statement)
+
+
 # _MIGRATIONS[i] takes a database from version i (PRAGMA user_version) to
 # i + 1. Append only: each runs once, in one transaction with its version bump,
 # so a start cut short leaves a version the next start goes on from.
@@ -508,6 +516,7 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v29,
     _migrate_to_v30,
     _migrate_to_v31,
+    _migrate_to_v32,
 )
 
 
@@ -564,6 +573,7 @@ class Artifact:
     section: str | None = None
     revision: str = field(default="", compare=False)
     order: int | None = None
+    archived_at: float | None = None  # its own, or its project's
     version_id: str | None = field(default=None, compare=False)
 
 
@@ -574,7 +584,8 @@ _ARTIFACT_SQL = (
     "(SELECT COUNT(*) FROM comments c WHERE c.artifact_id = a.id AND c.resolved_at IS NULL), "
     "COALESCE(a.replaced_at, a.created_at), "
     # Rows written by older code after a rollback have no title.
-    "COALESCE(a.title, a.name), a.project, a.section, a.revision, a.sort_order "
+    "COALESCE(a.title, a.name), a.project, a.section, a.revision, a.sort_order, "
+    "COALESCE(a.archived_at, (SELECT p.archived_at FROM projects p WHERE p.id = a.project)) "
     "FROM visible_artifacts a"
 )
 
@@ -778,12 +789,16 @@ class Project:
     owner: str
     title: str
     created_at: float
-    files: int
+    files: int  # without those archived one by one
     used_bytes: int
+    archived_files: int = 0
+    archived_at: float | None = None
 
 
 _PROJECT_SQL = (
-    "SELECT p.id, p.owner, p.title, p.created_at, COUNT(a.id), COALESCE(SUM(a.size), 0) "
+    "SELECT p.id, p.owner, p.title, p.created_at, COUNT(a.id) FILTER (WHERE a.archived_at IS NULL), "
+    "COALESCE(SUM(a.size) FILTER (WHERE a.archived_at IS NULL), 0), "
+    "COUNT(a.id) FILTER (WHERE a.archived_at IS NOT NULL), p.archived_at "
     "FROM visible_projects p LEFT JOIN visible_artifacts a ON a.project = p.id"
 )
 
@@ -857,6 +872,13 @@ class Store:
         self.accounts = accounts.Accounts(self._conn, self.clock)
         self.trash = trash.Trash(self._conn, self.clock, self.accounts.bound_account, DRAFT_TTL_SECONDS)
         self.drive_layout = DriveLayout(self._conn)
+        self.archive = Archive(
+            self._conn,
+            lambda: self.clock(),
+            lambda db: self.settings(db)["ttl_seconds"],
+            DRAFT_TTL_SECONDS,
+            MAX_PROJECTS,
+        )
 
     @contextmanager
     def _conn(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:
@@ -1113,16 +1135,19 @@ class Store:
             raise NoSuchItem
         return row[0]
 
-    def list_for_account(self, agent: str) -> list[Artifact]:
-        """The live files of ``agent`` and of its peers, oldest first."""
-        found = [a for name in self.account_peers(agent) for a in self.list(name)]
+    def list_for_account(self, agent: str, *, archived: bool = False) -> list[Artifact]:
+        """The live files of ``agent`` and of its peers, oldest first; with
+        ``archived`` those put in the archive one by one instead."""
+        found = [a for name in self.account_peers(agent) for a in self.list(name, archived=archived)]
         return sorted(found, key=lambda a: (a.created_at, a.id))
 
-    def list(self, owner: str) -> list[Artifact]:
+    def list(self, owner: str, *, archived: bool = False) -> list[Artifact]:
+        """The files of an archived project are in neither list: it has them."""
+        chosen = "a.archived_at IS NOT NULL" if archived else "a.id IN (SELECT id FROM active_artifacts)"
         with self._conn() as db:
             rows = db.execute(
                 f"{_ARTIFACT_SQL} WHERE a.owner = ? AND (a.expires_at IS NULL OR a.expires_at > ?) "
-                "ORDER BY a.created_at",
+                f"AND {chosen} ORDER BY a.created_at",
                 (owner, self.clock()),
             ).fetchall()
         return [Artifact(*r) for r in rows]
@@ -1715,7 +1740,7 @@ class Store:
             {"project": project, "section": section, "id": artifact_id},
         ).fetchone()
         if files >= MAX_PROJECT_FILES:
-            raise TooMany(f"a project holds at most {MAX_PROJECT_FILES} files")
+            raise TooMany(f"a project holds at most {MAX_PROJECT_FILES} files, those in the archive included")
         if section is not None and not same and sections >= MAX_SECTIONS:
             raise TooMany(f"a project holds at most {MAX_SECTIONS} sections")
         return project, section, added_at
@@ -1727,7 +1752,7 @@ class Store:
         DriveConflict when that folder is no longer theirs."""
         project = Project(secrets.token_urlsafe(16), owner, title, self.clock(), 0, 0)
         with self._conn(write=True) as db:
-            sql = "SELECT COUNT(*) FROM projects WHERE owner = ?"
+            sql = "SELECT COUNT(*) FROM projects WHERE owner = ? AND archived_at IS NULL"
             if db.execute(sql, (owner,)).fetchone()[0] >= MAX_PROJECTS:
                 raise TooMany(f"an agent has at most {MAX_PROJECTS} projects")
             if drive_root is not None:
@@ -1738,17 +1763,19 @@ class Store:
             )
         return project
 
-    def projects(self, owner: str) -> list[Project]:
+    def projects(self, owner: str, *, archived: bool = False) -> list[Project]:
         with self._conn() as db:
             rows = db.execute(
-                f"{_PROJECT_SQL} WHERE p.owner = ? GROUP BY p.id ORDER BY p.created_at, p.id",
-                (owner,),
+                f"{_PROJECT_SQL} WHERE p.owner = ? AND (p.archived_at IS NOT NULL) = ? "
+                "GROUP BY p.id ORDER BY p.created_at, p.id",
+                (owner, archived),
             ).fetchall()
         return [Project(*r) for r in rows]
 
-    def projects_for_account(self, agent: str) -> list[Project]:
-        """The projects of ``agent`` and of its peers, oldest first."""
-        found = [p for name in self.account_peers(agent) for p in self.projects(name)]
+    def projects_for_account(self, agent: str, *, archived: bool = False) -> list[Project]:
+        """The projects of ``agent`` and of its peers, oldest first; with
+        ``archived`` those in the archive instead."""
+        found = [p for name in self.account_peers(agent) for p in self.projects(name, archived=archived)]
         return sorted(found, key=lambda p: (p.created_at, p.id))
 
     def _project(self, db: sqlite3.Connection, project_id: str, owner: str | None) -> Project | None:
@@ -1804,7 +1831,7 @@ class Store:
             if project is None:
                 return None
             rows = db.execute(
-                f"{_ARTIFACT_SQL} WHERE a.project = ? ORDER BY a.added_at, a.id",  # noqa: S608
+                f"{_ARTIFACT_SQL} WHERE a.project = ? AND a.archived_at IS NULL ORDER BY a.added_at, a.id",  # noqa: S608
                 (project_id,),
             ).fetchall()
             saved = dict(
@@ -1859,7 +1886,7 @@ class Store:
                 "AND c2.resolved_at IS NULL))) "
                 "FROM visible_artifacts a LEFT JOIN comments c "
                 "ON c.artifact_id = a.id AND c.resolved_at IS NULL "
-                "WHERE a.project = :p AND (a.expires_at IS NULL OR a.expires_at > :now) "
+                "WHERE a.project = :p AND a.archived_at IS NULL AND (a.expires_at IS NULL OR a.expires_at > :now) "
                 "GROUP BY a.id",
                 args,
             ).fetchall()
@@ -1885,7 +1912,7 @@ class Store:
                 "COALESCE(SUM(c.agent = 'waiting' AND c.resolved_at IS NULL), 0), "
                 "COALESCE(SUM(c.resolved_at > :since), 0) "
                 "FROM visible_artifacts a LEFT JOIN comments c ON c.artifact_id = a.id "
-                "WHERE a.project = :p AND (a.expires_at IS NULL OR a.expires_at > :now) "
+                "WHERE a.project = :p AND a.archived_at IS NULL AND (a.expires_at IS NULL OR a.expires_at > :now) "
                 "GROUP BY a.id ORDER BY a.added_at, a.id",
                 args,
             ).fetchall()
@@ -2646,7 +2673,7 @@ class Store:
                 lost = []
             db.executemany("DELETE FROM artifacts WHERE id = ?", [(r[0],) for r in lost])
             db.execute(
-                "DELETE FROM drafts WHERE updated_at <= ? AND artifact_id IN (SELECT id FROM visible_artifacts)",
+                "DELETE FROM drafts WHERE updated_at <= ? AND artifact_id IN (SELECT id FROM active_artifacts)",
                 (now - DRAFT_TTL_SECONDS,),
             )
         # The owner and the name, not the id: that is the link.

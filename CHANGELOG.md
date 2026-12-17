@@ -17,6 +17,10 @@
   even the titles. A project, or a file outside one, can be moved from one folder
   to the other in the account or by an agent, with the same links, versions and
   comments. The browser extension names the folders in its list of projects.
+- Files and projects can be put in an archive and brought back, for now through
+  the API: `PATCH` with `{"archived": true}` or `false`. They leave the lists and
+  become read only; their links, versions, comments and place in Google Drive
+  stay.
 - The command line has `upload` and `project-new` with `--place shared|own`,
   `move`, `project-move` and `default-place`.
 - With files in Google Drive, a project's page and the list of its files in the

@@ -97,7 +97,8 @@ class Trash:
             if project is None:
                 return None
             files = db.execute("SELECT id FROM visible_artifacts WHERE project = ?", (target,))
-            # A new file taking an old one's place is still a change of scope.
+            # A new file taking an old one's place is still a change of scope. Those in the archive count:
+            # they go with their project.
             return project_delete_scope(project[0], (row[0] for row in files))
         if kind != "file":
             return None

@@ -92,9 +92,9 @@ owner's own key.
 | `PUT /api/v1/artifacts/{id}` | replace the file, same fields; starts its lifetime again, if it has one; the type may change | `200` + artifact JSON |
 | `GET /api/v1/artifacts/{id}/content` | the exact current file with its original name and `X-Artifact-Revision` | `200` + original bytes |
 | `PUT /api/v1/artifacts/{id}/content` | replace with the same multipart fields and a quoted `If-Match` revision from the download | `200` + artifact JSON, `412 revision_conflict` if the revision changed |
-| `PATCH /api/v1/artifacts/{id}` | any of `{"title", "project", "section", "order", "place"}`, without uploading again | `200` + artifact JSON |
+| `PATCH /api/v1/artifacts/{id}` | any of `{"title", "project", "section", "order", "place"}`, without uploading again; or `{"archived"}` alone, see [Archive](#archive) | `200` + artifact JSON |
 | `DELETE /api/v1/artifacts/{id}` | delete now | `204` |
-| `GET /api/v1/artifacts` | the live artifacts of the calling agent and its peers, those in projects too | `200` + list |
+| `GET /api/v1/artifacts` | the live artifacts of the calling agent and its peers, those in projects too, without what is in the [archive](#archive); `?archived=true`: the files put there | `200` + list |
 | `GET /api/v1/me` | the calling agent's name, space and role, and the limits its uploads are held to now | `200` + user JSON, see [Admin calls](#admin-calls), with `limits` |
 | `PATCH /api/v1/me` | `{"default_place": "shared", "own" or "ask"}`: where new files of the agent's account go, see [Places](#places) | `200` + user JSON with `limits` |
 | `POST /api/v1/me/key` | a new key for the calling agent; the old one stops working, the files stay | `200` + `{"name", "key"}` |
@@ -218,7 +218,8 @@ Errors are `{"error": "<code>", "message": "<text>"}` with codes
 `bad_request`, `unauthorized`, `not_found`, `too_large`, `unsupported_type`,
 `type_mismatch`, `quota_exceeded`, `storage_full`, `too_many` (a limit of
 [Projects](#projects)), `too_many_comments`, `too_many_drafts`,
-`too_many_replies`, and `forbidden` for admin calls. `quota_exceeded` also
+`too_many_replies`, `archived` (read only, see [Archive](#archive)), and
+`forbidden` for admin calls. `quota_exceeded` also
 carries `used_bytes` and `quota_bytes`, and `agent` when the full space is a
 [peer's](#accounts-and-devices-optional) (its file, or an upload into its
 project): only that agent's files count there. A replace counts only the new
@@ -251,9 +252,9 @@ their total size.
 | Call | Purpose | Answer |
 | --- | --- | --- |
 | `POST /api/v1/projects` | `{"title"}`, optional `"place"` | `201` + project JSON |
-| `GET /api/v1/projects` | the projects of the calling agent and its peers | `200` + list of project JSON |
+| `GET /api/v1/projects` | the projects of the calling agent and its peers, without those in the [archive](#archive); `?archived=true`: only those | `200` + list of project JSON |
 | `GET /api/v1/projects/{id}` | one project with its files | `200` + project JSON with `"artifacts"`: a list of artifact JSON |
-| `PATCH /api/v1/projects/{id}` | `{"title"}` or `{"place"}` | `200` + project JSON |
+| `PATCH /api/v1/projects/{id}` | `{"title"}`, `{"place"}` or `{"archived"}` | `200` + project JSON |
 | `PUT /api/v1/projects/{id}/sections/order` | `{"section", "order"}`: sets a section's order, `null` clears it | `200` + `{"section", "order"}`, `404` when the project has no such section, `400` for an `order` that is not a signed 32-bit integer |
 | `DELETE /api/v1/projects/{id}` | delete the project and every file in it | `204` |
 | `GET /api/v1/projects/{id}/summary[?since=T]` | what is new for the agent on any file, in one request | `200` + `{"now", "files": [{"id", "title", "waiting", "accepted"}]}` |
@@ -266,7 +267,7 @@ Project JSON:
  "files": 6, "used_bytes": 3145728}
 ```
 
-`used_bytes` of a project is the size of all its files, those in Google Drive
+`used_bytes` of a project is the size of these files, those in Google Drive
 included, unlike `used_bytes` of an [agent](#admin-calls).
 
 The summary lists every file of the project in the order added: `waiting`
@@ -335,8 +336,8 @@ trimming, so "Mockups" and "mockups" are two sections.
 
 | Fixed limit | Value |
 | --- | --- |
-| Projects per agent | 100 |
-| Files per project | 500 |
+| Projects per agent, without those in the archive | 100 |
+| Files per project, with those in the archive | 500 |
 | Sections per project | 50 |
 
 ### Places
@@ -411,6 +412,38 @@ person asks: a move to `shared` lets more people open it.
   Google Drive. `409 not_in_drive`: the file is on the server's disk. `409
   move_unavailable`: the shared folder is in a Shared Drive, from where nothing can
   be moved yet.
+
+### Archive
+
+`PATCH` of a file or a project with `{"archived": true}` puts it away, with
+`false` brings it back. The body holds nothing else, and the same request again
+changes nothing. The archive is a mark with a date: the link opens for the same
+people, the versions, the comments and the place in Google Drive stay, and
+there is no time limit. Only deletion ends it.
+
+- The lists, the project's page and its summary leave it out. `?archived=true`
+  lists the files put away one by one, or the projects put away; the files of
+  such a project are with it, in `GET /api/v1/projects/{id}`.
+- JSON of a file or a project in the archive has `archived_at`. A file put away
+  with its project has the project's date. A project with files put away one by
+  one has their number in `archived_files`; `files` does not count them. Deleting
+  the project deletes them too.
+- **Read only.** Every other write to it answers `409 archived`: a new version,
+  a title, an order, a move, a comment, a draft, a reply, `take`, a new file in
+  the project. Deletion works. So do the record of a finished review, which is a
+  document beside the file, and taking back a review not sent yet. An upload that
+  began before may still end.
+- A file returns to its project and section. While the project is in the archive
+  itself, a file of it cannot be put away or brought back on its own: `409
+  project_archived`.
+- A project returns with the files it went with; a file put away before it stays
+  in the archive. `409 too_many`: the agent has its 100 projects already.
+- On the server's disk a file in the archive has no lifetime and counts towards
+  the quota and the total limit. Brought back outside a project, it starts a new
+  lifetime.
+- The age of the drafts on it stands still, so they wait for the return.
+- `409 storage_conflict`: Google Drive was asked to move it and the outcome is
+  not known yet.
 
 ### Admin calls
 
@@ -1571,7 +1604,7 @@ behind a TLS reverse proxy.
 Files under `<data>/files/<id>`, metadata, projects, comments and key hashes
 in `<data>/meta.sqlite`. A background task deletes expired artifacts every 10
 minutes, and expired ids already answer `404` before that. The same task
-deletes drafts not changed for 7 days, and the rows of files that are
+deletes drafts not changed for 7 days (not those in the archive), and the rows of files that are
 missing from `files/` (a database restored without them), with their
 comments; more than 5 missing at once is taken for a missing folder, and
 then none is removed and an error is logged. A file in a project has no expiry

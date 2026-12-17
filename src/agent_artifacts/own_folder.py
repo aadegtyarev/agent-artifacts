@@ -124,9 +124,9 @@ class OwnFolders:
         """The agent, title and number of files of this account's project, or its file outside a project."""
         sql = (
             "SELECT p.owner, p.title, (SELECT count(*) FROM visible_artifacts WHERE project = p.id) "
-            "FROM visible_projects p JOIN account_agents g ON g.agent = p.owner WHERE p.id = ? AND g.account_id = ?"
+            "FROM active_projects p JOIN account_agents g ON g.agent = p.owner WHERE p.id = ? AND g.account_id = ?"
             if kind == "project"
-            else "SELECT a.owner, COALESCE(a.title, a.name), 1 FROM visible_artifacts a "
+            else "SELECT a.owner, COALESCE(a.title, a.name), 1 FROM active_artifacts a "
             "JOIN account_agents g ON g.agent = a.owner WHERE a.id = ? AND g.account_id = ? AND a.project IS NULL"
         )
         with self._conn() as db:
