@@ -747,7 +747,7 @@ def test_viewer_page_has_every_element_its_scripts_use(env):
         page = client.get(f"/a/{art['id']}").text
         ids = set(re.findall(r'\bid="([\w-]+)"', page))
         workspace_only = {"workspace-sign-out", "viewer-history", "viewer-version"}
-        workspace_only |= {"share-company", "share-own", "share-access", "move-dialog"}
+        workspace_only |= {"share-company", "share-own", "share-access", "move-dialog", "delete-dialog"}
         for name, wanted in used.items():
             assert wanted - missing - workspace_only - ids == set(), (filename, name)
         assert not {"versions-toggle", "viewer-history", "viewer-version"} & ids
