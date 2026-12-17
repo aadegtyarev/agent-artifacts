@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- With files in Google Drive, you stay signed in while you use the site: the
+  session ends after 30 days without a visit, not 72 hours after sign-in. Once a
+  day the service asks Google whether the account still has access, and signs the
+  person out if not.
 - **Set up the extension** in the account no longer describes how to install a
   package by hand: the extension is in the Chrome Web Store. Set
   `AA_EXTENSION_URL` to `https://aadegtyarev.github.io/agent-artifacts/`, where

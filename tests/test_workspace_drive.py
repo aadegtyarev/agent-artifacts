@@ -1,7 +1,10 @@
 """Workspace Drive authorization and per-request routing; never contacts Google."""
 
 import json
+import sqlite3
 import stat
+import time
+from contextlib import closing
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -18,7 +21,13 @@ from agent_artifacts.drive_storage import DriveTransientError
 from agent_artifacts.google_oidc import DRIVE_SCOPE, TOKEN_ENDPOINT, GoogleIdentity, GoogleOIDC
 from agent_artifacts.store import Store
 from agent_artifacts.web import create_app
-from agent_artifacts.workspace_auth import SESSION_COOKIE, WorkspaceAuthStore
+from agent_artifacts.workspace_auth import (
+    KEPT_SESSION_TTL,
+    SESSION_CHECK_EVERY,
+    SESSION_COOKIE,
+    SESSION_TTL,
+    WorkspaceAuthStore,
+)
 from agent_artifacts.workspace_drive import DriveGrantRequired, refresh_access
 
 POLICY = WorkspaceConfig("workspace-client", "synthetic-client-secret", "company.example")
@@ -168,6 +177,102 @@ def test_normal_workspace_sign_in_gets_drive_without_a_second_consent_action(env
     assert client.get("/account", follow_redirects=False).status_code == 200
     assert client.get("/account", follow_redirects=False).status_code == 200
     assert calls["exchanges"] == after  # the live app session needs no new Google flow
+
+
+def session_times(store, *, checked_ago=None, left=None):
+    """Move the only session's last check into the past and its end nearer; return (seconds left, since check)."""
+    with closing(sqlite3.connect(store._db.parent / "workspace-auth.sqlite")) as db, db:
+        now = time.time()
+        if checked_ago is not None:
+            db.execute("UPDATE session_checked SET checked = ?", (now - checked_ago,))
+        if left is not None:
+            db.execute("UPDATE sessions SET expires = ?", (now + left,))
+        row = db.execute(
+            "SELECT expires, checked FROM sessions LEFT JOIN session_checked USING (token_hash)"
+        ).fetchone()
+    return row and (row[0] - now, None if row[1] is None else now - row[1])
+
+
+def kept_cookies(response):
+    return [c for c in response.headers.get_list("set-cookie") if c.startswith(SESSION_COOKIE + "=")]
+
+
+def test_a_used_session_is_kept_after_a_daily_check_with_google(env):
+    client, store, _, _, _, calls, _, _, _ = env
+    login(client, "author")
+    token = client.cookies[SESSION_COOKIE]
+    assert session_times(store)[0] == pytest.approx(KEPT_SESSION_TTL, abs=60)
+    calls["refreshes"].clear()
+    page = client.get("/account", follow_redirects=False)
+    assert page.status_code == 200 and not kept_cookies(page) and calls["refreshes"] == []  # checked at sign-in
+
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1, left=60)
+    page = client.get("/account", follow_redirects=False)
+    assert page.status_code == 200 and calls["refreshes"] == ["author"]
+    (cookie,) = kept_cookies(page)
+    assert cookie.startswith(f"{SESSION_COOKIE}={token};") and f"Max-Age={KEPT_SESSION_TTL}" in cookie
+    assert all(flag in cookie for flag in ("HttpOnly", "Secure", "SameSite=lax", "Path=/"))
+    left, since = session_times(store)
+    assert left == pytest.approx(KEPT_SESSION_TTL, abs=60) and since < 60
+    assert not kept_cookies(client.get("/account")) and calls["refreshes"] == ["author"]  # once a day
+
+
+def test_a_refused_request_still_renews_the_kept_cookie(env):
+    client, store, *_ = env
+    login(client, "author")
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1, left=60)
+    refused = client.post("/account/claim", headers={"Origin": "https://evil.example"})
+    assert refused.status_code == 403 and len(kept_cookies(refused)) == 1
+
+
+def test_a_session_from_before_the_daily_check_is_checked_on_its_next_use(env):
+    client, store, _, _, _, calls, _, _, _ = env
+    login(client, "author")
+    with closing(sqlite3.connect(store._db.parent / "workspace-auth.sqlite")) as db, db:
+        db.execute("DELETE FROM session_checked")
+    session_times(store, left=3600)
+    calls["refreshes"].clear()
+    assert client.get("/account", follow_redirects=False).status_code == 200
+    assert calls["refreshes"] == ["author"] and session_times(store)[0] == pytest.approx(KEPT_SESSION_TTL, abs=60)
+
+
+def test_the_session_ends_when_google_withdraws_the_access(env):
+    client, store, _, _, _, _, can_refresh, _, _ = env
+    login(client, "author")
+    can_refresh.remove("author")
+    assert client.get("/account", follow_redirects=False).status_code == 200  # until the next daily check
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1)
+    page = client.get("/account", follow_redirects=False)
+    assert page.status_code == 303 and page.headers["location"] == "/auth/login?return=/account"
+    assert session_times(store) is None and not kept_cookies(page)
+    assert client.post("/account/claim", headers={"Origin": MAIN}).status_code == 401
+
+
+def test_no_answer_from_google_keeps_the_session_as_it_is_and_asks_again_soon(env, monkeypatch):
+    client, store, *_ = env
+    login(client, "author")
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1, left=3600)
+    asked = []
+
+    def down(*args, **kwargs):
+        asked.append(1)
+        raise requests.ConnectionError
+
+    monkeypatch.setattr("agent_artifacts.workspace_drive.requests.post", down)
+    for _ in range(2):
+        page = client.get("/account", follow_redirects=False)
+        assert page.status_code == 200 and not kept_cookies(page)
+    left, since = session_times(store)
+    assert asked == [1] and left <= 3600 and since == pytest.approx(SESSION_CHECK_EVERY - 600, abs=60)
+
+
+def test_a_sign_in_without_a_drive_grant_keeps_the_short_session(env):
+    client, store, _, _, _, calls, _, _, _ = env
+    login(client, "no-consent")
+    assert session_times(store)[0] == pytest.approx(SESSION_TTL, abs=60)
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1, left=3600)
+    assert not kept_cookies(client.get("/account", follow_redirects=False))
+    assert session_times(store)[0] <= 3600 and "no-consent" not in calls["refreshes"]
 
 
 def test_agent_content_uses_owner_grant_without_browser_session(env):
