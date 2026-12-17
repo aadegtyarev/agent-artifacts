@@ -163,7 +163,7 @@ original artifact.
 A person who asks how to publish a screenshot of a browser tab, or how to
 install or connect the Agent Artifacts extension, sets it up themselves; the
 agent explains, in the person's language. It needs an account on this
-service with at least one agent connected to it, and Chrome, or Firefox 140
+service with at least one agent connected to it, and Chrome, or Firefox 142
 or later.
 
 1. **Get it.** The account page's **Extensions**, then **Set up the

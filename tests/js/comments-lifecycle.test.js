@@ -383,3 +383,14 @@ test('the page is told which comments and drafts are older than the file', () =>
   vm.runInContext(part('  function pinList()', '  // A tap on a pin'), context);
   assert.deepEqual(Array.from(context.pinList(), p => [p.key, p.replaced]).sort(), [['c1', true], ['c2', false], ['d3', true], ['d4', false]]);
 });
+
+test('Undo of a finished review returns to its comment, or stays with a reply typed meanwhile', async () => {
+  for (const [typed, expected] of [['', 'c1'], ['Half', 'c2']]) {
+    const context = vm.createContext({ S: { finishRequest: { id: 7 }, submissions: {}, sel: 'c2' }, finishPending: () => true, replyFor: 2,
+      fields: { reply: { value: typed }, finalNote: { value: '' } }, reviewFrom: { from: 'item', sel: 'c1', pos: 'm' },
+      call: async () => ({ text: '' }), changed() {}, setFinishProgress() {}, toast() {}, load() {}, go: view => assert.equal(view, 'item') });
+    vm.runInContext(part('  async function undoFinish()', '  async function reopenReview()'), context);
+    await context.undoFinish();
+    assert.equal(context.S.sel, expected);
+  }
+});

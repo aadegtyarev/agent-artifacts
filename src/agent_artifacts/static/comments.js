@@ -2012,7 +2012,8 @@
     if (!fields.finalNote.value.trim()) fields.finalNote.value = restored.text || "";
     const origin = reviewFrom;
     reviewFrom = null;
-    S.sel = origin?.sel || null;
+    // Back to where the review began, unless a reply typed meanwhile keeps its comment.
+    S.sel = (fields.reply.value.trim() ? `c${replyFor}` : origin?.sel) || null;
     go(S.sel ? "item" : "list", origin?.pos || "m");
     toast("Review reopened. Drafts restored.");
     load();
