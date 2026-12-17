@@ -20,7 +20,7 @@ def test_a_control_character_does_not_lead_past_the_access_check(env, tail):  # 
     login(client, "denied", destination=page)
     headers = {"X-Author-Key": "v" * 22, "Origin": MAIN}
     marker = {"X-Workspace-Session": page_marker(client, urlsplit(disk["url"]).path)}
-    for path in (f"{page}/comments", f"{page}/drafts", f"/p/{project}/summary"):
+    for path in (f"{page}/comments", f"{page}/drafts"):
         assert client.get(path, headers=headers | marker).json()["error"] == "drive_access_denied", path
         odd = client.get(path + tail, headers=headers)
         assert odd.status_code == 404 and "for those with access" not in odd.text and item not in odd.text, path

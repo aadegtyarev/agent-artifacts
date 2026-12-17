@@ -5,9 +5,9 @@
 ## [0.13.2] - 2026-12-17
 
 - Security: with files in Google Drive, a signed-in person who had the link but
-  no access to the file could read and write its comments, and read a project's
-  counters, by adding an encoded line break to the address. Such addresses are
-  now not found. Versions 0.10.0 to 0.13.1 are affected.
+  no access to the file could read and write its comments by adding an encoded
+  line break to the address. Such addresses are now not found. Versions 0.10.0 to
+  0.13.1 are affected.
 - Nothing else changes in the service, the command line or the browser extension.
   The database stays at version 27.
 
