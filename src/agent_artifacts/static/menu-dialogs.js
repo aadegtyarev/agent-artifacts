@@ -1,5 +1,5 @@
 // The two dialogs of the ≡ menu (viewer.js sends aa:dialog), on the viewer
-// and the project page. Share: the page's link to copy, the file to
+// and the project page, and those of the account's rows: Share and Move. Share: the page's link to copy, the file to
 // download. Settings: the name comments are signed with, the theme, the
 // text size, the pins' size, whether whose they are shows by shape too and
 // the colour of the notification dot.
@@ -9,7 +9,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const root = document.documentElement;
-  const dialogs = { share: $("share-dialog"), settings: $("settings-dialog") };
+  const dialogs = { share: $("share-dialog"), settings: $("settings-dialog"), move: $("move-dialog") };
   if (!dialogs.share) return;
 
   const read = (key) => {

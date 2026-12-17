@@ -3,6 +3,8 @@
 (() => {
   const stack = document.getElementById("account-deletions");
   if (!stack) return;
+  // A reload is not another move or restore: it shows the page as it is.
+  if (location.search) history.replaceState(null, "", location.pathname + location.hash);
   const next = () => stack.querySelector(".toast-box:not([hidden]) .toast-undo");
   for (const box of stack.querySelectorAll("[data-undo-ms]")) {
     function expire() {

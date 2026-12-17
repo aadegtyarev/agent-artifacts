@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from collections import defaultdict
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from urllib.parse import parse_qsl, urlsplit
 
@@ -18,10 +19,11 @@ from .accounts import CLAIM_TTL, DEVICE_TTL, AccountFull, AgentNameUnavailable, 
 from .api import error
 from .config import Config
 from .credentials import browser_agent_name
+from .drive_project_moves import Moved
 from .drive_storage import DriveAccessError, DriveError
 from .google_oidc import GoogleIdentity
-from .own_folder import OwnFolders, PlaceError, drive_link
-from .store import ID_RE, NAME_RE, Store, hash_key
+from .own_folder import OWN, SHARED, OwnFolders, PlaceError, drive_link
+from .store import ID_RE, NAME_RE, DriveConflict, Store, hash_key
 from .trash import project_delete_scope
 from .workspace_auth import WorkspaceAuth, same_origin
 from .workspace_drive import DriveGrantRequired
@@ -94,9 +96,13 @@ class AccountPages:
         config: Config,
         workspace: WorkspaceAuth | None = None,
         own_folders: OwnFolders | None = None,
+        move: Callable[[str, str, str, str, str], Moved | None] | None = None,
     ) -> None:
+        """``move`` takes the kind, the project or file, its agent, the person's Google subject and the
+        place to go to; none when nothing can be moved between the two folders."""
         self.store, self.accounts = store, store.accounts
         self.own_folders = own_folders if workspace is not None else None
+        self.move_item = move if self.own_folders is not None else None
         self.origin = config.public_url.rstrip("/")
         self.workspace = workspace
         self.google_enabled = workspace is not None
@@ -117,6 +123,8 @@ class AccountPages:
         ]
         if self.own_folders is not None:
             routes.append(Route("/account/places", self.places, methods=["POST"]))
+        if self.move_item is not None:
+            routes.append(Route("/account/move", self.move, methods=["POST"]))
         if not self.google_enabled:
             routes.extend(
                 [
@@ -301,7 +309,8 @@ class AccountPages:
             else None
         )
         toast = "Extension disconnected." if request.query_params.get("disconnected") == "1" else None
-        return await self._render_account(request, principal, notice=notice, toast=toast)
+        moved = await run_in_threadpool(self._moved, principal, request.query_params)
+        return await self._render_account(request, principal, notice=notice, toast=toast, moved=moved)
 
     async def _render_account(
         self,
@@ -321,6 +330,7 @@ class AccountPages:
         name_note: str | None = None,
         folder_link: str | None = None,
         folder_note: str | None = None,
+        moved: dict | None = None,
     ) -> Response:
         def collect():
             now = self.store.clock()
@@ -387,6 +397,7 @@ class AccountPages:
             name_note=name_note,
             folder_link=folder_link,
             folder_note=folder_note,
+            moved=moved,
             folder_done=_FOLDER_DONE.get(request.query_params.get("folder", "")) if request.method == "GET" else None,
             signed_in=True,
             copy=True,
@@ -399,16 +410,20 @@ class AccountPages:
     def _places(self, principal: Principal, projects: list, files: list) -> dict:
         """The two folders, and where the person sets access to each of these in their own one."""
         if self.own_folders is None:
-            return {"places": None, "own_access": {}}
-        places, access = self.own_folders.places(principal.account_id), {}
+            return {"places": None, "own_access": {}, "goes_to": {}}
+        places, access, goes_to = self.own_folders.places(principal.account_id), {}, {}
         if places.own is not None:
             for kind, items in (("project", projects), ("file", files)):
                 for item, (root, object_id) in self.store.drive_layout.roots(kind, [i.id for i in items]).items():
                     if root == places.own:
                         access[item] = drive_link(kind, object_id)
+                    # The oldest files are right in the shared folder and stay there.
+                    if self.move_item is not None and (kind == "project" or root is not None):
+                        goes_to[item] = SHARED if root == places.own else OWN
         return {
             "places": places,
             "own_access": access,
+            "goes_to": goes_to,
             "shared_folder_url": self.own_folders.shared_url,
             "own_folder_in_use": self.own_folders.in_use(principal.account_id),
         }
@@ -459,6 +474,68 @@ class AccountPages:
             return await self._render_account(request, principal, status=503, folder_link=link, folder_note=note)
         return _redirect(done)
 
+    async def move(self, request: Request) -> Response:
+        """A project, or a file outside one, between the shared folder and the person's own."""
+        if not self._same_origin(request):
+            return self._forbidden()
+        principal = await self.principal(request)
+        if not principal:
+            return _redirect("/")
+        assert self.own_folders is not None and self.move_item is not None and principal.google is not None
+        values = await _form(request, {"kind", "target", "place", "confirm"}) or {}
+        kind, target, place = values.get("kind"), values.get("target", ""), values.get("place")
+        if kind not in ("file", "project") or place not in (SHARED, OWN) or not re.fullmatch(ID_RE, target):
+            return pages.message(404, "File or project not found.")
+        found = await run_in_threadpool(self.own_folders.movable, principal.account_id, kind, target)
+        if found is None:
+            return pages.message(404, "File or project not found.")
+        owner, title, files = found
+        if place == SHARED and values.get("confirm") != "1":  # more people will open it
+            return pages.account_page(
+                "account-move.html", 200, title="Move to the shared folder?", item=title, kind=kind, target=target,
+                files=files,
+            )  # fmt: skip
+        try:
+            moved = await run_in_threadpool(self.move_item, kind, target, owner, principal.google.subject, place)
+        except DriveGrantRequired:
+            return _redirect("/auth/drive-access?return=/account")
+        except PlaceError as exc:
+            status, notice = 409, str(exc)
+        except DriveConflict:
+            status, notice = 409, "Something of it is being saved or moved. Try again in a few minutes."
+        except DriveAccessError:
+            status, notice = 403, "Google Drive refused to move it with your account."
+        except DriveError:
+            status, notice = 503, "Google Drive did not answer. Look again in a few minutes where it is."
+        else:
+            if moved is None:
+                return pages.message(404, "File or project not found.")
+            people = (
+                {True: "&people=1", None: "&people=unknown"}.get(moved.shared_directly, "") if moved.into_own else ""
+            )
+            return _redirect(f"/account?moved={kind}&item={target}{people}#account-undo-move")
+        return await self._render_account(request, principal, status=status, notice=f"{title}: {notice}")
+
+    def _moved(self, principal: Principal, query: Mapping[str, str]) -> dict | None:
+        """What the page says after a move: where the item is now, as the service has it."""
+        kind, item = query.get("moved"), query.get("item", "")
+        if self.move_item is None or kind not in ("file", "project") or not re.fullmatch(ID_RE, item):
+            return None
+        found = self.own_folders.movable(principal.account_id, kind, item)
+        root, object_id = self.store.drive_layout.roots(kind, [item]).get(item, (None, None))
+        if found is None:
+            return None
+        mine = root is not None and root == self.own_folders.places(principal.account_id).own
+        people = query.get("people") if mine and query.get("people") in ("1", "unknown") else None
+        return {
+            "kind": kind,
+            "item": item,
+            "title": found[1],
+            "mine": mine,
+            "people": people,
+            "access": drive_link(kind, object_id),
+        }
+
     @staticmethod
     def _binding(request: Request, principal: Principal) -> dict[str, str | None]:
         return {
@@ -497,7 +574,7 @@ class AccountPages:
             )
         if result.status == "busy":
             return await self._render_account(
-                request, principal, status=409, notice="A file of this project is being moved. Try again later."
+                request, principal, status=409, notice="It is being moved. Try again in a few minutes."
             )
         if result.status in ("confirm", "changed"):
             return await self._render_account(

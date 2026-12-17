@@ -24,7 +24,7 @@
   }
 })();
 
-// Enhance the account's existing Share and Delete forms. Without top-layer
+// Enhance the account's existing Share, Move and Delete forms. Without top-layer
 // support they stay in their rows; the menu adds no second submission path.
 (() => {
   const page = document.querySelector(".account-workspace");
@@ -118,9 +118,45 @@
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
     }
   });
+  menu.addEventListener("submit", (e) => {
+    // Only a move that lets more people in asks first.
+    const { moveTitle, moveWho } = e.target.dataset;
+    const dialog = document.getElementById("move-dialog");
+    if (!active || !dialog || !moveWho) return;
+    e.preventDefault();
+    document.getElementById("move-title").textContent = `Move “${moveTitle}” to the shared folder?`;
+    document.getElementById("move-who").textContent = moveWho;
+    for (const name of ["kind", "target"]) {
+      dialog.querySelector(`[name=${name}]`).value = e.target.elements[name].value;
+    }
+    const from = active.trigger;
+    close();
+    document.dispatchEvent(new CustomEvent("aa:dialog", { detail: { name: "move", from } }));
+  });
   wide.addEventListener("change", () => close());
   window.addEventListener("resize", place);
   window.addEventListener("scroll", place, { passive: true });
+})();
+
+// Google Drive takes a second or two to move something: say so, and take no
+// second press.
+(() => {
+  let pressed = null;
+  document.addEventListener("submit", (e) => {
+    if (e.defaultPrevented || e.target.getAttribute("action") !== "/account/move") return;
+    const button = e.submitter;
+    if (!button) return;
+    pressed = { button, text: button.textContent, label: button.getAttribute("aria-label") };
+    button.removeAttribute("aria-label");
+    button.textContent = "Moving…";
+    button.disabled = true;
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (!e.persisted || !pressed) return;
+    pressed.button.textContent = pressed.text;
+    if (pressed.label) pressed.button.setAttribute("aria-label", pressed.label);
+    pressed.button.disabled = false;
+  });
 })();
 
 // Save new files to: the choice is kept in place, without the form's reload.

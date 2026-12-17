@@ -14,7 +14,9 @@
   own My Drive instead of the shared folder. Add it in the account under **Where
   files are saved** and choose where new files go: shared, your folder, or ask
   each time. You share them in Google Drive; people without access do not see
-  even the titles.
+  even the titles. A project, or a file outside one, can be moved from one folder
+  to the other in the account or by an agent, with the same links, versions and
+  comments.
 - With files in Google Drive, a project's page and the list of its files in the
   viewer's header open only for people who can open the project's folder there.
   Until now everyone signed in who had the link saw the titles of its files.

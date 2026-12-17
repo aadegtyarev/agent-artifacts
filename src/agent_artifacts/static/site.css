@@ -793,7 +793,7 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 .account-details > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
 /* Where files are saved: the default place, the folders, adding one's own. */
 #account-place .seg { margin-top: 6px; }
-#account-place .opt { font-size: 14px; }
+#account-place .opt { flex: 1 1 auto; padding: 0 4px; font-size: 14px; white-space: nowrap; }
 .account-page .account-folders { margin-top: 8px; }
 .account-folders a.btn { display: inline-flex; align-items: center; color: var(--fg); }
 .account-details > p { margin: 4px 0 10px; }
@@ -855,7 +855,8 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 .account-row-menu[open] { inset: auto 0 0; margin: 0; width: 100%; max-width: none;
   max-height: 80%; padding: 10px 12px calc(8px + env(safe-area-inset-bottom)); border-radius: 16px 16px 0 0; }
 .account-row-menu[open]::backdrop { background: var(--scrim); }
-.account-row-menu:popover-open { inset: auto; margin: 0; width: calc(164px * var(--ts)); max-height: calc(100% - 12px);
+.account-row-menu:popover-open { inset: auto; margin: 0; width: max-content; min-width: calc(164px * var(--ts));
+  max-width: calc(100% - 12px); max-height: calc(100% - 12px);
   padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
 .account-menu-content { zoom: var(--ts); }
 .account-menu-content h2 { margin: 0; padding: 6px 8px; font-size: 16px; overflow-wrap: anywhere; }
