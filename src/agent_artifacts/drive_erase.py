@@ -261,7 +261,12 @@ def erase(drive: DriveStorage, item: Erasure) -> bool:
     still holds something."""
     if drive.folder_id != item.root_id:
         raise DriveAccessError("the object belongs to another Drive root")
-    drive_id = drive.validate_folder(write=False)
+    try:
+        drive_id = drive.validate_folder(write=False)
+    except DriveAccessError as exc:
+        if drive.personal and exc.status == 404:
+            return True  # the person erased their own folder, and all in it with it
+        raise
     object_id = item.object_id
     if object_id is None:
         query = (
@@ -278,7 +283,7 @@ def erase(drive: DriveStorage, item: Erasure) -> bool:
             return True
         raise
     if not _ours(drive, item, data, drive_id):
-        log.info("a deleted %s stays in Drive: it is no longer where the service put it", item.kind)
+        log.warning("a deleted %s stays in Drive: it is no longer where the service put it", item.kind)
         return True
     if item.kind == "folder" and _has_children(drive, object_id, drive_id):
         log.info("the folder of a deleted project stays in Drive: it is not empty")

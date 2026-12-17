@@ -1392,7 +1392,13 @@ class Store:
                 if root != (drive.folder_id if drive.personal else None):
                     raise DriveConflict("the project has moved to another Drive folder")
             if old_artifact is not None:
-                managed = db.execute("SELECT preferred FROM drive_names WHERE artifact_id = ?", (new_id,)).fetchone()
+                managed = db.execute(
+                    "SELECT n.preferred, f.root_id FROM drive_names n "
+                    "JOIN drive_folders f ON f.folder_id = n.folder_id WHERE n.artifact_id = ?",
+                    (new_id,),
+                ).fetchone()
+                if managed and managed[1] != drive.folder_id:
+                    raise DriveConflict("the file has moved to another Drive folder")
                 if managed and (
                     placed[0] != old_artifact.project or display_name(title or old_artifact.title, name) != managed[0]
                 ):

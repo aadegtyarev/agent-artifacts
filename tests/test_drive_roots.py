@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 import pytest
 from test_drive_web import upload
 from test_workspace_drive import DATA, ROOT, env, login  # noqa: F401 (env is a fixture)
+from test_workspace_web import page_marker
 
 from agent_artifacts.drive_layout import _key
 from agent_artifacts.store import Store
@@ -172,3 +173,52 @@ def test_links_to_versions_open_from_an_own_folder(own):
     made = upload(client, key, "a.txt", DATA, project=project).json()
     upload(client, key, "a.txt", b"second", made["id"])
     assert client.get(urlsplit(made["version_url"]).path + "/download").content == DATA
+
+
+def test_an_empty_personal_project_shows_its_title_to_its_owner_only(own):
+    client, store, folder, key = own
+    project = personal_project(client, store, key)
+    shared = client.post("/api/v1/projects", headers=key, json={"title": "Open plans"}).json()["id"]
+    assert "Salary review" in client.get(f"/p/{project}").text
+    client.cookies.clear()
+    login(client, "viewer")
+    refused = client.get(f"/p/{project}")
+    assert refused.status_code == 403 and "Salary review" not in refused.text
+    assert "Open plans" in client.get(f"/p/{shared}").text  # as before: anyone signed in with the link
+
+
+def test_a_person_let_into_one_project_can_read_all_of_it_and_write_nothing(own):
+    client, store, folder, key = own
+    project = personal_project(client, store, key)
+    made = upload(client, key, "a.html", b"<p>one</p>", project=project).json()
+    shared = upload(client, key, "b.html", b"<p>two</p>").json()["id"]
+    item, home = made["id"], store.drive_layout.project_folder(project)
+    client.cookies.clear()
+    login(client, "viewer")
+    session = {"X-Workspace-Session": page_marker(client, f"/a/{shared}")}
+    reads = (f"/a/{item}", f"/a/{item}/comments", f"/p/{project}/summary", urlsplit(made["version_url"]).path)
+    assert [client.get(path, headers=session).status_code for path in reads] == [403] * 4
+    folder.shared.add(home)
+    assert [client.get(path, headers=session).status_code for path in reads] == [200] * 4
+
+
+def test_a_write_needs_the_folder_around_the_project(own):
+    """What Google hides from a reader must not be taken on trust before a write."""
+    client, store, folder, key = own
+    project = personal_project(client, store, key)
+    item = upload(client, key, "a.txt", DATA, project=project).json()["id"]
+    del folder.entries[store.drive_layout.project_folder(project)]["parents"]
+    assert client.get(f"/a/{item}/download").content == DATA
+    assert upload(client, key, "a.txt", b"new", item).status_code == 403
+    assert client.patch(f"/api/v1/artifacts/{item}", headers=key, json={"title": "B"}).status_code == 403
+    client.delete(f"/api/v1/artifacts/{item}", headers=key)
+    client.app.state.erasures.run_due()
+    assert folder.erased == folder.trashed == []
+
+
+def test_a_file_that_changed_roots_is_not_written_under_the_old_one(own, monkeypatch):
+    client, store, folder, key = own
+    item = upload(client, key, "a.txt", DATA).json()["id"]
+    monkeypatch.setattr(store.drive_layout, "root_of_file", lambda artifact: OWN)  # read just before a move back
+    refused = upload(client, key, "a.txt", b"new", item)
+    assert refused.status_code == 409 and folder.revisions[drive_id(store, item)] == [DATA]

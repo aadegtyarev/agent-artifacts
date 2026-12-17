@@ -176,6 +176,19 @@ class DriveLayout:
             ).fetchone()
         return row[0] if row else None
 
+    def project_access(self, project_id: str) -> tuple[str | None, str | None, str | None]:
+        """For a check of who may see the project's titles: its folder as ``project_folder`` gives it, the
+        root that folder is under, and for a project of an own folder without one yet, its owner's subject."""
+        with self._conn() as db:
+            row = db.execute(
+                "SELECT f.folder_id, f.root_id, CASE WHEN p.drive_root IS NOT NULL THEN COALESCE(h.google_subject, '') "
+                "END FROM projects p LEFT JOIN drive_folders f ON f.scope = 'p-' || p.id AND f.ready = 1 "
+                "LEFT JOIN account_agents g ON g.agent = p.owner LEFT JOIN human_accounts h ON h.id = g.account_id "
+                "WHERE p.id = ?",
+                (project_id,),
+            ).fetchone()
+        return row or (None, None, None)
+
     def root_of_file(self, artifact_id: str) -> str | None:
         """The root a file in Drive is under; none for the shared folder's oldest files, kept right in it."""
         with self._conn() as db:

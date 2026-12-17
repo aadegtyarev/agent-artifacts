@@ -273,7 +273,7 @@ def test_without_the_right_to_erase_the_file_goes_to_the_trash(space):
     assert erasures.run_due() == 1 and folder.erased == [] and folder.trashed == [file_id]
 
 
-def test_an_object_that_is_not_under_its_recorded_root_stays(space):
+def test_nothing_is_erased_when_a_persons_own_folder_is_gone(space):
     client, store, folder, key, erasures, *_ = space
     item = upload(client, key, "a.txt", DATA).json()["id"]
     client.delete(f"/api/v1/artifacts/{item}", headers=key)

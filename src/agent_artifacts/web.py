@@ -229,7 +229,8 @@ def create_app(
             account_url=config.public_url + "/account",
         )
 
-    file_root = store.drive_layout.root_of_file
+    def file_root(artifact_id: str) -> str | None:
+        return store.drive_layout.root_of_file(artifact_id)
 
     def put_delegated(source, *, owner: str, credential_hash: str, agent: str, **fields):
         assert delegated is not None and destination is not None
@@ -1163,15 +1164,16 @@ def create_app(
         """Whether this person can open the project's folder. Google's yes holds for a minute, unless
         ``fresh``: the page's counters ask every eight seconds."""
         assert delegated is not None
-        folder = store.drive_layout.project_folder(project_id)
+        folder, root, owner = store.drive_layout.project_access(project_id)
         if folder is None:
+            if owner is not None and owner != subject:
+                raise DriveAccessError("a project of an own folder is its owner's until Google can be asked")
             return  # nothing of it is in Drive
         key, now = (subject, folder), time.monotonic()
         if not fresh and allowed_projects.get(key, 0) > now:
             return
         allowed_projects.pop(key, None)
         control = DriveReadControl(now + _DRIVE_READ_BUDGET_SECONDS)
-        root = store.drive_layout.root_of_project(project_id)
         with delegated.open(subject, root=root, control=control) as storage:
             storage.check_folder_access(folder, project_scope(project_id), control=control)
         if len(allowed_projects) >= 10_000:
