@@ -59,14 +59,14 @@ def test_me_says_that_drive_uploads_have_no_lifetime_and_no_quota(workspace):
     assert me["limits"]["ttl_seconds"] is None and me["quota_bytes"] is None
 
 
-def test_cabinet_does_not_delete_drive_without_archive_policy(workspace):
+def test_cabinet_does_not_delete_drive_files_without_a_persons_own_drive(workspace):
     browser, store, drive, agent, now = workspace
     project = store.add_project("owner", "Project")
     made = upload(browser, agent, "review.txt", b"exact", project=project.id).json()
     version = urlsplit(made["version_url"]).path
     for kind, target in (("file", made["id"]), ("project", project.id)):
         response = browser.post("/account/delete", headers={"Origin": MAIN}, data={"kind": kind, "target": target})
-        assert response.status_code == 409 and "Drive files cannot be deleted here yet." in response.text
+        assert response.status_code == 409 and "Files in Google Drive cannot be deleted now." in response.text
     now[0] += 70
     assert store.purge_expired() == 0 and len(drive.files) == 1
     assert browser.get(version + "/download").content == b"exact"

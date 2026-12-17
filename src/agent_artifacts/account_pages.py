@@ -406,7 +406,7 @@ class AccountPages:
             return pages.message(404, "File or project not found.")
         if result.status == "retained":
             return await self._render_account(
-                request, principal, status=409, notice="Google Drive writes are paused. Try again later."
+                request, principal, status=409, notice="Files in Google Drive cannot be deleted now. Try again later."
             )
         if result.status in ("confirm", "changed"):
             return await self._render_account(

@@ -231,6 +231,7 @@ def test_evidence_is_bound_to_the_closed_thread_even_when_late_replies_share_its
     # Opening a v17 copy must not reconstruct the closed reply set using
     # today's replies. Its known version references still exist.
     with store._conn(write=True) as db:
+        db.execute("DROP TABLE drive_erasures")
         db.execute("DROP TABLE project_section_order")
         db.execute("ALTER TABLE artifacts DROP COLUMN sort_order")
         db.execute("DROP TABLE account_keys")
