@@ -29,6 +29,8 @@ _FIELDS = (
 )
 _MARKER = "agentArtifactsOperation"
 _FOLDER_MARKER = "agentArtifactsFolder"
+REPORT_MARKER = "agentArtifactsReport"
+DOC_MIME = "application/vnd.google-apps.document"
 _FOLDER_SCOPE = re.compile(r"(?:unfiled|p-[A-Za-z0-9_-]{22})")
 _JSON_LIMIT = 64 * 1024
 _CAPACITY_REASONS = frozenset(
@@ -50,6 +52,8 @@ class DriveError(Exception):
 
 class DriveAccessError(DriveError):
     """Access was denied or the object is inaccessible (including HTTP 404)."""
+
+    status: int | None = None  # Drive's answer; None when our own check refused
 
 
 class DriveTransientError(DriveError):
@@ -192,7 +196,9 @@ class DriveStorage:
             if capacity:
                 raise DriveCapacityError("Drive capacity or rate limit (HTTP 403)")
             if status in (401, 403, 404):
-                raise DriveAccessError(f"Drive access unavailable (HTTP {status})")
+                denied = DriveAccessError(f"Drive access unavailable (HTTP {status})")
+                denied.status = status
+                raise denied
             if status in (429, 507):
                 raise DriveCapacityError(f"Drive capacity or rate limit (HTTP {status})")
             if status >= 500 or status == 408:

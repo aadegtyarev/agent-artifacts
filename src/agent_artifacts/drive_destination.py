@@ -33,6 +33,7 @@ _EVIDENCE = (
     "drive_project_renames",
     "review_submissions",
     "drive_moves",
+    "drive_erasures",
 )
 
 

@@ -85,6 +85,7 @@ class AccountPages:
         self.workspace = workspace
         self.google_enabled = workspace is not None
         self.extension_url = config.extension_url
+        self.erase_drive = config.drive is not None and not config.drive_read_only
 
     def routes(self) -> list[Route]:
         routes = [
@@ -394,13 +395,22 @@ class AccountPages:
         ):
             return pages.message(404, "File or project not found.")
         result = await run_in_threadpool(
-            self.store.trash.delete, kind, target, fingerprint=scope, **self._binding(request, principal)
+            self.store.trash.delete,
+            kind,
+            target,
+            fingerprint=scope,
+            erase_drive=self.erase_drive,
+            **self._binding(request, principal),
         )
         if result.status == "missing":
             return pages.message(404, "File or project not found.")
         if result.status == "retained":
             return await self._render_account(
-                request, principal, status=409, notice="Drive files cannot be deleted here yet."
+                request, principal, status=409, notice="Files in Google Drive cannot be deleted now. Try again later."
+            )
+        if result.status == "busy":
+            return await self._render_account(
+                request, principal, status=409, notice="A file of this project is being moved. Try again later."
             )
         if result.status in ("confirm", "changed"):
             return await self._render_account(
