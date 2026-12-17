@@ -65,12 +65,12 @@ const VIEWS = {
     <div class="acts series-start"><button type="button" class="btn" data-act="add" ${off}>Add to series</button></div>
     <form class="account-form" data-form="publish" novalidate>
      <label for="agent">Agent</label><select id="agent" name="agent" ${S.opening ? "disabled" : off}>${opts(S.agents.map(a => [a, a]), S.agent)}</select>
-     <label for="project">Project</label><select id="project" name="project" aria-describedby="project-note" ${S.loading ? "disabled" : off}>${opts([...S.projects.map(p => [p.id, Server.projectName(p)]), ["", "No project"]], S.project)}</select>
-     ${S.project ? '<p id="project-note" hidden></p>' : '<p id="project-note" class="field-note">Without a project the file is kept ' + Server.kept(S.ttl) + '.</p>'}
+     <label for="project">Project</label><select id="project" name="project" aria-describedby="project-note" ${S.loading ? "disabled" : off}>${opts(Server.choices(S), S.project)}</select>
+     <p id="project-note" class="field-note" ${Server.note(S) ? "" : "hidden"}>${Server.note(S)}</p>
      <label for="title">Title</label><input id="title" type="text" name="title" value="${esc(S.title ?? "")}" maxlength="120" autocomplete="off" ${off}>
      ${S.error ? `<p class="pub-error" role="alert">${esc(S.error)}</p>` : ""}
      ${S.failed ? '<button type="button" class="btn pri" data-act="retry" style="width:100%;margin-top:4px">Retry</button>'
-       : `<button type="submit" class="btn pri" ${S.busy ? 'aria-busy="true" disabled' : ""} ${S.shot && !S.loading ? "" : "disabled"} style="width:100%;margin-top:4px">${S.busy ? "Publishing…" : "Publish"}</button>`}
+       : `<button type="submit" class="btn pri" ${S.busy ? 'aria-busy="true" disabled' : ""} ${S.shot && !S.loading && S.project !== "@ask" ? "" : "disabled"} style="width:100%;margin-top:4px">${S.busy ? "Publishing…" : "Publish"}</button>`}
      ${S.busy ? `<p class="cap" role="status" style="margin:8px 0 0">Publishing to ${esc(host(S.server))} as ${esc(S.agent)}.</p>` : ""}
     </form>`;
   },
@@ -173,6 +173,7 @@ function fileName(title, ext) {
 }
 
 async function publish() {
+  if (S.loading || S.project === "@ask") return;
   S.busy = true; S.failed = false; S.error = ""; render();
   try {
     const bytes = await (await fetch(S.shot)).blob();

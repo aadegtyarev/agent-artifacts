@@ -37,7 +37,8 @@ page holds the rules and the order of work.
   recorded before it is sent and checked after, as renames and moves are now.
 - **Moving a file** extends the existing move to folders of different roots.
   The check that both folders have the same permissions stays for moves inside
-  one root; between roots the difference is the purpose.
+  the shared folder. Between roots the difference is the purpose, and in an own
+  folder each project may be shared with other people.
 - **Permissions given directly** to a file or a project folder stay with it when
   it moves. Look for them before a move to the own folder and tell the person.
 
@@ -49,6 +50,6 @@ page holds the rules and the order of work.
 3. Moves between the places, in the account and the API.
 4. The command line, the skill and the extension.
 
-Before the release, check with real Google accounts that a colleague loses
+All four are done. Before the release, check with real Google accounts that a colleague loses
 access after a move to the own folder and gets it back after the return.
 Shared Drive as the shared folder comes later: moves there are not enabled yet.

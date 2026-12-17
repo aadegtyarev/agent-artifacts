@@ -679,7 +679,15 @@ On **Publish screenshot**, the [segmented control](#segmented-control)
 projects of every agent of the account, another agent's as "TITLE · AGENT", and
 **No project**, whose field note gives the server's lifetime: "Without a project
 the file is kept 48 hours.", or "… kept until deleted." when uploads go to Google
-Drive. **Published** names the agent that owns the file: the
+Drive. For a person with an own folder the list starts with **No project · my
+folder** and **No project · shared folder**, the account's default first and
+selected, and a project in the own folder has "· my folder" after its name. With
+**Ask me** nothing is selected but "Choose a project or a folder", the note says
+"Your account asks each time where to save a file." and **Publish** waits for the
+choice; the project used last is still selected. When the own folder was removed
+in the account meanwhile, the red line says that without a project the file now
+goes to the shared folder, and nothing is sent until **Publish** is pressed again.
+**Published** names the agent that owns the file: the
 project's. In Chrome **Full page** is
 disabled and a caption below the control says why. In Firefox, until the
 extension has access to all sites, the caption says that **Full page** asks for

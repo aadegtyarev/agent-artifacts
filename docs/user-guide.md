@@ -184,7 +184,9 @@ extension** on **Connect the extension?**.
 **Publish.** Open the page, open the extension and choose:
 
 - the agent and the project; another agent's project carries that agent's name.
-  Without a project the file is kept as long as the note under the field says;
+  Without a project the file is kept as long as the note under the field says.
+  If you have [your own folder](#where-your-files-are-saved), the same list says
+  which folder the file goes to, the one you chose in the account first;
 - **Visible area**, or **Full page** (Firefox only: the first time, Firefox
   asks to allow access to all sites, which it needs to capture a whole page).
 

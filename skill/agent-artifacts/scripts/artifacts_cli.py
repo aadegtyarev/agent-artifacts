@@ -45,7 +45,7 @@ from typing import NoReturn
 
 # The date of the last change to this script or the skill; bump it with
 # every such change. `version` prints it.
-VERSION = "2026-12-16"
+VERSION = "2026-12-17"
 
 USAGE = """usage: artifacts_cli.py <command> [args]
 
@@ -58,10 +58,12 @@ USAGE = """usage: artifacts_cli.py <command> [args]
                             the key is saved as setup saves it (waits up to 10
                             minutes; URL: the saved one by default; with
                             --no-browser only print the address to open)
-  upload FILE [NAME] [--title TEXT] [--project ID] [--section TEXT]
+  upload FILE [NAME] [--title TEXT] [--project ID] [--section TEXT] [--place shared|own]
                             upload a file, print the artifact JSON (url, id,
                             expires_at); pages show TEXT, else the name; in
-                            project ID (kept until deleted), under a section
+                            project ID (kept until deleted), under a section;
+                            --place: in the shared Google Drive folder or in
+                            the person's own one, when the service has both
   download ID --output PATH  save exact uploaded bytes without overwriting,
                             print JSON with the path and published revision
   replace ID FILE [NAME] [--if-revision REVISION] [--title TEXT] [--project ID] [--section TEXT]
@@ -72,11 +74,19 @@ USAGE = """usage: artifacts_cli.py <command> [args]
                             again; none takes it out of its project (a new
                             lifetime starts, except in Google Drive) or clears
                             the section or order
-  project-new TITLE         a new project; prints its JSON (id, url)
+  move ID shared|own        move a file outside a project to the shared Google
+                            Drive folder or to the person's own one; only when
+                            they ask, shared lets more people open it
+  default-place shared|own|ask
+                            where new files of the person go without --place;
+                            only as they answered (me shows it: places)
+  project-new TITLE [--place shared|own]
+                            a new project; prints its JSON (id, url)
   projects                  your projects and those of your account's other
                             agents (agent: the owner), with files and used_bytes
   project ID                one project with its files in page order
   project-rename ID TITLE   a project's new title
+  project-move ID shared|own  move a project with its files, as move does
   project-section-order ID SECTION INTEGER|none  set or clear a section's order
   project-delete ID         delete a project with every file in it
   list                      your live files and those of your account's other
@@ -152,6 +162,7 @@ SETTINGS = {
     "user-quota-mb": ("user_quota_bytes", MB),
     "max-total-mb": ("max_total_bytes", MB),
 }
+PLACES = ("shared", "own")
 
 
 ID_RE = re.compile(r"[A-Za-z0-9_-]{22}")
@@ -1110,11 +1121,20 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
                 details["order"] = None if order_value == "none" else int(order_value)
             except ValueError:
                 raise Usage("set: --order must be an integer or none") from None
+    if cmd in ("upload", "project-new"):
+        place, args = _option(args, "--place")
+        if place is not None:
+            if place not in PLACES:
+                raise Usage(f"{cmd}: --place is shared or own")
+            # An older service would not know the field and save the file where everyone can open it.
+            if "places" not in json.loads(c.call("GET", "/api/v1/me")):
+                raise Usage(f"{cmd}: this service has no second place for files, leave --place out")
+            details["place"] = place
     opts = "[--title TEXT] [--project ID] [--section TEXT]"
     projects = "/api/v1/projects"
     match cmd:
         case "upload":
-            need(1, f"FILE [NAME] {opts}", 2)
+            need(1, f"FILE [NAME] {opts} [--place shared|own]", 2)
             name = args[1] if len(args) > 1 else None
             return _watch_hint(c, c.upload("POST", api, args[0], {"name": name, **details}))
         case "download":
@@ -1144,9 +1164,20 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
                 if details.get(field) == "none":
                     details[field] = None
             return c.json("PATCH", f"{api}/{_id(args[0])}", details)
+        case "move" | "project-move":
+            need(2, "ID shared|own")
+            if args[1] not in PLACES:
+                raise Usage(f"usage: artifacts_cli.py {cmd} ID shared|own")
+            item = f"{projects}/{_id(args[0], 'p')}" if cmd == "project-move" else f"{api}/{_id(args[0])}"
+            return c.json("PATCH", item, {"place": args[1]})
+        case "default-place":
+            need(1, "shared|own|ask")
+            if args[0] not in (*PLACES, "ask"):
+                raise Usage("usage: artifacts_cli.py default-place shared|own|ask")
+            return c.json("PATCH", "/api/v1/me", {"default_place": args[0]})
         case "project-new":
-            need(1, "TITLE")
-            return c.json("POST", projects, {"title": args[0]})
+            need(1, "TITLE [--place shared|own]")
+            return c.json("POST", projects, {"title": args[0], **details})
         case "projects":
             return c.call("GET", projects)
         case "project":
