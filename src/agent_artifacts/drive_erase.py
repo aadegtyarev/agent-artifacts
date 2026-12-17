@@ -1,5 +1,8 @@
 """Erase the Drive objects of deleted files, for good and past Google's trash.
 
+The empty folder of a deleted project goes to the trash instead: erasing a
+folder takes along whatever somebody put there a moment ago.
+
 The local rows go first, in one transaction that also queues the objects. The
 queue survives a restart and is worked through with the owner's own grant, so a
 deletion does not wait for Google and is not lost when Google does not answer.
@@ -24,7 +27,6 @@ from .drive_storage import (
     DOC_MIME,
     REPORT_MARKER,
     DriveAccessError,
-    DriveError,
     DriveProtocolError,
     DriveStorage,
     _segment,
@@ -34,7 +36,7 @@ log = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE drive_erasures (
-    sequence INTEGER PRIMARY KEY,
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL CHECK (kind IN ('file', 'report', 'folder')),
     object_id TEXT,
     marker TEXT NOT NULL,
@@ -42,6 +44,7 @@ CREATE TABLE drive_erasures (
     root_id TEXT NOT NULL,
     subject TEXT NOT NULL,
     tries INTEGER NOT NULL DEFAULT 0,
+    lookups INTEGER NOT NULL DEFAULT 0,
     next_at REAL NOT NULL,
     CHECK (object_id IS NOT NULL OR (kind = 'report' AND folder_id IS NOT NULL))
 );
@@ -52,6 +55,7 @@ CREATE INDEX drive_erasures_due ON drive_erasures(next_at);
 _UPLOAD_SECONDS = 3600
 _LOOKUPS = 3  # for a report whose creation Drive never confirmed
 _BATCH = 100
+_ALARM = 10  # tries, about a day: from here on the log says error
 _ERASE_FIELDS = _FIELDS.replace("canRename)", "canRename,canDelete,canTrash)")
 
 
@@ -69,14 +73,15 @@ class Erasure:
     root_id: str
     subject: str
     tries: int
+    lookups: int
 
 
 def in_drive(db: sqlite3.Connection, *, artifact: str | None = None, project: str | None = None) -> bool:
     """Whether a file, or any file of a project, is kept in Drive."""
     return (
         db.execute(
-            "SELECT 1 FROM drive_refs d JOIN artifacts a ON a.id = d.artifact_id "
-            "WHERE a.id = ? OR a.project = ? LIMIT 1",
+            "SELECT 1 FROM drive_refs d JOIN artifacts a ON a.id = d.artifact_id WHERE a.id = ?1 OR a.project = ?2 "
+            "UNION ALL SELECT 1 FROM drive_folders WHERE scope = 'p-' || ?2 LIMIT 1",
             (artifact, project),
         ).fetchone()
         is not None
@@ -123,6 +128,19 @@ def forget_files(db: sqlite3.Connection, artifacts: Iterable[str], subject: str,
         db.execute("DELETE FROM artifacts WHERE id = ?", (artifact,))
 
 
+def move_in_progress(db: sqlite3.Connection, project: str) -> bool:
+    """Whether a file that is not in the project may be half way into or out of its folder."""
+    return (
+        db.execute(
+            "SELECT 1 FROM drive_moves m JOIN artifacts a ON a.id = m.artifact_id "
+            "WHERE (m.old_project = ?1 OR m.new_project = ?1) AND a.project IS NOT ?1 "
+            "AND (m.blob_sent = 1 OR m.doc_sent = 1)",
+            (project,),
+        ).fetchone()
+        is not None
+    )
+
+
 def forget_project(db: sqlite3.Connection, project: str, subject: str, now: float) -> None:
     """The same for a project's files in Drive and its folder; its own row stays to the caller."""
     artifacts = [
@@ -131,19 +149,16 @@ def forget_project(db: sqlite3.Connection, project: str, subject: str, now: floa
             "SELECT a.id FROM artifacts a JOIN drive_refs d ON d.artifact_id = a.id WHERE a.project = ?", (project,)
         )
     ]
-    if db.execute(
-        "SELECT 1 FROM drive_moves m JOIN artifacts a ON a.id = m.artifact_id "
-        "WHERE (m.old_project = ?1 OR m.new_project = ?1) AND a.project IS NOT ?1",
-        (project,),
-    ).fetchone():
+    if move_in_progress(db, project):
         raise EraseBlocked("a file is being moved into or out of the project")
+    db.execute("DELETE FROM drive_moves WHERE ? IN (old_project, new_project) AND blob_sent + doc_sent = 0", (project,))
     forget_files(db, artifacts, subject, now)
     scope = project_scope(project)
-    found = db.execute("SELECT folder_id, root_id FROM drive_folders WHERE scope = ?", (scope,)).fetchone()
+    found = db.execute("SELECT folder_id, root_id, ready FROM drive_folders WHERE scope = ?", (scope,)).fetchone()
     db.execute("DELETE FROM drive_project_renames WHERE project_id = ?", (project,))
     if found is None:
         return
-    folder, root = found
+    folder, root, ready = found
     # Names without a file: uploads that run now, or whose outcome Drive never
     # told. One that has sent nothing yet stops at its own check of the project.
     for artifact, file_id, started in db.execute(
@@ -157,7 +172,8 @@ def forget_project(db: sqlite3.Connection, project: str, subject: str, now: floa
             _queue(db, "file", file_id, artifact, folder, root, subject, now)
             db.execute("DELETE FROM drive_attempts WHERE artifact_id = ?", (artifact,))
         db.execute("DELETE FROM drive_names WHERE artifact_id = ?", (artifact,))
-    _queue(db, "folder", folder, scope, folder, root, subject, now)
+    # A folder that Drive has not confirmed may still be on its way: look later.
+    _queue(db, "folder", folder, scope, folder, root, subject, now if ready else now + _UPLOAD_SECONDS)
     db.execute("DELETE FROM drive_folders WHERE scope = ?", (scope,))
 
 
@@ -179,7 +195,10 @@ def collect_due(db: sqlite3.Connection, now: float) -> None:
                 forget_files(db, [artifact], subject, now)
         except EraseBlocked as reason:
             db.execute("ROLLBACK TO erase")
-            log.info("a deletion waits: %s", reason)
+            log.debug("a deletion waits: %s", reason)
+        except Exception as exc:  # one broken row must not keep the others
+            db.execute("ROLLBACK TO erase")
+            log.error("a deletion could not be queued for Drive: %s", type(exc).__name__)
         db.execute("RELEASE erase")
 
 
@@ -192,7 +211,7 @@ def _get(drive: DriveStorage, url: str, params: dict) -> dict:
 
 
 def _has_children(drive: DriveStorage, folder: str, drive_id: str | None) -> bool:
-    data = _list(drive, f"'{folder}' in parents", drive_id)
+    data = _list(drive, f"'{folder}' in parents and trashed = false", drive_id)
     return bool(data["files"]) or bool(data.get("nextPageToken")) or data.get("incompleteSearch") is True
 
 
@@ -250,7 +269,7 @@ def erase(drive: DriveStorage, item: Erasure) -> bool:
         )
         found = _list(drive, query, drive_id)["files"]
         if not found:
-            return item.tries + 1 >= _LOOKUPS
+            return item.lookups + 1 >= _LOOKUPS
         object_id = found[0]["id"]
     try:
         data = _get(drive, f"{_API}/{_segment(object_id)}", {"fields": _ERASE_FIELDS})
@@ -267,9 +286,9 @@ def erase(drive: DriveStorage, item: Erasure) -> bool:
     caps = data.get("capabilities")
     caps = caps if isinstance(caps, dict) else {}
     url, params = f"{_API}/{_segment(object_id)}", {"supportsAllDrives": "true"}
-    if caps.get("canDelete") is True:
+    if item.kind != "folder" and caps.get("canDelete") is True:
         response = drive._request("DELETE", url, params=params)
-    elif caps.get("canTrash") is True:  # a Shared Drive lets only its managers erase
+    elif caps.get("canTrash") is True:  # a folder; or a Shared Drive, which lets only its managers erase
         response = drive._request("PATCH", url, params=params | {"fields": "id"}, json={"trashed": True})
     else:
         raise DriveAccessError("the linked Drive grant cannot delete this object")
@@ -289,7 +308,7 @@ class DriveErasures:
             rows = [
                 Erasure(*row)
                 for row in db.execute(
-                    "SELECT sequence, kind, object_id, marker, folder_id, root_id, subject, tries "
+                    "SELECT sequence, kind, object_id, marker, folder_id, root_id, subject, tries, lookups "
                     "FROM drive_erasures WHERE next_at <= ? ORDER BY subject, kind = 'folder', sequence LIMIT ?",
                     (now, _BATCH),
                 )
@@ -302,8 +321,9 @@ class DriveErasures:
                     while items:
                         done += self._one(drive, items[0])
                         items.pop(0)
-            except DriveError as exc:
-                # No grant or no Google: the same for the rest of this person's objects.
+            except Exception as exc:
+                # No grant or no Google: the same for the rest of this person's
+                # objects, and no reason to keep the next person's waiting.
                 log.warning("erasing in Drive failed: %s", type(exc).__name__)
                 for item in items:
                     self._postpone(item)
@@ -313,13 +333,16 @@ class DriveErasures:
         if item.kind == "folder" and self._waits(item):
             self._postpone(item)
             return False
+        looked = 0
         try:
             finished = erase(drive, item)
-        except DriveError as exc:
-            log.warning("erasing a %s in Drive failed: %s", item.kind, type(exc).__name__)
+            looked = int(item.object_id is None)
+        except Exception as exc:  # one broken object must not keep the others
+            level = logging.ERROR if item.tries >= _ALARM else logging.WARNING
+            log.log(level, "erasing a %s in Drive failed, try %d: %s", item.kind, item.tries + 1, type(exc).__name__)
             finished = False
         if not finished:
-            self._postpone(item)
+            self._postpone(item, looked)
             return False
         with self._store._conn(write=True) as db:
             db.execute("DELETE FROM drive_erasures WHERE sequence = ?", (item.sequence,))
@@ -335,11 +358,11 @@ class DriveErasures:
                 is not None
             )
 
-    def _postpone(self, item: Erasure) -> None:
+    def _postpone(self, item: Erasure, looked: int = 0) -> None:
         """Again in a minute, then ever more rarely, at least once a day; never given up."""
         pause = min(60 * 2 ** min(item.tries, 11), 86_400)
         with self._store._conn(write=True) as db:
             db.execute(
-                "UPDATE drive_erasures SET tries = ?, next_at = ? WHERE sequence = ?",
-                (item.tries + 1, self._store.clock() + pause, item.sequence),
+                "UPDATE drive_erasures SET tries = ?, lookups = lookups + ?, next_at = ? WHERE sequence = ?",
+                (item.tries + 1, looked, self._store.clock() + pause, item.sequence),
             )

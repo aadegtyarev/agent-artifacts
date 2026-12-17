@@ -14,7 +14,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Literal
 
-from .drive_erase import in_drive
+from .drive_erase import in_drive, move_in_progress
 
 UNDO_SECONDS = 60
 Kind = Literal["file", "project"]
@@ -62,7 +62,7 @@ def project_delete_scope(title: str, file_ids: Iterable[str]) -> Scope:
 
 @dataclass(frozen=True)
 class DeleteResult:
-    status: Literal["missing", "retained", "confirm", "changed", "deleted"]
+    status: Literal["missing", "retained", "busy", "confirm", "changed", "deleted"]
     scope: Scope | None = None
     deletion_id: str | None = None
 
@@ -131,6 +131,9 @@ class Trash:
                 subject = db.execute("SELECT google_subject FROM human_accounts WHERE id = ?", (account_id,)).fetchone()
                 if not erase_drive or subject[0] is None:
                     return DeleteResult("retained")
+            if kind == "project" and move_in_progress(db, target):
+                # Hidden, the project could not take the file, nor could it go.
+                return DeleteResult("busy")
             if kind == "project" and fingerprint != scope.fingerprint:
                 return DeleteResult("confirm" if fingerprint is None else "changed", scope)
             deletion_id = secrets.token_urlsafe(16)
@@ -224,6 +227,8 @@ def collect_expired(db: sqlite3.Connection, now: float) -> list[str]:
         "WHERE project_id IS NOT NULL AND deadline <= ?) AND NOT EXISTS ("
         "SELECT 1 FROM drive_refs d JOIN artifacts a ON a.id = d.artifact_id "
         "WHERE a.project = projects.id) AND NOT EXISTS ("
+        # Its folder in Drive is not queued yet (drive_erase.collect_due does that).
+        "SELECT 1 FROM drive_folders f WHERE f.scope = 'p-' || projects.id) AND NOT EXISTS ("
         "SELECT 1 FROM drive_moves m WHERE m.old_project = projects.id OR m.new_project = projects.id)",
         (now,),
     )

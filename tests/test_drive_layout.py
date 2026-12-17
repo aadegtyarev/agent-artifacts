@@ -28,7 +28,7 @@ class LayoutDrive:
         self.folder_posts = 0
         self.blob_posts = 0
         self.lose_folder_response = False
-        self.erased = []
+        self.erased, self.trashed = [], []
 
     def request(self, method, url, **kw):
         assert url.startswith("https://www.googleapis.com/")
@@ -61,13 +61,19 @@ class LayoutDrive:
             assert kw["params"]["supportsAllDrives"] == "true"
             self.erased.append(parts[-1])
             return Response(status=204 if self.entries.pop(parts[-1], None) else 404)
+        if method == "PATCH" and kw["json"] == {"trashed": True}:
+            self.trashed.append(parts[-1])
+            self.entries[parts[-1]]["trashed"] = True
+            return Response(data={"id": parts[-1]})
         if method == "GET" and parts[-1] == "files":
             parent = kw["params"]["q"].split("'")[1]
             tagged = kw["params"]["q"].partition("value='")[2].partition("'")[0]
             found = [
                 {"id": i}
                 for i, e in self.entries.items()
-                if e.get("parents") == [parent] and (not tagged or tagged in e.get("appProperties", {}).values())
+                if e.get("parents") == [parent]
+                and (not tagged or tagged in e.get("appProperties", {}).values())
+                and not ("trashed = false" in kw["params"]["q"] and e.get("trashed"))
             ]
             return Response(data={"files": found[:2]})
         if method == "POST":
@@ -115,6 +121,7 @@ class LayoutDrive:
                     "canListChildren": True,
                     "canDownload": True,
                     "canDelete": True,
+                    "canTrash": True,
                 },
                 **self.entries[file_id],
             }

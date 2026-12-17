@@ -25,7 +25,7 @@ from . import accounts, kinds, trash
 from .credentials import NAME_RE as NAME_RE
 from .credentials import hash_key as hash_key
 from .credentials import new_key as _new_key
-from .drive_erase import EraseBlocked, collect_due, forget_files, forget_project
+from .drive_erase import EraseBlocked, forget_files, forget_project
 from .drive_layout import SCHEMA as DRIVE_LAYOUT_SCHEMA
 from .drive_layout import DriveLayout, display_name, project_scope
 from .drive_storage import DriveError, DriveRevision, DriveStorage
@@ -2581,7 +2581,6 @@ class Store:
         how many."""
         with self._conn(write=True) as db:
             now = self.clock()
-            collect_due(db, now)
             ids = trash.collect_expired(db, now)
             # Rows whose file is gone (a database restored without its files)
             # would be a 404 that counts toward the quota for good; they go

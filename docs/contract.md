@@ -195,11 +195,12 @@ Drive.
 
 `DELETE` is for good, in Google Drive too. The link, the comments and the
 versions go at once. The file in Drive, its review document and the folder of a
-deleted project are queued in the same transaction and erased within seconds,
-past Google's trash, with the Google account the agent is linked to. If Google
+deleted project are queued in the same transaction and go within seconds, with
+the Google account the agent is linked to: the file and the document are erased
+past Google's trash, the empty folder goes to the trash. If Google
 does not answer or the account no longer has access, the service tries again,
 ever more rarely, at least once a day. In a Shared Drive where the person may
-not erase, the object goes to its trash.
+not erase, everything goes to its trash.
 
 - Only what the service itself put there is erased. A file that somebody moved
   out of the service's folders stays, and so does a project folder that still

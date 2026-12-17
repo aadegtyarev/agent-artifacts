@@ -408,6 +408,10 @@ class AccountPages:
             return await self._render_account(
                 request, principal, status=409, notice="Files in Google Drive cannot be deleted now. Try again later."
             )
+        if result.status == "busy":
+            return await self._render_account(
+                request, principal, status=409, notice="A file of this project is being moved. Try again later."
+            )
         if result.status in ("confirm", "changed"):
             return await self._render_account(
                 request, principal, status=409, notice="The project changed. Check its files before deleting it."
