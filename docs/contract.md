@@ -529,7 +529,10 @@ project page and the other pages do.
 `/p/{id}` lists the files of a project in the project's order (see
 [Projects](#projects)): files without a section first, then a heading for
 each section and its files. Like a file, a project is open to whoever has
-its link; the page lists only its own files. Each line links to the file's
+its link; the page lists only its own files. With files in Google Drive the
+page and its counters open only for a person whose own Google account can list
+the project's folder; others get `403` without the project's title. A project
+with nothing in Drive yet is open to everyone who is signed in. Each line links to the file's
 viewer page and shows the type, the title, the size and when it was last
 updated ("2 h ago", then the date). An empty project says "No files yet". The
 header has the project's title, the number of files and "kept until
@@ -554,7 +557,7 @@ first answer; a failed refresh leaves the last result in place.
 
 | Call | Answer |
 | --- | --- |
-| `GET /p/{id}/summary`, optional `X-Author-Key` | `200` + `{"<artifact id>": {"waiting_you": n, "drafts": m}}` for every file of the project; `404 not_found` for a missing project |
+| `GET /p/{id}/summary`, optional `X-Author-Key` | `200` + `{"<artifact id>": {"waiting_you": n, "drafts": m}}` for every file of the project; `404 not_found` for a missing project; with files in Google Drive `403 drive_access_denied` or `drive_authorization_required` |
 
 `waiting_you` counts open comments: the agent answered (`done`, `wrote`,
 `asked`), or a comment awaits approval (not this key's, no agent state,
