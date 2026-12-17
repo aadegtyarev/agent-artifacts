@@ -28,5 +28,7 @@ becomes wireframes, then a mockup on the real code, then code.
    view and the person decides. Archives removed 60 minutes after the first
    download.
 8. **Sign-in and storage providers (Google).** See [providers.md](providers.md).
+9. **Personal folders in Google Drive.** In progress. See
+   [personal-folders.md](personal-folders.md).
 
 Current state and open work: [handoff.md](handoff.md).
