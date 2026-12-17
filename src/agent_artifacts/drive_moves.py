@@ -164,6 +164,11 @@ class DriveMoves:
             a, blob, doc = self._source(db, artifact, owner, target)
             self._placement(db, a, changes, self.store.clock())
             expected = (a.project, a.section, a.title), blob, doc
+            if target is not None and (
+                db.execute("SELECT drive_root FROM projects WHERE id=?", (target,)).fetchone()[0]
+                != (drive.folder_id if drive.personal else None)
+            ):
+                raise DriveConflict("moving between the shared folder and a person's own is not ready")
         if drive.validate_folder(write=False) is not None:
             raise DriveConflict("moving on Shared Drive is not enabled")
 

@@ -149,6 +149,7 @@ class DriveStorage:
         timeout: float = 30,
         project_layout: bool = False,
         folder_kind: str = "shared-drive",
+        personal: bool = False,
     ) -> None:
         self._session = session
         self._folder_id = _reference(folder_id)
@@ -156,6 +157,9 @@ class DriveStorage:
         if folder_kind not in ("my-drive", "shared-drive"):
             raise ValueError("Drive folder_kind must be my-drive or shared-drive")
         self._folder_kind = folder_kind
+        if personal and (folder_kind != "my-drive" or not project_layout):
+            raise ValueError("a person's own folder is on My Drive and has project folders")
+        self.personal = personal
         if max_bytes <= 0 or timeout <= 0:
             raise ValueError("max_bytes and timeout must be positive")
         self._max_bytes = max_bytes
@@ -270,6 +274,10 @@ class DriveStorage:
             response.close()
 
     def validate_folder(self, *, write: bool = True, control: DriveReadControl | None = None) -> str | None:
+        if self.personal and not write:
+            # Its owner may let people into one project and not into the folder
+            # itself. What they open is checked by its ID and the service's mark.
+            return None
         data = self._metadata(self._folder_id, control=control)
         drive_id = data.get("driveId")
         caps = data.get("capabilities")
@@ -302,13 +310,15 @@ class DriveStorage:
     ) -> None:
         props, caps = data.get("appProperties"), data.get("capabilities")
         marker = props.get(_FOLDER_MARKER) if isinstance(props, dict) else None
+        # Google does not name a parent that this person cannot open.
+        hidden_root = self.personal and not write and data.get("parents") is None
         if (
             not self.project_layout
             or data.get("id") != folder_id
             or data.get("driveId") != drive_id
             or data.get("mimeType") != _FOLDER
             or data.get("trashed") is not False
-            or data.get("parents") != [self._folder_id]
+            or (data.get("parents") != [self._folder_id] and not hidden_root)
             or not isinstance(marker, str)
             or not _FOLDER_SCOPE.fullmatch(marker)
             or (scope is not None and marker != scope)

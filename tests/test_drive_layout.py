@@ -29,6 +29,7 @@ class LayoutDrive:
         self.blob_posts = 0
         self.lose_folder_response = False
         self.erased, self.trashed = [], []
+        self.own_root, self.shared = None, set()
 
     def request(self, method, url, **kw):
         assert url.startswith("https://www.googleapis.com/")
@@ -65,6 +66,11 @@ class LayoutDrive:
             self.trashed.append(parts[-1])
             self.entries[parts[-1]]["trashed"] = True
             return Response(data={"id": parts[-1]})
+        if method == "PATCH" and "name" in kw["json"]:
+            entry = self.entries[parts[-1]]
+            entry["name"] = kw["json"]["name"]
+            entry["appProperties"] = entry.get("appProperties", {}) | kw["json"].get("appProperties", {})
+            return Response(data={"id": parts[-1]})
         if method == "GET" and parts[-1] == "files":
             parent = kw["params"]["q"].split("'")[1]
             tagged = kw["params"]["q"].partition("value='")[2].partition("'")[0]
@@ -80,7 +86,7 @@ class LayoutDrive:
             self.folder_posts += 1
             assert parts[-1] == "files" and kw["params"]["supportsAllDrives"] == "true"
             meta = kw["json"]
-            assert meta["id"] not in self.entries and meta["parents"] == [self.root]
+            assert meta["id"] not in self.entries and meta["parents"] in ([self.root], [self.own_root])
             assert meta["mimeType"] == FOLDER
             self.entries[meta["id"]] = meta
             if self.lose_folder_response:
@@ -122,6 +128,7 @@ class LayoutDrive:
                     "canDownload": True,
                     "canDelete": True,
                     "canTrash": True,
+                    "canRename": True,
                 },
                 **self.entries[file_id],
             }

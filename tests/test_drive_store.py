@@ -256,6 +256,7 @@ def test_version_backfill_migrates_existing_drive_reference_and_is_stable(setup)
     store, drive, _ = setup
     art = put(store, drive, b"old")
     with store._conn(write=True) as db:
+        db.execute("ALTER TABLE projects DROP COLUMN drive_root")
         db.execute("DROP TABLE drive_erasures")
         db.execute("DROP TABLE project_section_order")
         db.execute("ALTER TABLE artifacts DROP COLUMN sort_order")

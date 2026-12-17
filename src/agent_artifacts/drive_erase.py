@@ -297,7 +297,7 @@ def erase(drive: DriveStorage, item: Erasure) -> bool:
 
 
 class DriveErasures:
-    def __init__(self, store, open_drive: Callable[[str], AbstractContextManager[DriveStorage]]) -> None:  # noqa: ANN001
+    def __init__(self, store, open_drive: Callable[..., AbstractContextManager[DriveStorage]]) -> None:  # noqa: ANN001
         self._store, self._open = store, open_drive
 
     def run_due(self) -> int:
@@ -309,21 +309,22 @@ class DriveErasures:
                 Erasure(*row)
                 for row in db.execute(
                     "SELECT sequence, kind, object_id, marker, folder_id, root_id, subject, tries, lookups "
-                    "FROM drive_erasures WHERE next_at <= ? ORDER BY subject, kind = 'folder', sequence LIMIT ?",
+                    "FROM drive_erasures WHERE next_at <= ? "
+                    "ORDER BY subject, root_id, kind = 'folder', sequence LIMIT ?",
                     (now, _BATCH),
                 )
             ]
         done = 0
-        for subject, items in groupby(rows, key=lambda row: row.subject):
+        for (subject, root), items in groupby(rows, key=lambda row: (row.subject, row.root_id)):
             items = list(items)
             try:
-                with self._open(subject) as drive:
+                with self._open(subject, root=root) as drive:
                     while items:
                         done += self._one(drive, items[0])
                         items.pop(0)
             except Exception as exc:
-                # No grant or no Google: the same for the rest of this person's
-                # objects, and no reason to keep the next person's waiting.
+                # No grant or no Google: the same for the rest of these objects,
+                # and no reason to keep the next person's waiting.
                 log.warning("erasing in Drive failed: %s", type(exc).__name__)
                 for item in items:
                     self._postpone(item)
