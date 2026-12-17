@@ -63,6 +63,7 @@ from .drive_erase import DriveErasures
 from .drive_grants import WorkspaceDriveGrants
 from .drive_layout import project_scope
 from .drive_moves import DriveMoves
+from .drive_project_moves import DriveProjectMoves, Moved, ProjectNotMovable
 from .drive_project_rename import DriveProjectRenames, ProjectRename
 from .drive_rename import DriveRenames, Rename
 from .drive_storage import (
@@ -105,6 +106,7 @@ PURGE_INTERVAL_SECONDS = 600
 _DRIVE_READ_BUDGET_SECONDS = 30.0
 _PROJECT_ACCESS_SECONDS = 60
 _ERASE_INTERVAL_SECONDS = 5
+_SETTLE_INTERVAL_SECONDS = 60
 
 
 class _ArtifactId(StringConvertor):
@@ -240,7 +242,10 @@ def create_app(
         try:
             return own_folders.root_for_new(agent, place)
         except PlaceError as exc:
-            raise ApiError(409, exc.code, str(exc), account_url=config.public_url + "/account") from None
+            raise place_refused(exc) from None
+
+    def place_refused(exc: PlaceError) -> ApiError:
+        return ApiError(409, exc.code, str(exc), account_url=config.public_url + "/account")
 
     def linked_subject(agent: str, credential_hash: str) -> str:
         subject = store.accounts.google_subject_for_agent(agent, credential_hash)
@@ -297,13 +302,81 @@ def create_app(
     renames = DriveRenames(store)
     project_renames = DriveProjectRenames(store)
     moves = DriveMoves(store)
+    project_moves, settle_moves = None, ()
+    if delegated is not None and destination is not None:
+        project_moves = DriveProjectMoves(store, delegated.open, delegated.beside, destination.folder_id)
+        settle_files = functools.partial(moves.settle_due, delegated.open, delegated.beside)
+        settle_moves = (project_moves.settle_due, settle_files)
 
-    def move_delegated(
-        artifact_id: str, owner: str, credential_hash: str, changes: dict, agent: str
-    ) -> Artifact | None:
-        assert delegated is not None
-        with delegated.open(linked_subject(agent, credential_hash), root=file_root(artifact_id)) as storage:
-            return moves.move(storage, artifact_id, owner, changes)
+    def own_root(owner: str, place: str) -> str | None:
+        """The folder of this agent's person for ``place``; none for the shared folder."""
+        assert own_folders is not None
+        if place == SHARED:
+            return None
+        account = own_folders.account_of(owner)
+        root = own_folders.places(account).own if account else None
+        if root is None:
+            raise PlaceError("no_own_folder", own_folders.NO_FOLDER)
+        return root
+
+    def require_movable() -> None:
+        if destination is None or destination.folder_kind != "my-drive":
+            raise PlaceError(
+                "move_unavailable", "With a Shared Drive nothing can be moved between the two folders yet."
+            )
+
+    def move_file(artifact_id: str, owner: str, subject: str, changes: dict) -> Moved | None:
+        """Into another project, out of one, or with ``place`` into the other folder in Google Drive."""
+        assert delegated is not None and destination is not None
+        root = file_root(artifact_id) or destination.folder_id
+        if changes["project"] is not None:
+            target = store.drive_layout.root_of_project(changes["project"]) or destination.folder_id
+        elif "place" in changes:
+            target = own_root(owner, changes["place"]) or destination.folder_id
+        else:
+            target = root
+        if target != root:
+            require_movable()
+        with delegated.open(subject, root=root) as storage:
+            return moves.move(storage, artifact_id, owner, changes, delegated.beside(storage, target))
+
+    def move_project(project_id: str, owner: str, subject: str, place: str) -> Moved | None:
+        """With all its files, into the shared folder or the person's own one."""
+        assert project_moves is not None
+        require_movable()
+        try:
+            moved = project_moves.move(project_id, owner, subject, own_root(owner, place))
+        except ProjectNotMovable:
+            raise PlaceError(
+                "project_not_movable", "Some files of this project are not in its Google Drive folder: they would stay."
+            ) from None
+        allowed_projects.clear()  # other people can open its folder now
+        return moved
+
+    def move_delegated(artifact_id: str, owner: str, credential_hash: str, changes: dict, agent: str) -> Moved | None:
+        return move_file(artifact_id, owner, linked_subject(agent, credential_hash), changes)
+
+    def wanted_place(artifact: Artifact | None, owner: str, changes: dict) -> dict:
+        """Of a file's ``place``, what is left to do: a file of a project is where the project is."""
+        place = changes.pop("place")
+        if artifact is None:
+            raise ApiError(409, "not_in_drive", "This file is not in Google Drive.")
+        target = changes.get("project", artifact.project)
+        if target is not None:
+            if place != (OWN if store.drive_layout.root_of_project(target) else SHARED):
+                raise ApiError(
+                    409,
+                    "place_mismatch",
+                    "A project is in one folder with all its files. Move the project, or take the file out of it.",
+                )
+            return changes
+        here = file_root(artifact.id) or destination.folder_id
+        if artifact.project is None and here == (own_root(owner, place) or destination.folder_id):
+            return changes
+        return changes | {"project": None, "place": place}
+
+    async def moved_json(kind: str, body: dict, moved: Moved) -> dict:
+        return await placed(kind, body) | ({"shared_directly": moved.shared_directly} if moved.into_own else {})
 
     def rename_delegated(artifact_id: str, owner: str, credential_hash: str, title: str, agent: str) -> Artifact | None:
         assert delegated is not None
@@ -575,11 +648,17 @@ def create_app(
                     store.delete, artifact_id, owner=owner, erase_as=await erasing_subject(request, agent)
                 ):
                     return Response(status_code=204)
+            except DriveConflict:
+                return error(409, "storage_conflict", "This file is being moved. Try again in a few minutes.")
             except DriveRetentionBlocked:
                 return cannot_erase()
         elif request.method == "PATCH":
-            data = await json_body(request, {"title", "project", "section", "order"})
+            data = await json_body(request, {"title", "project", "section", "order", "place"})
             changes = {}
+            if "place" in data:
+                changes["place"] = _place(data["place"])
+                if own_folders is None:
+                    raise ApiError(400, "bad_request", "place is for files in Google Drive")
             if "title" in data:
                 changes["title"] = _title(data["title"])
             if "project" in data:
@@ -597,11 +676,15 @@ def create_app(
             try:
                 snapshot = (
                     await run_in_threadpool(store.get_with_drive, artifact_id, owner=owner)
-                    if delegated is not None and changes.keys() & {"title", "project"}
+                    if delegated is not None and changes.keys() & {"title", "project", "place"}
                     else None
                 )
                 managed = snapshot[0] if snapshot is not None and snapshot[1] is not None else None
-                moving = managed is not None and "project" in changes and managed.project != changes["project"]
+                if "place" in changes and snapshot is not None:
+                    changes = await run_in_threadpool(wanted_place, managed, owner, changes)
+                moving = managed is not None and (
+                    "place" in changes or ("project" in changes and managed.project != changes["project"])
+                )
                 if delegated is not None and snapshot is None and "project" in changes:
                     moving = await run_in_threadpool(store.has_pending_drive_move, artifact_id, owner=owner)
                 renaming = managed is not None and "title" in changes and managed.title != changes["title"]
@@ -618,13 +701,18 @@ def create_app(
                         return error(503, "drive_read_only", "Google Drive writes are paused.")
                     supplied = request.headers["authorization"].partition(" ")[2].strip()
                     if moving:
-                        edited = await _stored(move_delegated, artifact_id, owner, hash_key(supplied), changes, agent)
+                        moved = await _stored(move_delegated, artifact_id, owner, hash_key(supplied), changes, agent)
+                        if moved is not None:
+                            return JSONResponse(await moved_json("file", as_json(moved.item, agent), moved))
+                        edited = None
                     else:
                         edited = await run_in_threadpool(
                             rename_delegated, artifact_id, owner, hash_key(supplied), changes["title"], agent
                         )
                 else:
                     edited = await _stored(store.edit, artifact_id, owner=owner, changes=changes)
+            except PlaceError as exc:
+                raise place_refused(exc) from None
             except DriveGrantRequired:
                 return error(
                     403,
@@ -729,9 +817,8 @@ def create_app(
         if request.method == "POST":
             data = await json_body(request, {"title", "place"}, {"title"})
             title = _title(data["title"])
-            if data.get("place") not in (None, SHARED, OWN):
-                raise ApiError(400, "bad_request", "place is shared or own")
-            root = await run_in_threadpool(root_for_new, agent, data.get("place"))
+            place = None if data.get("place") is None else _place(data["place"])
+            root = await run_in_threadpool(root_for_new, agent, place)
             try:
                 made = await _stored(store.add_project, agent, title, drive_root=root)
             except DriveConflict:
@@ -753,6 +840,39 @@ def create_app(
             for key in closures.keys() | notes.keys()
         }
 
+    async def change_place(request: Request, agent: str, project_id: str, owner: str, place: str) -> Response:
+        if project_moves is None:
+            raise ApiError(400, "bad_request", "place is for files in Google Drive")
+        if config.drive_read_only:
+            return error(503, "drive_read_only", "Google Drive writes are paused.")
+        subject = await run_in_threadpool(linked_subject, agent, hash_key(bearer(request)))
+        try:
+            moved = await run_in_threadpool(move_project, project_id, owner, subject, place)
+        except PlaceError as exc:
+            raise place_refused(exc) from None
+        except DriveGrantRequired:
+            return error(
+                403,
+                "drive_authorization_required",
+                "Authorize Google Drive for the linked account.",
+                authorization_url=config.public_url + "/auth/drive-access?return=/account",
+            )
+        except DriveAccessError:
+            return error(403, "drive_access_denied", "Google Drive refused to move the project with this account.")
+        except DriveError:
+            return error(
+                503,
+                "storage_unavailable",
+                "Google Drive did not answer. Look at the place of the project in a few minutes.",
+            )
+        except DriveConflict:
+            return error(
+                409, "storage_conflict", "Something of the project is being saved. Try again in a few minutes."
+            )
+        if moved is None:
+            return error(404, "not_found", "no such project")
+        return JSONResponse(await moved_json("project", project_json(moved.item, agent), moved))
+
     async def project(request: Request) -> Response:
         agent = require_agent(store, request)
         project_id = request.path_params["id"]
@@ -770,7 +890,11 @@ def create_app(
             except DriveRetentionBlocked:
                 return cannot_erase()
         elif request.method == "PATCH":
-            data = await json_body(request, {"title"}, {"title"})
+            data = await json_body(request, {"title", "place"})
+            if len(data) != 1:
+                raise ApiError(400, "bad_request", "Send a title or a place, one at a time.")
+            if "place" in data:
+                return await change_place(request, agent, project_id, owner, _place(data["place"]))
             title = _title(data["title"])
             try:
                 if delegated is None:
@@ -1270,6 +1394,8 @@ def create_app(
             tasks.append(asyncio.create_task(_finish_reviews_forever(store)))
         if erasures is not None and not config.drive_read_only:
             tasks.append(asyncio.create_task(_erase_forever(erasures)))
+        if settle_moves and not config.drive_read_only:
+            tasks.append(asyncio.create_task(_settle_moves_forever(settle_moves)))
         try:
             yield
         finally:
@@ -1349,6 +1475,7 @@ def create_app(
 
     app.state.erasures = erasures
     app.state.own_folders = own_folders
+    app.state.settle_moves = settle_moves
     return app
 
 
@@ -1362,6 +1489,12 @@ def _sort_order(value: object) -> int | None:
     if value is not None and (type(value) is not int or not -(2**31) <= value < 2**31):
         raise ApiError(400, "bad_request", "order must be a 32-bit integer or null")
     return value
+
+
+def _place(v: object) -> str:
+    if v not in (SHARED, OWN):
+        raise ApiError(400, "bad_request", "place is shared or own")
+    return v
 
 
 def _title(v: object, field: str = "title") -> str:
@@ -1670,6 +1803,16 @@ async def _erase_forever(erasures: DriveErasures) -> None:
             await run_in_threadpool(erasures.run_due)
         except Exception as exc:
             logging.getLogger(__name__).warning("erasing in Drive failed: %s", type(exc).__name__)
+
+
+async def _settle_moves_forever(jobs: tuple[Callable[[], None], ...]) -> None:
+    while True:
+        await asyncio.sleep(_SETTLE_INTERVAL_SECONDS)
+        for job in jobs:
+            try:
+                await run_in_threadpool(job)
+            except Exception as exc:
+                logging.getLogger(__name__).warning("settling moves in Drive failed: %s", type(exc).__name__)
 
 
 async def _purge_forever(store: Store) -> None:

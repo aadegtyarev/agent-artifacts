@@ -30,6 +30,27 @@ class LayoutDrive:
         self.lose_folder_response = False
         self.erased, self.trashed = [], []
         self.own_root, self.shared = None, set()
+        self.direct = {}  # who was given access to an object itself
+        self.on_move = None
+
+    def people(self, file_id):
+        """Those who can open an object: directly, or through the folders around it."""
+        around = self.entries.get(file_id, {}).get("parents", [])
+        return {"owner"} | set(self.direct.get(file_id, ())) | (self.people(around[0]) if around else set())
+
+    def reparent(self, file_id, params, body):
+        entry = self.entries[file_id]
+        assert entry["parents"] == [params["removeParents"]] and params["addParents"] in self.entries
+        outcome = self.on_move() if self.on_move else None
+        if outcome in (403, 429):
+            return Response(status=outcome)
+        if outcome != "not made":
+            entry["parents"] = [params["addParents"]]
+            entry["name"] = body.get("name", entry["name"])
+            entry["appProperties"] = entry.get("appProperties", {}) | body.get("appProperties", {})
+        if outcome is not None:
+            raise requests.Timeout("response lost")
+        return Response(data={"id": file_id})
 
     def request(self, method, url, **kw):
         assert url.startswith("https://www.googleapis.com/")
@@ -66,6 +87,8 @@ class LayoutDrive:
             self.trashed.append(parts[-1])
             self.entries[parts[-1]]["trashed"] = True
             return Response(data={"id": parts[-1]})
+        if method == "PATCH" and "addParents" in kw["params"]:
+            return self.reparent(parts[-1], kw["params"], kw["json"])
         if method == "PATCH" and "name" in kw["json"]:
             entry = self.entries[parts[-1]]
             entry["name"] = kw["json"]["name"]
@@ -75,7 +98,7 @@ class LayoutDrive:
             parent = kw["params"]["q"].split("'")[1]
             tagged = kw["params"]["q"].partition("value='")[2].partition("'")[0]
             found = [
-                {"id": i}
+                {"id": i, "permissionIds": sorted(self.people(i))}
                 for i, e in self.entries.items()
                 if e.get("parents") == [parent]
                 and (not tagged or tagged in e.get("appProperties", {}).values())
@@ -133,8 +156,10 @@ class LayoutDrive:
                     "canDelete": True,
                     "canTrash": True,
                     "canRename": True,
+                    "canMoveItemWithinDrive": True,
                 },
                 "ownedByMe": True,
+                "permissionIds": sorted(self.people(file_id)),
                 **self.entries[file_id],
             }
         )

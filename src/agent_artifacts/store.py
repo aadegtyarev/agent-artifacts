@@ -28,7 +28,7 @@ from .credentials import new_key as _new_key
 from .drive_erase import EraseBlocked, forget_files, forget_project
 from .drive_layout import ROOTS_SCHEMA as DRIVE_ROOTS_SCHEMA
 from .drive_layout import SCHEMA as DRIVE_LAYOUT_SCHEMA
-from .drive_layout import DriveLayout, display_name, project_scope, require_own_root
+from .drive_layout import DriveLayout, display_name, project_scope, require_own_root, require_settled
 from .drive_storage import DriveError, DriveRevision, DriveStorage
 from .review_finish_queue import SCHEMA as REVIEW_FINISH_SCHEMA
 from .review_finish_queue import UNDO_SECONDS, draft_digest
@@ -466,6 +466,13 @@ def _migrate_to_v30(db: sqlite3.Connection) -> None:
         db.execute(statement)
 
 
+def _migrate_to_v31(db: sqlite3.Connection) -> None:
+    from .drive_project_moves import SCHEMA
+
+    for statement in _statements(SCHEMA):
+        db.execute(statement)
+
+
 # _MIGRATIONS[i] takes a database from version i (PRAGMA user_version) to
 # i + 1. Append only: each runs once, in one transaction with its version bump,
 # so a start cut short leaves a version the next start goes on from.
@@ -500,6 +507,7 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v28,
     _migrate_to_v29,
     _migrate_to_v30,
+    _migrate_to_v31,
 )
 
 
@@ -1395,6 +1403,7 @@ class Store:
             )
             if placed is None:
                 raise _DrivePreflightMissing
+            require_settled(db, placed[0])
             if expected is None and placed[0] is not None and drive.project_layout:
                 [root] = db.execute("SELECT drive_root FROM projects WHERE id = ?", (placed[0],)).fetchone()
                 if root != (drive.folder_id if drive.personal else None):
@@ -2595,7 +2604,10 @@ class Store:
             ).fetchone():
                 if erase_as is None:
                     raise DriveRetentionBlocked
-                forget_files(db, [artifact_id], erase_as, self.clock())
+                try:
+                    forget_files(db, [artifact_id], erase_as, self.clock())
+                except EraseBlocked as reason:
+                    raise DriveConflict(str(reason)) from None
                 return True
             sql = (
                 "DELETE FROM artifacts WHERE id = ? AND owner = ? "

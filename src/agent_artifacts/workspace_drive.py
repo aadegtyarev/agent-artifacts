@@ -112,13 +112,20 @@ class WorkspaceDrive:
             control.check()
         # The bearer is held for this operation only. This session never retries a
         # write after expiry, refreshes itself, or follows a redirect.
-        personal = root is not None and root != self._folder_id
         with DriveAuthorizedSession(Credentials(access)) as session:
-            yield DriveStorage(
-                session,
-                root if personal else self._folder_id,
-                folder_kind="my-drive" if personal else self._folder_kind,
-                max_bytes=self._max_bytes,
-                project_layout=True,
-                personal=personal,
-            )
+            yield self._storage(session, root)
+
+    def beside(self, storage: DriveStorage, root: str | None) -> DriveStorage:
+        """The same person's Drive in the same session, for what is under another root."""
+        return self._storage(storage._session, root)
+
+    def _storage(self, session, root: str | None) -> DriveStorage:  # noqa: ANN001
+        personal = root is not None and root != self._folder_id
+        return DriveStorage(
+            session,
+            root if personal else self._folder_id,
+            folder_kind="my-drive" if personal else self._folder_kind,
+            max_bytes=self._max_bytes,
+            project_layout=True,
+            personal=personal,
+        )

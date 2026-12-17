@@ -89,6 +89,18 @@ def in_drive(db: sqlite3.Connection, *, artifact: str | None = None, project: st
     )
 
 
+def moving(db: sqlite3.Connection, *, artifact: str | None = None, project: str | None = None) -> bool:
+    """Whether a file or a project is on its way between the shared folder and an own one: until that is
+    over, the service does not know under which of them to look for it."""
+    return bool(
+        db.execute(
+            "SELECT 1 FROM drive_project_moves WHERE project_id = ?2 UNION ALL SELECT 1 FROM drive_moves "
+            "WHERE artifact_id = ?1 AND root_id <> new_root_id AND blob_sent + doc_sent > 0 LIMIT 1",
+            (artifact, project),
+        ).fetchone()
+    )
+
+
 def _queue(db: sqlite3.Connection, kind: str, object_id, marker: str, folder, root: str, subject: str, now) -> None:
     db.execute(
         "INSERT INTO drive_erasures (kind, object_id, marker, folder_id, root_id, subject, next_at) "
@@ -101,8 +113,10 @@ def forget_files(db: sqlite3.Connection, artifacts: Iterable[str], subject: str,
     """Delete the rows of Drive-backed files and queue what they have in Drive.
 
     Unfinished renames and moves go too: a file is erased by its ID, wherever
-    among the managed folders it is."""
+    among the managed folders of its root it is."""
     for artifact in artifacts:
+        if moving(db, artifact=artifact):
+            raise EraseBlocked("the file is being moved to another folder")
         file_id, folder, root = db.execute(
             "SELECT d.file_id, f.folder_id, COALESCE(f.root_id, (SELECT folder_id FROM drive_destination)) "
             "FROM drive_refs d LEFT JOIN drive_names n ON n.artifact_id = d.artifact_id "
@@ -150,6 +164,8 @@ def forget_project(db: sqlite3.Connection, project: str, subject: str, now: floa
             "SELECT a.id FROM artifacts a JOIN drive_refs d ON d.artifact_id = a.id WHERE a.project = ?", (project,)
         )
     ]
+    if moving(db, project=project):
+        raise EraseBlocked("the project is being moved to another folder")
     if move_in_progress(db, project):
         raise EraseBlocked("a file is being moved into or out of the project")
     db.execute("DELETE FROM drive_moves WHERE ? IN (old_project, new_project) AND blob_sent + doc_sent = 0", (project,))
@@ -326,6 +342,7 @@ class DriveErasures:
                 for row in db.execute(
                     "SELECT sequence, kind, object_id, marker, folder_id, root_id, subject, tries, lookups "
                     "FROM drive_erasures WHERE next_at <= ? "
+                    "AND (folder_id IS NULL OR folder_id NOT IN (SELECT folder_id FROM drive_project_moves)) "
                     "ORDER BY subject, root_id, kind = 'folder', sequence LIMIT ?",
                     (now, _BATCH),
                 )

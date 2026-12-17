@@ -72,6 +72,8 @@ class Places:
 
 
 class OwnFolders:
+    NO_FOLDER = "This account has no folder of its own. The person adds it in the account."
+
     def __init__(
         self,
         connect: Callable[..., AbstractContextManager[sqlite3.Connection]],
@@ -135,9 +137,7 @@ class OwnFolders:
                 "Then repeat with place=shared or place=own.",
             )
         if place == OWN and places.own is None:
-            raise PlaceError(
-                "no_own_folder", "This account has no folder of its own. The person adds it in the account."
-            )
+            raise PlaceError("no_own_folder", self.NO_FOLDER)
         return places.own if place == OWN else None
 
     # Choosing
@@ -238,7 +238,9 @@ class OwnFolders:
         return bool(
             db.execute(
                 "SELECT 1 FROM projects WHERE drive_root = ?1 UNION ALL SELECT 1 FROM drive_names n "
-                "JOIN drive_folders f ON f.folder_id = n.folder_id WHERE f.root_id = ?1 LIMIT 1",
+                "JOIN drive_folders f ON f.folder_id = n.folder_id WHERE f.root_id = ?1 "
+                "UNION ALL SELECT 1 FROM drive_moves WHERE new_root_id = ?1 "
+                "UNION ALL SELECT 1 FROM drive_project_moves WHERE new_root = ?1 LIMIT 1",
                 (root,),
             ).fetchone()
         )
