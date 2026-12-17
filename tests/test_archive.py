@@ -2,6 +2,7 @@
 
 import re
 import sqlite3
+from io import BytesIO
 
 import pytest
 from test_comments import add_draft, as_author, drafts
@@ -41,7 +42,7 @@ def test_a_file_leaves_the_lists_stays_open_and_comes_back(env):  # noqa: F811
     assert ids(client, key) == [] and ids(client, key, archived=True) == [item]
     # Its lifetime ended long ago, and an ordinary file would be gone.
     later(store, TTL * 10)
-    store.purge_expired()
+    store.clean_up()
     assert client.get(f"/a/{item}").status_code == client.get(f"/a/{item}/raw").status_code == 200
     assert client.get(f"/api/v1/artifacts/{item}/content", headers=auth(key)).status_code == 200
     assert len(client.get(f"/a/{item}/comments").json()) == 1
@@ -51,6 +52,39 @@ def test_a_file_leaves_the_lists_stays_open_and_comes_back(env):  # noqa: F811
     assert "archived_at" not in back and ids(client, key) == [item] and ids(client, key, archived=True) == []
     assert store.get(item).expires_at == pytest.approx(store.clock() + TTL, abs=5)
     assert archive(client, key, item, value=False).status_code == 200
+
+
+def test_a_file_whose_lifetime_ends_goes_to_the_archive(env):  # noqa: F811
+    client, store, keys = env
+    key = keys["alice"]
+    start = store.clock()
+    now = [start]
+    store.clock = lambda: now[0]
+    item, other = upload(client, key, "a.txt").json()["id"], upload(client, key, "b.txt").json()["id"]
+    assert add_draft(client, item).status_code == 201
+    now[0] += TTL - 60
+    assert store.archive.put_expired() == 0 and upload(client, key, "b.txt", artifact_id=other).status_code == 200
+    # The job runs every second and comes a little early: the link never stops.
+    now[0] = start + TTL - 1
+    assert client.get(f"/a/{item}").status_code == 200
+    assert store.archive.put_expired() == 1 and store.archive.put_expired() == 0
+    for moment in (0, 1, DRAFT_TTL_SECONDS * 3):
+        now[0] = start + TTL + moment
+        store.clean_up()
+        assert client.get(f"/a/{item}").status_code == client.get(f"/a/{item}/download").status_code == 200
+    assert ids(client, key, archived=True)[-1] == item and item not in ids(client, key)
+    assert client.get("/api/v1/me", headers=auth(key)).json()["used_bytes"] == 2
+    assert store.get(item).archived_at == start + TTL - 1
+    archive(client, key, item, value=False)
+    assert store.get(item).expires_at == now[0] + TTL and len(drafts(client, item).json()) == 1
+
+
+def test_an_upload_that_ends_in_the_archive_starts_no_lifetime(env):  # noqa: F811
+    client, store, keys = env
+    item = upload(client, keys["alice"]).json()["id"]
+    archive(client, keys["alice"], item)
+    store.put(BytesIO(b"late"), owner="alice", name="a.txt", kind="txt", size=4, artifact_id=item)
+    assert store.get(item).size == 4 and store.get(item).expires_at is None and store.get(item).archived_at
 
 
 def test_a_project_goes_and_returns_whole(env):  # noqa: F811
@@ -163,7 +197,7 @@ def test_drafts_wait_for_the_return(env):  # noqa: F811
     archive(client, key, alone)
     archive(client, key, project, "projects")
     later(store, DRAFT_TTL_SECONDS * 3)
-    store.purge_expired()
+    store.clean_up()
     archive(client, key, alone, value=False)
     archive(client, key, project, "projects", False)
     for item in (alone, inside):

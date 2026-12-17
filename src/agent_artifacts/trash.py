@@ -167,18 +167,16 @@ class Trash:
         return {item for row in rows for item in row if item}
 
 
-def collect_expired(db: sqlite3.Connection, now: float) -> list[str]:
-    """Delete due metadata under the caller's write lock, returning byte IDs."""
+def collect_due(db: sqlite3.Connection, now: float) -> list[str]:
+    """Finish deletions an older version left pending, under the caller's write lock; the IDs on disk."""
     ids = [
         r[0]
         for r in db.execute(
             "SELECT a.id FROM artifacts a WHERE "
-            "NOT EXISTS (SELECT 1 FROM drive_refs r WHERE r.artifact_id = a.id) AND ("
-            "EXISTS (SELECT 1 FROM account_deletions d "
-            "WHERE d.deadline <= :now AND (d.artifact_id = a.id OR d.project_id = a.project)) "
-            "OR (a.expires_at <= :now AND NOT EXISTS (SELECT 1 FROM account_deletions d "
-            "WHERE d.artifact_id = a.id OR d.project_id = a.project)))",
-            {"now": now},
+            "NOT EXISTS (SELECT 1 FROM drive_refs r WHERE r.artifact_id = a.id) "
+            "AND EXISTS (SELECT 1 FROM account_deletions d "
+            "WHERE d.deadline <= ? AND (d.artifact_id = a.id OR d.project_id = a.project))",
+            (now,),
         )
     ]
     db.execute(

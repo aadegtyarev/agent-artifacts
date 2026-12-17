@@ -1590,7 +1590,9 @@ class Store:
             # replace always has an earlier created_at.
             db.execute(
                 "UPDATE artifacts SET name = ?, title = COALESCE(?, title), kind = ?, "
-                "size = ?, expires_at = ?, replaced_at = ?, project = ?, section = ?, "
+                # One that went to the archive during its upload has no lifetime there.
+                "size = ?, expires_at = CASE WHEN archived_at IS NULL THEN ? END, replaced_at = ?, "
+                "project = ?, section = ?, "
                 "added_at = ? WHERE id = ?",
                 (name, title, kind, size, expires, self.clock(), *placed, new_id),
             )
@@ -2626,12 +2628,13 @@ class Store:
             self.storage.delete(disk_id)
         return True
 
-    def purge_expired(self) -> int:
-        """Removes expired artifacts and those whose file is lost; returns
+    def clean_up(self) -> int:
+        """Finishes old deletions and removes files that are lost; returns
         how many."""
+        self.archive.put_expired()  # before anything else looks at them
         with self._conn(write=True) as db:
             now = self.clock()
-            ids = trash.collect_expired(db, now)
+            ids = trash.collect_due(db, now)
             # Rows whose file is gone (a database restored without its files)
             # would be a 404 that counts toward the quota for good; they go
             # with their comments. Looked for under the write lock: an upload

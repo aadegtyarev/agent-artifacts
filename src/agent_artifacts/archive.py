@@ -23,6 +23,10 @@ CREATE VIEW active_artifacts AS
     );
 """
 
+# A file goes to the archive this much before its lifetime ends: the job that does it runs every second
+# (web.py), and the link must not answer 404 in between.
+EARLY_SECONDS = 2
+
 READ_ONLY = "It is in the archive and is read only. Restore it first."
 
 
@@ -92,6 +96,22 @@ class Archive:
         """Back to its place, with the drafts as old as they were when it was put away."""
         with self._conn(write=True) as db:
             return self._restore_project(db, item, owner) if kind == "project" else self._restore_file(db, item, owner)
+
+    def put_expired(self) -> int:
+        """Files whose lifetime ends go to the archive by themselves; how many did."""
+        now = self._clock()
+        due = (
+            "expires_at <= ? AND id IN (SELECT id FROM visible_artifacts) "
+            "AND id NOT IN (SELECT artifact_id FROM drive_refs)"
+        )
+        with self._conn() as db:
+            if not db.execute(f"SELECT 1 FROM artifacts WHERE {due} LIMIT 1", (now + EARLY_SECONDS,)).fetchone():  # noqa: S608
+                return 0
+        with self._conn(write=True) as db:
+            return db.execute(
+                f"UPDATE artifacts SET archived_at = MIN(expires_at, ?), expires_at = NULL WHERE {due}",  # noqa: S608
+                (now, now + EARLY_SECONDS),
+            ).rowcount
 
     def _file(self, db: sqlite3.Connection, item: str, owner: str) -> tuple | None:
         """Its project, its own mark and the project's, if it is live."""

@@ -43,8 +43,8 @@ def test_a_file_in_drive_needs_no_space_here(workspace):
     assert made.status_code == 201 and made.json()["expires_at"] is None
     assert "kept until deleted" in browser.get(urlsplit(made.json()["url"]).path).text
     now[0] += 75
-    assert store.purge_expired() == 1 and not store.storage.exists(old.id)
-    assert store.agent_info("owner").used_bytes == 0
+    # A file from before Drive stays on the disk and, its lifetime over, goes to the archive.
+    assert store.clean_up() == 0 and store.get(old.id).archived_at and store.agent_info("owner").used_bytes == 9
 
 
 def test_me_says_that_drive_uploads_have_no_lifetime_and_no_quota(workspace):
@@ -63,7 +63,7 @@ def test_cabinet_does_not_delete_drive_files_without_a_persons_own_drive(workspa
         response = browser.post("/account/delete", headers={"Origin": MAIN}, data={"kind": kind, "target": target})
         assert response.status_code == 409 and "Files in Google Drive cannot be deleted now." in response.text
     now[0] += 70
-    assert store.purge_expired() == 0 and len(drive.files) == 1
+    assert store.clean_up() == 0 and len(drive.files) == 1
     assert browser.get(version + "/download").content == b"exact"
 
 
@@ -105,6 +105,6 @@ def test_upgrade_keeps_a_pending_cabinet_deletion(tmp_path, monkeypatch):
             )
         old.storage.file_path(artifact_id).write_bytes(b"xxxxx")
     upgraded = Store(tmp_path, max_total_bytes=30, clock=lambda: 120)
-    assert upgraded.get_with_drive(artifact_id) is None and upgraded.purge_expired() == 0
+    assert upgraded.get_with_drive(artifact_id) is None and upgraded.clean_up() == 0
     later = Store(tmp_path, max_total_bytes=30, clock=lambda: 161)
-    assert later.purge_expired() == 1 and not later.storage.exists(artifact_id)
+    assert later.clean_up() == 1 and not later.storage.exists(artifact_id)

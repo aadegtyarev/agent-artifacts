@@ -108,7 +108,7 @@ def test_symlink_loop_is_not_served_or_treated_as_lost(tmp_path, monkeypatch):
         assert client.get(f"/a/{art.id}/raw").status_code == 404
     # Isolate the lost-file check from the unrelated orphan scan.
     monkeypatch.setattr(store.storage, "cleanup", lambda known, stale: None)
-    assert store.purge_expired() == 0
+    assert store.clean_up() == 0
     assert store.get(art.id) == art
 
 
