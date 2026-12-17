@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- **Set up the extension** in the account no longer describes how to install a
+  package by hand: the extension is in the Chrome Web Store. Set
+  `AA_EXTENSION_URL` to `https://aadegtyarev.github.io/agent-artifacts/`, where
+  people choose their browser.
+
 ## [0.13.1] - 2026-12-16
 
 - The browser extension can be published in the Chrome Web Store and in the
