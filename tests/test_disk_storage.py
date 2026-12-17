@@ -54,8 +54,12 @@ def test_nonpositive_ttl_disk_upload_and_project(tmp_path, ttl):
     config = Config(data_dir=tmp_path, public_url="https://art.example.org", max_total_bytes=10000)
     with TestClient(create_app(config, store)) as client:
         headers = {"Authorization": f"Bearer {key}"}
+        # Its lifetime is over at once, so it goes to the archive, and its link opens there.
         response = client.post("/api/v1/artifacts", headers=headers, files={"file": ("a.txt", b"x")})
-        assert response.status_code == 404
+        assert response.status_code == 201
+        store.archive.put_expired()
+        item = response.json()["id"]
+        assert store.get(item).archived_at and client.get(f"/a/{item}").status_code == 200
         response = client.post(
             "/api/v1/artifacts", headers=headers, files={"file": ("b.txt", b"y")}, data={"project": project.id}
         )
