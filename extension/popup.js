@@ -8,6 +8,8 @@ const FULL = !!api.runtime.getBrowserInfo; // Firefox only: Chrome has no whole-
 const S = { view: "loading", mode: "visible", agents: [], projects: [], sent: null, busy: false, frames: [] };
 const app = document.getElementById("app");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Markup as nodes. Scripts in it never run, and every value in it goes through esc().
+const nodes = html => new DOMParser().parseFromString(html, "text/html").body.childNodes;
 const host = u => { try { return new URL(u).host; } catch { return ""; } };
 const frames = n => `${n} ${n === 1 ? "frame" : "frames"}`;
 const ICON = {
@@ -66,7 +68,7 @@ const VIEWS = {
     <form class="account-form" data-form="publish" novalidate>
      <label for="agent">Agent</label><select id="agent" name="agent" ${S.opening ? "disabled" : off}>${opts(S.agents.map(a => [a, a]), S.agent)}</select>
      <label for="project">Project</label><select id="project" name="project" aria-describedby="project-note" ${S.loading ? "disabled" : off}>${opts(Server.choices(S), S.project)}</select>
-     <p id="project-note" class="field-note" ${Server.note(S) ? "" : "hidden"}>${Server.note(S)}</p>
+     <p id="project-note" class="field-note" ${Server.note(S) ? "" : "hidden"}>${esc(Server.note(S))}</p>
      <label for="title">Title</label><input id="title" type="text" name="title" value="${esc(S.title ?? "")}" maxlength="120" autocomplete="off" ${off}>
      ${S.error ? `<p class="pub-error" role="alert">${esc(S.error)}</p>` : ""}
      ${S.failed ? '<button type="button" class="btn pri" data-act="retry" style="width:100%;margin-top:4px">Retry</button>'
@@ -79,14 +81,14 @@ const VIEWS = {
 function render(focus) {
   const el = document.activeElement, keep = el?.id || (el?.dataset?.mode && `[data-mode="${el.dataset.mode}"]`);
   const at = el?.selectionStart, to = el?.selectionEnd;
-  app.innerHTML = `<div class="join account-page">${VIEWS[S.view]?.() ?? ""}</div>`;
+  app.replaceChildren(...nodes(`<div class="join account-page">${VIEWS[S.view]?.() ?? ""}</div>`));
   const target = focus ? app.querySelector(focus) : keep && app.querySelector(keep[0] === "[" ? keep : "#" + keep);
   if (!target || target.disabled) return;
   target.focus();
   if (at != null && target.id === el.id) target.setSelectionRange?.(at, to); // an answer came while typing
 }
 function toast(text) {
-  app.insertAdjacentHTML("beforeend", `<div class="toast on"><div class="toast-box"><span class="toast-text" role="status">${esc(text)}</span></div></div>`);
+  app.append(...nodes(`<div class="toast on"><div class="toast-box"><span class="toast-text" role="status">${esc(text)}</span></div></div>`));
   const t = app.lastElementChild;
   setTimeout(() => t.remove(), 2600);
 }

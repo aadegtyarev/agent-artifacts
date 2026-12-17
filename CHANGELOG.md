@@ -60,6 +60,7 @@
   what was written since is lost, and what was deleted in Google Drive stays
   deleted. With a Google sign-in also delete `workspace-auth.sqlite`: the older
   release does not check its long sessions.
+- The Firefox extension needs Firefox 142 or later, not 140.
 - Update the installed skill and, to see the folders in its list of projects, the
   browser extension.
 

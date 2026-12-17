@@ -174,7 +174,7 @@ same steps show this server's address with **Copy**, for **Connect** below.
   `chrome://extensions`, turn on Developer mode and press **Load unpacked**. The
   `agent-artifacts-store-chrome` zip is for the store: loaded this way, it cannot
   connect.
-- Firefox 140 or later: open the signed `agent-artifacts-firefox-X.Y.Z.xpi`.
+- Firefox 142 or later: open the signed `agent-artifacts-firefox-X.Y.Z.xpi`.
 
 **Connect.** Open the extension from the toolbar on your account page: before
 it has a server, it fills in this server's address. On another page, type the

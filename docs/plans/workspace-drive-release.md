@@ -94,7 +94,8 @@ python -m agent_artifacts.drive_recovery \
 
 The output is a new `0600` file with the destination, exact version
 references and sizes, managed folder IDs, Doc mappings and unresolved
-attempts, including closing publications without a verified report. It
+attempts, including closing publications without a verified report, and what
+waits to be erased (`erasures`) or to join that queue (`deletions`). It
 includes hidden and expired items. It contains neither file
 bytes nor review bodies, names or credentials. Do not publish it. It
 checks the SQLite copy but makes no Google requests and verifies no remote

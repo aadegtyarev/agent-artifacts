@@ -241,6 +241,10 @@ class WorkspaceAuthStore:
         with self._db() as db:
             db.execute("DELETE FROM sessions WHERE token_hash = ? AND origin = ?", (self._hash(token), origin))
 
+    def logout_everywhere(self, subject: str) -> None:
+        with self._db() as db:
+            db.execute("DELETE FROM sessions WHERE subject = ?", (subject,))
+
     def devices(self, token: str, origin: str, subject: str) -> list[WorkspaceDevice]:
         current = self._hash(token)
         with self._db() as db:
@@ -468,7 +472,7 @@ class WorkspaceAuth:
         """Once a day of use, ask Google about a session that identity() has verified.
 
         True: the session was kept for longer, so send kept_cookie(). False: Google
-        withdrew the access and the session has ended. None: nothing changed."""
+        withdrew the access and the person's sessions have ended. None: nothing changed."""
         if self.check_access is None:
             return None
         token = request.cookies[SESSION_COOKIE]
@@ -487,8 +491,9 @@ class WorkspaceAuth:
             return await run_in_threadpool(self.store.keep, token, self.origin) or None
         if allowed is None:
             return None
-        log.warning("Workspace session ended: Google no longer grants access")
-        await run_in_threadpool(self.store.logout, token, self.origin)
+        # All of them: the grant is gone, so a check of the others would have nothing to ask about.
+        log.warning("a person's Workspace sessions ended: Google no longer grants access")
+        await run_in_threadpool(self.store.logout_everywhere, identity.subject)
         return False
 
     def kept_cookie(self, request: Request) -> str:

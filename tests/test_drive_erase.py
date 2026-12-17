@@ -8,7 +8,7 @@ from test_workspace_drive import DATA, env, login  # noqa: F401 (env is a fixtur
 from test_workspace_web import MAIN
 
 from agent_artifacts.cli import main
-from agent_artifacts.drive_erase import DriveErasures
+from agent_artifacts.drive_erase import DriveErasures, erase
 from agent_artifacts.drive_storage import DriveAccessError, DriveCapacityError, DriveTransientError
 from agent_artifacts.store import DriveRetentionBlocked
 from agent_artifacts.workspace_drive import DriveGrantRequired
@@ -280,14 +280,32 @@ def test_one_pass_does_not_go_on_asking_a_google_that_does_not_answer(space, mon
     with monkeypatch.context() as patch:
         patch.setattr("agent_artifacts.drive_erase.erase", refuse)
         assert erasures.run_due() == 0 and len(calls) == asked
-        assert [row[3] for row in queue(store)] == [1] * 5  # the others wait as long
-        for _ in range(12):
+        assert [row[3] for row in queue(store)] == [1] * asked + [0] * (5 - asked)
+        for _ in range(30):
             now[0] += 86_400
             erasures.run_due()
     if asked == 2:
         assert any(r.levelname == "ERROR" and "erasing 3 objects" in r.message for r in caplog.records)
     now[0] += 86_400
     assert erasures.run_due() == 5 and len(folder.erased) == 5
+
+
+def test_two_objects_that_always_fail_do_not_hold_the_others(space, monkeypatch):
+    client, store, folder, key, erasures, now, _ = space
+    items = [upload(client, key, f"{n}.txt", DATA).json()["id"] for n in range(5)]
+    broken = {drive_id(store, item) for item in items[:2]}
+    for item in items:
+        client.delete(f"/api/v1/artifacts/{item}", headers=key)
+
+    def some(drive, item):
+        if item.object_id in broken:
+            raise DriveTransientError("no")
+        return erase(drive, item)
+
+    monkeypatch.setattr("agent_artifacts.drive_erase.erase", some)
+    assert erasures.run_due() == 0
+    now[0] += 60
+    assert erasures.run_due() == 3 and {row[1] for row in queue(store)} == broken
 
 
 def test_without_the_right_to_erase_the_file_goes_to_the_trash(space):

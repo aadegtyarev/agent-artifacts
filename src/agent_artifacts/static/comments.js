@@ -867,7 +867,9 @@
       const footer = [];
       if (archived) return [out, footer];
       const accepting = !it.draft && (decisionOn(it.c.n) || {}).kind === "accept";
-      if (!it.draft && !it.c.rejected_by && !accepting && !S.edit) footer.push(replyPill(it));
+      // A typed reply stays in view, to be sent or cleared, also when the comment takes no new one.
+      const typed = !it.draft && it.c.n === replyFor && fields.reply.value.trim();
+      if (!it.draft && !S.edit && (typed || (!it.c.rejected_by && !accepting))) footer.push(replyPill(it));
       if (!S.edit && !finishPending() && (S.reviewState || review)) footer.push(finishBar(review));
       return [out, footer];
     },
@@ -1357,7 +1359,8 @@
   function openItem(key) {
     if (protectRetainedCompose()) return;
     // An edit with typed changes is not dropped by moving to another item.
-    if (S.sel !== key && replyFirst()) return;
+    const replied = key === `c${replyFor}`;
+    if (!replied && replyFirst()) return;
     if (S.edit && S.sel !== key) {
       const d = draftById(S.edit);
       if (d && fields.edit.value !== d.text) {
@@ -1366,10 +1369,8 @@
       }
     }
     if (S.compose) dropCompose(false);
-    if (S.sel !== key) {
-      S.edit = null;
-      fields.reply.value = "";
-    }
+    if (S.sel !== key) S.edit = null;
+    if (!replied) fields.reply.value = "";
     S.sel = key;
     // Entering one item: the list's order is kept while stepping.
     if (S.view !== "item" || !S.order) S.order = ordered().map((i) => i.key);
@@ -1387,12 +1388,11 @@
 
   // A typed reply stays with its comment: nothing else opens and no new
   // comment starts before it is sent or cleared. Where its field is not in
-  // view, its comment opens.
+  // view, its comment opens, unless that would drop the text of a new draft.
   function replyFirst() {
     const key = `c${replyFor}`;
     if (!fields.reply.value.trim() || !itemOf(key)) return false;
-    if (S.view !== "item") {
-      S.sel = key;
+    if (S.view !== "item" && !(S.compose && fields.compose.value.trim())) {
       openItem(key);
       fields.reply.focus({ preventScroll: true });
     }
@@ -1457,7 +1457,7 @@
   // only be reading the page, and the page then gets its taps (the frame is
   // told not to hold them).
   function blank() {
-    if (!panelOpen() || placing() || !S.sel || keeps()) return;
+    if (!panelOpen() || placing() || sending || !S.sel || keeps()) return;
     fold();
   }
 

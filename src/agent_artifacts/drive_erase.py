@@ -338,7 +338,7 @@ class DriveErasures:
                     "SELECT sequence, kind, object_id, marker, folder_id, root_id, subject, tries, lookups "
                     "FROM drive_erasures WHERE next_at <= ? "
                     "AND (folder_id IS NULL OR folder_id NOT IN (SELECT folder_id FROM drive_project_moves)) "
-                    "ORDER BY subject, root_id, kind = 'folder', sequence LIMIT ?",
+                    "ORDER BY subject, root_id, kind = 'folder', tries, sequence LIMIT ?",
                     (now, _BATCH),
                 )
             ]
@@ -346,6 +346,7 @@ class DriveErasures:
         for (subject, root), items in groupby(rows, key=lambda row: (row.subject, row.root_id)):
             items = list(items)
             unanswered = 0  # in a row: one object may be broken, two mean that Google is busy or away
+            refused = None
             try:
                 with self._open(subject, root=root) as drive:
                     while items and unanswered < 2:
@@ -353,15 +354,14 @@ class DriveErasures:
                         items.pop(0)
                         done += outcome is True
                         unanswered = unanswered + 1 if outcome is None else 0
-                reason = "Google does not answer"
             except Exception as exc:
-                reason = type(exc).__name__  # no grant, mostly
+                refused = type(exc).__name__  # no grant, mostly
             if items:  # the same for the rest of these, and no reason to keep the next person's waiting
                 tries = max(item.tries for item in items)
                 level = logging.ERROR if tries >= _ALARM else logging.WARNING
-                log.log(level, "erasing %d objects in Drive waits, try %d: %s", len(items), tries + 1, reason)
-                for item in items:
-                    self._postpone(item)
+                log.log(level, "erasing %d objects in Drive waits: %s", len(items), refused or "Google does not answer")
+                for item in items:  # not asked about: no try of theirs, so they come first the next time
+                    self._postpone(item, tried=refused is not None)
         return done
 
     def _one(self, drive: DriveStorage, item: Erasure) -> bool | None:
@@ -394,11 +394,11 @@ class DriveErasures:
                 is not None
             )
 
-    def _postpone(self, item: Erasure, looked: int = 0) -> None:
+    def _postpone(self, item: Erasure, looked: int = 0, *, tried: bool = True) -> None:
         """Again in a minute, then ever more rarely, at least once a day; never given up."""
         pause = min(60 * 2 ** min(item.tries, 11), 86_400)
         with self._store._conn(write=True) as db:
             db.execute(
                 "UPDATE drive_erasures SET tries = ?, lookups = lookups + ?, next_at = ? WHERE sequence = ?",
-                (item.tries + 1, looked, self._store.clock() + pause, item.sequence),
+                (item.tries + tried, looked, self._store.clock() + pause, item.sequence),
             )

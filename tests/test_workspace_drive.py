@@ -267,6 +267,20 @@ def test_the_session_ends_when_google_withdraws_the_access(env):
     assert client.post("/account/claim", headers={"Origin": MAIN}).status_code == 401
 
 
+def test_a_withdrawn_access_ends_every_session_of_that_person_only(env):
+    client, store, _, _, _, _, can_refresh, _, _ = env
+    phone, other = (TestClient(client.app, base_url=MAIN) for _ in range(2))
+    login(client, "author")
+    login(phone, "author")
+    login(other, "viewer")
+    can_refresh.remove("author")
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1)
+    for device, expected in ((client, 303), (phone, 303), (other, 200)):
+        assert device.get("/account", follow_redirects=False).status_code == expected
+    keys = phone.post("/account/agents/key", headers={"Origin": MAIN}, data={"name": "late"})
+    assert keys.status_code == 401
+
+
 def test_requests_that_come_during_the_daily_check_wait_for_its_answer(env, monkeypatch):
     client, store, _, _, _, _, can_refresh, _, _ = env
     login(client, "author")

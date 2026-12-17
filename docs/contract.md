@@ -213,8 +213,8 @@ not erase, everything goes to its trash.
   holds anything else outside the trash.
 - `403 drive_account_required`: the agent is not linked to an account with
   Google. `503 drive_read_only`: writes to Drive are paused. `409
-  storage_conflict`: a file is being uploaded or moved into the project, or what
-  you delete is being [moved](#moves-between-the-places) itself.
+  storage_conflict`: a file is being uploaded into the project or moved into it or
+  out of it, or what you delete is being [moved](#moves-between-the-places) itself.
 - An administrator's removal of an agent does not erase files in Drive: it
   answers `409 retention_unresolved` while the agent has any.
 
@@ -787,10 +787,10 @@ and keeps the original destination when it can verify the login attempt.
 With files in Google Drive, a session lasts while the person uses the site: it
 ends after 30 days without a visit. Once a day of use the service asks Google
 whether the account still has access. Yes keeps the session for another 30 days;
-no ends it at once; without an answer it stays as it is and the service asks
-again in 10 minutes. Without Drive, and for a person who gave the service no
+no ends at once all sessions of the person, on every device and the raw origin;
+without an answer it stays as it is and the service asks again in 10 minutes. Without Drive, and for a person who gave the service no
 Drive access, a session lasts 72 hours from sign-in. So does the separate session
-of the raw origin, which the check does not reach.
+of the raw origin, which the check does not prolong.
 No file contents or project details appear before sign-in. On the main origin,
 unauthenticated raw, download and comment requests still return `401` instead
 of the sign-in page. An already open viewer displays a persistent session notice
@@ -1215,12 +1215,13 @@ highlighting does not. This does not change decisions or project summary counts.
 every few seconds, so the badges follow the agent without a reload. When
 `X-Artifact-Updated` changes, the file was replaced: a banner "The file was
 updated" offers **Show**, which swaps the content in place when the file kind
-is unchanged; if the viewer or replaceable content is unavailable or the kind
-changed, it reloads the page. Once the person chooses **Show**, a temporary
+is unchanged; if the viewer or replaceable content is unavailable, the kind
+changed, or the file went to the archive or came back from it since the page was
+opened, it reloads the page. Once the person chooses **Show**, a temporary
 viewer request failure is retried with backoff while the tab is visible.
 The displayed file stays in place while retrying. Automatic retries wait
 while someone is typing or publishing a review. For a replacement of the same
-kind, **Show** keeps the discussion, saved drafts and text in open fields.
+kind without a reload, **Show** keeps the discussion, saved drafts and text in open fields.
 A draft pin stays with the version where it was placed and is marked in the
 list while another version is showing. **Show** sends no comments or decisions.
 An acceptance applies to the agent answer the person saw. A newer agent reply

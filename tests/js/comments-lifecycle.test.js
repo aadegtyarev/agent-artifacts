@@ -11,7 +11,7 @@ test('completed poll does not acknowledge; explicit visible open redraws strip a
   const c = { id: 1 };
   const context = { document: { visibilityState: 'visible', activeElement: null },
     S: { comments: [], sel: 'c1', view: 'item', pos: 'm', edit: null, compose: null, order: ['c1'] },
-    pollStopped: false, sending: false, fields: { reply: { value: '' } }, generation: 0, pollSeq: 0,
+    pollStopped: false, sending: false, fields: { reply: { value: '' } }, replyFor: 1, generation: 0, pollSeq: 0,
     loadBusy: false, slowWaiting: false, toastBox: { dataset: {} },
     fetchComments: async () => ({ comments: [c], reviewState: null }), applyReviewState: () => false,
     items: () => [{ key: 'c1' }], itemOf: () => ({ c }),

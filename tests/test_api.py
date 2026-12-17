@@ -803,6 +803,8 @@ def test_quota_per_agent_and_me(tmp_path):
         types = me["limits"]["types"]
         assert ".html" in types and ".tar.gz" in types and ".exe" not in types
         assert client.get("/api/v1/me").status_code == 401
+        no_places = client.patch("/api/v1/me", headers=auth(keys["alice"]), json={"default_place": "shared"})
+        assert (no_places.status_code, no_places.json()["error"]) == (400, "bad_request")
 
 
 def test_new_key_replaces_the_old_one(env):

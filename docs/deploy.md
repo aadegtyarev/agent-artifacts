@@ -136,8 +136,7 @@ With files in Drive a session lasts up to 30 days without a visit, and once a da
 of use the service asks `oauth2.googleapis.com` whether the account still has
 access ([contract](contract.md#company-sign-in-optional)). It asks with the
 person's grant in `workspace-drive-grants-v1` on the data volume, because without a
-grant a session is neither kept nor ended early. How to back it up:
-[Back up](#back-up). To sign everybody out at once, for instance when you roll back to a release
+grant a session is neither kept nor ended early. To sign everybody out at once, for instance when you roll back to a release
 before 0.14.0, which does not ask, stop the service and delete
 `workspace-auth.sqlite`.
 
@@ -155,9 +154,13 @@ its queue of objects to erase can be older than later decisions. While writes ar
 paused, what people deleted in the account just before stays hidden and goes when
 writes resume. Look at the queue before that: run the
 [recovery inventory](plans/workspace-drive-release.md#read-only-recovery-inventory)
-on a copy of the database, and read `erasures` in its output. It names each object by
-its ID in Google Drive. To keep one, stop the service and remove its row (`DELETE FROM
-drive_erasures WHERE sequence = N`). Then set `AA_DRIVE_READ_ONLY=0` and start.
+on a copy of the database. `erasures` in its output is the queue, with the ID in
+Google Drive (none for a review document whose creation was never confirmed);
+`deletions` is what people deleted in the account and what joins the queue at its
+deadline. To keep something, stop the service and remove its row: `DELETE FROM
+drive_erasures WHERE sequence = N`, or `DELETE FROM account_deletions WHERE
+artifact_id = '…'` (or `project_id`), which also shows it again. Then set
+`AA_DRIVE_READ_ONLY=0` and start.
 
 ### Browser accounts (optional)
 
@@ -338,10 +341,10 @@ docker compose cp app:/data/backup.sqlite ./meta-$(date +%F).sqlite
 docker compose cp app:/data/files ./files-$(date +%F)
 ```
 
-With a Google sign-in, also copy `workspace-auth.sqlite` (sessions) and, with files
-in Google Drive, the folder `workspace-drive-grants-v1`. The grants open people's
-Drive: keep that copy protected and apart from the others. Without either, people
-sign in again and give Drive access once more; nothing else is lost.
+With a Google sign-in, this copy leaves out the sessions and people's grants for
+Google Drive: after a restore they sign in and give Drive access again, and nothing
+else is lost. A snapshot of the whole volume has both. The grants open people's
+Drive, so keep such a snapshot protected.
 
 In that order, after a restore, a file uploaded between the two copies has
 no row and is removed as a leftover once it is an hour old; a file deleted
