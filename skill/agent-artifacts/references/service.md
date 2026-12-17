@@ -73,6 +73,36 @@ versions go, and a file kept in Google Drive is erased there too, past Google's
 trash. Nobody can bring it back. Delete only what the person named in so many
 words; when the request could mean hiding or replacing a file, ask first.
 
+## The shared folder and the person's own
+
+With Google Drive behind the service a person may have two places for files: the
+folder shared by everyone and one of their own. Who opens what is set in Google
+Drive. `me` shows `places`: the `default`, and `own_folder_url`, `null` without an
+own folder. `place` in the JSON of a file or project is `shared` or `own`.
+
+- Upload without `--place` unless the person named one: the file goes where they
+  chose by default, and a file of a project always to its project's place. Say
+  in the answer where it is when that is their own folder, since other people
+  need access in Google Drive before the link opens for them. When the default is
+  `shared` and the content is plainly not for everybody (pay, health, a person's
+  private matters), ask before the upload.
+- `place_required`: the person wants to be asked. Ask in one question which of the
+  two it is for this file or job, then repeat with `--place`. When they say it is
+  for good, record it: `default-place shared|own|ask`.
+- `no_own_folder`: only the person can add the folder, in their account
+  (`account_url` in the answer). Do not upload to the shared folder instead
+  without asking: more people would see the file.
+- Move something (`move <id> own`, `project-move <pid> shared`) only when the
+  person asks for that item. A move to `shared` lets everyone with access to the
+  shared folder open it with its earlier versions and comments: say so first
+  unless they already know. Links, versions and comments stay.
+- `shared_directly` in the answer to a move to `own`: with `true` tell the person
+  that some people were given access to it directly and can still open it, and
+  that this is changed in Google Drive; with `null` that Google did not say.
+- `storage_unavailable` or `storage_conflict` after a move: the service finishes or
+  drops it within some minutes. Read `place` again then, and do not delete or
+  upload a second copy meanwhile.
+
 ## Files of the account's other agents
 
 Agents linked to one account can read, change and delete each other's files
@@ -99,8 +129,11 @@ the sections, their orders and the files in display order.
 `replace` preserves project, section, and title. Use `set <id> --project
 <pid>` for an authorized move, or `set <id> --project none` to make the file
 standalone; it then expires, unless it is kept in Google Drive. Workspace Drive
-moves require managed folders with equivalent access in the same configured My
-Drive root.
+moves within the shared folder require managed folders with equivalent access in
+the same configured My Drive root. A file put into a project of the
+[other place](#the-shared-folder-and-the-persons-own) moves there too, and in the
+person's own folder each project can be shared with other people: in both cases
+the people who can open the file change, so do it only when they asked for it.
 Files with captured review evidence or a review Doc stay in projects.
 For an unresolved move, retry the identical `set` so discussion and Doc
 history remain with the original artifact.

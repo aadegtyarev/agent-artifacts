@@ -72,11 +72,11 @@ function formView() {
   return `<form class="account-form" data-form="publish" novalidate>
    <label for="title">Title</label><input id="title" type="text" value="${esc(titleOf())}" maxlength="120" autocomplete="off" ${off}>
    <label for="agent">Agent</label><select id="agent" ${S.opening ? "disabled" : off}>${opts(S.agents.map(a => [a, a]), S.agent)}</select>
-   <label for="project">Project</label><select id="project" aria-describedby="project-note" ${S.loading ? "disabled" : off}>${opts([...S.projects.map(p => [p.id, Server.projectName(p)]), ["", "No project"]], S.project)}</select>
-   ${S.project ? '<p id="project-note" hidden></p>' : '<p id="project-note" class="field-note">Without a project the file is kept ' + Server.kept(S.ttl) + '.</p>'}
+   <label for="project">Project</label><select id="project" aria-describedby="project-note" ${S.loading ? "disabled" : off}>${opts(Server.choices(S), S.project)}</select>
+   <p id="project-note" class="field-note" ${Server.note(S) ? "" : "hidden"}>${Server.note(S)}</p>
    ${S.error ? `<p class="pub-error" role="alert">${esc(S.error)}</p>` : ""}
    ${S.failed ? '<button type="button" class="btn pri" data-act="retry" style="width:100%;margin-top:4px">Retry</button>'
-     : `<button type="submit" class="btn pri" ${S.busy ? 'aria-busy="true" disabled' : ""} ${over || !S.agent || S.loading ? "disabled" : ""} aria-describedby="sizes" style="width:100%;margin-top:4px">${S.busy ? "Publishing…" : "Publish series"}</button>`}
+     : `<button type="submit" class="btn pri" ${S.busy ? 'aria-busy="true" disabled' : ""} ${over || !S.agent || S.loading || S.project === "@ask" ? "disabled" : ""} aria-describedby="sizes" style="width:100%;margin-top:4px">${S.busy ? "Publishing…" : "Publish series"}</button>`}
    <p id="sizes" class="cap sizes${over ? " over" : ""}">${over ? `Over the ${size(S.limit)} limit for one file: remove frames to publish. ` : ""}${sizes}</p>
    <button type="button" class="btn clear" data-act="clear" ${off}>Clear series</button></form>`;
 }
@@ -194,6 +194,7 @@ function fileName(title) {
 }
 
 async function publish() {
+  if (S.loading || S.project === "@ask") return;
   hideToast(); // the series goes as it is: an Undo now would change it on its way
   S.busy = true; S.failed = false; S.error = ""; render();
   const title = titleOf();

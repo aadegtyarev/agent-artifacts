@@ -1078,3 +1078,57 @@ def test_cli_clears_a_section_order_and_refuses_a_non_number(server):
     assert json.loads(cli(home, "set", art, "--order", "5", env=settings)[1])["order"] == 5
     assert cli(home, "set", art, "--order", "first", env=settings)[0] == 2
     assert json.loads(cli(home, "list", env=settings)[1])[0]["order"] == 5
+
+
+def test_places_and_moves(monkeypatch):
+    sent, service = [], '{"places": {"default": "shared", "own_folder_url": null}}'
+
+    class Recorder:
+        def __init__(self, *_):
+            pass
+
+        def call(self, method, path):
+            return service
+
+        def json(self, method, path, data):
+            sent.append((method, path, data))
+            return "{}"
+
+        def upload(self, method, path, file, fields, *, if_revision=None):
+            sent.append((method, path, {k: v for k, v in fields.items() if v is not None}))
+            return "{}"
+
+    cli_module = _load_cli(monkeypatch, "https://art.example", "key", lambda _: None)
+    monkeypatch.setattr(cli_module, "Client", Recorder)
+    monkeypatch.setattr(cli_module, "_watch_hint", lambda c, answer: answer)
+    item, project = "a" * 22, "p" * 22
+    cli_module.run(["upload", "x.txt", "--place", "own"])
+    cli_module.run(["project-new", "Plan", "--place", "shared"])
+    cli_module.run(["project-new", "Plan"])
+    cli_module.run(["move", item, "own"])
+    cli_module.run(["project-move", f"https://art.example/p/{project}", "shared"])
+    cli_module.run(["default-place", "ask"])
+    assert sent == [
+        ("POST", "/api/v1/artifacts", {"place": "own"}),
+        ("POST", "/api/v1/projects", {"title": "Plan", "place": "shared"}),
+        ("POST", "/api/v1/projects", {"title": "Plan"}),
+        ("PATCH", f"/api/v1/artifacts/{item}", {"place": "own"}),
+        ("PATCH", f"/api/v1/projects/{project}", {"place": "shared"}),
+        ("PATCH", "/api/v1/me", {"default_place": "ask"}),
+    ]
+    for wrong in (
+        ["upload", "x.txt", "--place", "ask"],
+        ["replace", item, "x.txt", "--place", "own"],  # a file moves by itself, not with a new version
+        ["move", item],
+        ["move", item, "ask"],
+        ["move", f"https://art.example/p/{project}", "own"],
+        ["project-move", f"https://art.example/a/{item}", "own"],
+        ["default-place", "mine"],
+    ):
+        with pytest.raises(cli_module.Usage):
+            cli_module.run(wrong)
+    service = '{"name": "alice"}'  # an older service, or files on the server's own disk
+    for command in (["upload", "x.txt", "--place", "own"], ["project-new", "Plan", "--place", "own"]):
+        with pytest.raises(cli_module.Usage, match="no second place"):
+            cli_module.run(command)
+    assert len(sent) == 6

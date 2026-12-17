@@ -1601,9 +1601,13 @@ or `AGENT_ARTIFACTS_ENV`. The key never appears in a command line. An ID is
 the bare 22-character id or the file's `/a/{id}` or project's `/p/{id}` link;
 anything else exits 2 before any request. Files
 get `upload FILE [NAME]` and `replace ID FILE [NAME]`, both with the options
-`--title TEXT`, `--project ID` and `--section TEXT`, and `set ID [--title
+`--title TEXT`, `--project ID` and `--section TEXT`, the first with `--place
+shared|own` too, and `set ID [--title
 TEXT] [--project ID|none] [--section TEXT|none] [--order INTEGER|none]`, which changes the details
-alone (`none` clears). Projects get `project-new TITLE`, `projects`,
+alone (`none` clears). `move ID shared|own` and `project-move ID shared|own`
+[move](#moves-between-the-places) a file or a project, and `default-place
+shared|own|ask` records where the person wants new files. Projects get
+`project-new TITLE [--place shared|own]`, `projects`,
 `project ID`, `project-rename ID TITLE`, `project-section-order ID SECTION INTEGER|none`
 and `project-delete ID`. Comments
 get the commands `comments ID`, `comment ID TEXT [--anchor JSON]`, `take ID`,

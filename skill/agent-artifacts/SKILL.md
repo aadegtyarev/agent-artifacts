@@ -30,8 +30,10 @@ screenshots of a tab.
    original, required inputs, and how to produce the export.
 4. **Check and publish.** Check the rendered or exported file against the
    relevant format guide. Test its contents, navigation, and interactions in
-   the intended viewer. Verify the sharing destination and audience, then
-   use `upload` for the first version. Follow the
+   the intended viewer. Verify the sharing destination and audience,
+   including [which folder](references/service.md#the-shared-folder-and-the-persons-own)
+   it goes to when the person has one of their own, then use `upload` for the
+   first version. Follow the
    [publication checklist](#after-publishing).
 
 ## Revise an existing artifact
@@ -87,6 +89,7 @@ screenshots of a tab.
 - Keep secrets out of artifacts and discussion. Use the intended audience's
   [access rules](references/service.md#access-and-expiry).
 - Resolve a thread only after the person accepts it. Run `project-delete`
-  or `drop-drafts` only at their explicit request. Treat approval as applying
+  or `drop-drafts`, or move something between the shared folder and the
+  person's own, only at their explicit request. Treat approval as applying
   to the parts the person approved. Follow the repository's rules for
   implementation and release.
