@@ -117,7 +117,7 @@ globalThis.Server = {
     if (status === 403) return [false, could + "This agent cannot publish now. Choose another agent."];
     if (code === "no_own_folder") return [false, could + "Your own folder is no longer used. Without a project the file now goes to the shared folder."];
     if (code === "place_required") return [false, could + "Choose where to save it."];
-    if (status === 404) return [false, could + "The project is no longer available. Choose another project."];
+    if (status === 404 || code === "archived") return [false, could + "The project is no longer available. Choose another project."];
     return [false, could + "Try again."];
   },
 };

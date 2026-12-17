@@ -72,7 +72,7 @@ def test_a_file_whose_lifetime_ends_goes_to_the_archive(env):  # noqa: F811
         now[0] = start + TTL + moment
         store.clean_up()
         assert client.get(f"/a/{item}").status_code == client.get(f"/a/{item}/download").status_code == 200
-    assert ids(client, key, archived=True)[-1] == item and item not in ids(client, key)
+    assert item in ids(client, key, archived=True) and ids(client, key) == []
     assert client.get("/api/v1/me", headers=auth(key)).json()["used_bytes"] == 2
     assert store.get(item).archived_at == start + TTL - 1
     archive(client, key, item, value=False)

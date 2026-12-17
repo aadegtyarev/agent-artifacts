@@ -379,6 +379,74 @@ def test_wait_on_a_project(server, monkeypatch):
         assert json.loads(cli(home, "wait", target, env=env)[1]) == {"event": "gone"}
 
 
+def test_the_archive_from_the_command_line(server, monkeypatch):
+    url, store, home = server
+    env = {"AGENT_ARTIFACTS_URL": url, "AGENT_ARTIFACTS_KEY": store.add_agent("alice")}
+    page = home / "a.html"
+    page.write_text("<p>hi</p>")
+
+    def ask(*args):
+        code, out, err = cli(home, *args, env=env)
+        return json.loads(out if code == 0 else err)
+
+    project = ask("project-new", "Plan")
+    art, inside = ask("upload", str(page)), ask("upload", str(page), "--project", project["id"])
+    assert ask("list", "--archived") == ask("projects", "--archived") == []
+    assert ask("archive", art["url"])["archived_at"] and ask("project-archive", project["url"])["archived_at"]
+    assert ask("list") == ask("projects") == []
+    assert [a["id"] for a in ask("list", "--archived")] == [art["id"]]
+    assert [p["id"] for p in ask("projects", "--archived")] == [project["id"]]
+    assert ask("replace", art["id"], str(page))["error"] == "archived"
+    assert ask("restore", inside["id"])["error"] == "project_archived"
+    assert "archived_at" not in ask("restore", art["id"])
+    assert "archived_at" not in ask("project-restore", project["id"])
+    assert len(ask("list")) == 2
+    for wrong in (["list", "--all"], ["archive"], ["archive", project["url"]], ["project-restore", art["url"]]):
+        assert cli(home, *wrong, env=env)[0] == 2, wrong
+    # A service from before the archive ignores the question.
+    old = _load_cli(monkeypatch, url, env["AGENT_ARTIFACTS_KEY"], lambda _: None)
+    monkeypatch.setattr(old.Client, "call", lambda *_: json.dumps([{"id": art["id"]}]))
+    with pytest.raises(old.Usage, match="no archive"):
+        old.run(["list", "--archived"])
+
+
+@pytest.mark.parametrize("kind", ["artifact", "project"])
+def test_the_watch_says_once_that_it_is_in_the_archive_and_goes_on(server, monkeypatch, capsys, kind):
+    url, store, home = server
+    key = store.add_agent("alice")
+    env = {"AGENT_ARTIFACTS_URL": url, "AGENT_ARTIFACTS_KEY": key}
+    page = home / "a.html"
+    page.write_text("<p>hi</p>")
+    project = store.add_project("alice", "Plan").id
+    aid = json.loads(cli(home, "upload", str(page), "--project", project, env=env)[1])["id"]
+    target = project if kind == "project" else aid
+    for text in ("fix this", "fine"):
+        store.add_draft(aid, "h", author="p", text=text, anchor=None)
+    store.publish(aid, "h", author="p", text=None, for_agent=True)
+    polls = []
+
+    def sleep(seconds):
+        if seconds != 5:
+            return  # between two requests of one poll
+        polls.append(seconds)
+        if len(polls) == 1:  # accepted just before it was put away: both are said
+            store.resolve_comment(aid, 2, True, owner="alice")
+            store.archive.put(kind, target, owner="alice")
+        if len(polls) == 3:
+            assert json.loads(cli(home, "wait", target, "--once", env=env)[1]) == {"event": "archived"}
+            store.archive.restore(kind, target, owner="alice")
+        if len(polls) == 4:
+            store.delete(aid, owner="alice") if kind == "artifact" else store.delete_project(project, owner="alice")
+
+    mod = _load_cli(monkeypatch, url, key, sleep)
+    assert mod.run(["wait", f"{url}/{'p' if kind == 'project' else 'a'}/{target}"]) is None
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [r["event"] for r in rows] == ["waiting", "accepted", "archived", "waiting", "gone"]
+    assert rows[2] == {"event": "archived"}
+    again = rows[3]["files"] if kind == "project" else rows[3]["comments"]
+    assert again == ([{"id": aid, "waiting": 1}] if kind == "project" else [{"n": 1}])
+
+
 def test_subscription_reports_new_file_events_without_restarting(server, monkeypatch, capsys):
     url, store, home = server
     key = store.add_agent("alice")

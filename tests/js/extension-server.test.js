@@ -150,6 +150,7 @@ test('a failure says what to do next, and offers Retry only where it can help', 
   assert.deepEqual(await said(413, {}, state(), 'series'), [false, 'The series is over the server\'s limit for one file. Remove frames and try again.']);
   assert.deepEqual(await said(403, {}), [false, could + 'This agent cannot publish now. Choose another agent.']);
   assert.deepEqual(await said(404, {}), [false, could + 'The project is no longer available. Choose another project.']);
+  assert.deepEqual(await said(409, { error: 'archived' }), await said(404, {}), 'put in the archive after the window opened');
   assert.deepEqual(await said(400, {}), [false, could + 'Try again.']);
   assert.deepEqual(await said(429, {}), [true, could + 'Wait a minute and try again.']);
   for (const [status, body] of [[502, undefined], [408, {}], [409, { error: 'idempotency_in_progress' }]]) {

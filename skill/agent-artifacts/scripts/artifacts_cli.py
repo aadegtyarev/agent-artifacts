@@ -82,17 +82,25 @@ USAGE = """usage: artifacts_cli.py <command> [args]
                             only as they answered (me shows it: places)
   project-new TITLE [--place shared|own]
                             a new project; prints its JSON (id, url)
-  projects                  your projects and those of your account's other
-                            agents (agent: the owner), with files and used_bytes
+  projects [--archived]     your projects and those of your account's other
+                            agents (agent: the owner), with files and used_bytes;
+                            --archived: those in the archive
   project ID                one project with its files in page order
   project-rename ID TITLE   a project's new title
   project-move ID shared|own  move a project with its files, as move does
   project-section-order ID SECTION INTEGER|none  set or clear a section's order
-  project-delete ID         delete a project with every file in it
-  list                      your live files and those of your account's other
+  project-archive ID        put a project away with its files, as archive does
+  project-restore ID        bring it back with them
+  project-delete ID         delete a project with every file in it, for good
+  list [--archived]         your live files and those of your account's other
                             agents (agent: the owner), with comments and
-                            open_comments counts
-  delete ID                 delete one now
+                            open_comments counts; --archived: those put away
+                            in the archive one by one
+  archive ID                put a file away: out of the lists and read only,
+                            the link still opens; restore brings it back.
+                            This is what "remove it" means
+  restore ID                bring a file back from the archive
+  delete ID                 delete a file for good; only when asked to delete
   comments ID               the comments on a file, oldest first; says on
                             stderr when some wait for the agent (take them)
   review-notes-source ID      read the next ordinary round awaiting notes
@@ -113,7 +121,9 @@ USAGE = """usage: artifacts_cli.py <command> [args]
   wait ID [--once] [--take] [--every S] [--timeout S]
                             subscribe to a file or project (including new files)
                             and flush one JSON line per review_closed, waiting or
-                            accepted event (IDs, comment numbers or counts only).
+                            accepted event (IDs, comment numbers or counts only),
+                            and archived once when it is put in the archive: no
+                            work comes from there until it is brought back.
                             Poll every S seconds (default 5, minimum 5).
                             Stop on gone, Ctrl+C, or --timeout (default 0: none).
                             --once: return the first event with the full legacy
@@ -580,6 +590,11 @@ def _read_watch_comments(value: object) -> tuple[list[dict], str | None, str | N
     return value, closure, notes
 
 
+def _is_archived(answer: object) -> bool:
+    """In the archive nothing can be taken or answered: its waiting threads are no work."""
+    return isinstance(answer, dict) and answer.get("archived") is True
+
+
 def _closing_event(artifact: str, closure: str, *, project: str | None = None) -> dict:
     event = {"event": "review_closed", "artifact": artifact, "closure": closure}
     if project is not None:
@@ -607,12 +622,14 @@ def wait(c: Client, artifact_id: str, every: float, timeout: float) -> dict:
         if closure is not None:
             return _closing_event(artifact_id, closure)
         waiting = [x for x in comments if x.get("agent") == "waiting" and not x.get("resolved")]
-        if waiting:
+        if waiting and not _is_archived(data):
             return {"event": "waiting", "comments": waiting}
         if before is None:
             before = {x.get("n") for x in comments if x.get("resolved")}
         accepted = [x for x in comments if x.get("resolved") and x.get("n") not in before]
-        return {"event": "accepted", "comments": accepted} if accepted else None
+        if accepted:
+            return {"event": "accepted", "comments": accepted}
+        return {"event": "archived"} if _is_archived(data) else None
 
     path = f"/api/v1/artifacts/{artifact_id}/comments?watch=1"
     return _watch(c, lambda: path, every, timeout, check)
@@ -653,7 +670,7 @@ def wait_project(c: Client, project_id: str, every: float, timeout: float, *, ma
             ]
             if news:
                 return {"event": event, "project": project_id, "files": news}
-        return None
+        return {"event": "archived"} if _is_archived(summary) else None
 
     def path() -> str:
         query = "" if since is None else f"?since={since!r}"
@@ -663,10 +680,11 @@ def wait_project(c: Client, project_id: str, every: float, timeout: float, *, ma
     return None if maybe_file and not seen and event["event"] == "gone" else event
 
 
-def _watch_file(c: Client, artifact_id: str) -> tuple[dict[int, int], set[int], str | None, str | None]:
-    """Waiting/resolved comments and the pending close and notes IDs."""
-    data = c.send("GET", f"/api/v1/artifacts/{artifact_id}/comments?watch=1")
-    rows, closure, notes = _read_watch_comments(json.loads(data))
+def _watch_file(c: Client, artifact_id: str) -> tuple[dict[int, int], set[int], str | None, str | None, bool]:
+    """Waiting/resolved comments, the pending close and notes IDs, and whether it is in the archive."""
+    data = json.loads(c.send("GET", f"/api/v1/artifacts/{artifact_id}/comments?watch=1"))
+    rows, closure, notes = _read_watch_comments(data)
+    archived = _is_archived(data)
     waiting, resolved = {}, set()
     for row in rows:
         if not isinstance(row, dict) or type(row.get("n")) is not int:
@@ -674,12 +692,12 @@ def _watch_file(c: Client, artifact_id: str) -> tuple[dict[int, int], set[int], 
         n = row["n"]
         if row.get("resolved") is True:
             resolved.add(n)
-        elif row.get("agent") == "waiting":
+        elif row.get("agent") == "waiting" and not archived:
             replies = row.get("replies")
             if not isinstance(replies, list):
                 raise ValueError("no reply list")
             waiting[n] = len(replies)
-    return waiting, resolved, closure, notes
+    return waiting, resolved, closure, notes, archived
 
 
 def _new_waiting(before: dict[int, int], now: dict[int, int]) -> list[int]:
@@ -703,6 +721,7 @@ class _Subscription:
         self.next_detail: str | None = None
         self.review_closures: dict[str, str] = {}
         self.review_notes: dict[str, str] = {}
+        self.archived = False
 
     def poll(self, deadline: float | None = None) -> list[dict]:
         self.detail_failure = None
@@ -720,17 +739,23 @@ class _Subscription:
                 self.kind = "p"
                 return data
         self.kind = "a"
-        waiting, resolved, closure, notes = _watch_file(self.client, self.target)
+        waiting, resolved, closure, notes, archived = _watch_file(self.client, self.target)
         news = _new_waiting(self.waiting.get(self.target, {}), waiting)
         closed = sorted(resolved - self.resolved) if self.resolved is not None else []
         self.waiting, self.resolved = {self.target: waiting}, resolved
         pending = {self.target: closure} if closure is not None else {}
         notes_pending = {self.target: notes} if notes is not None else {}
-        return self.review_updates(pending, notes_pending) + [
+        events = self.review_updates(pending, notes_pending) + [
             {"event": event, "comments": [{"n": n} for n in numbers]}
             for event, numbers in (("waiting", news), ("accepted", closed))
             if numbers
         ]
+        return events + self.put_away(archived)
+
+    def put_away(self, archived: bool) -> list[dict]:
+        """Said once. The watch goes on: what waits there is reported as new after the return."""
+        before, self.archived = self.archived, archived
+        return [{"event": "archived"}] if archived and not before else []
 
     def review_updates(self, pending: dict[str, str], notes: dict[str, str]) -> list[dict]:
         project = self.target if self.kind == "p" else None
@@ -785,9 +810,10 @@ class _Subscription:
             self.since = float(now)
         self.accepted = accepted
         news["waiting"] = self.project_waiting(pending, deadline)
-        return self.review_updates(closures, notes) + [
+        events = self.review_updates(closures, notes) + [
             {"event": event, "project": self.target, "files": files} for event, files in news.items() if files
         ]
+        return events + self.put_away(_is_archived(summary))
 
     def project_waiting(self, pending: list[str], deadline: float | None) -> list[dict]:
         # A count alone misses different threads at the same queue size.
@@ -806,7 +832,7 @@ class _Subscription:
                 break
             time.sleep(_PROJECT_DETAIL_DELAY)
             try:
-                snapshot, _, _, _ = _watch_file(self.client, fid)
+                snapshot, *_ = _watch_file(self.client, fid)
             except urllib.error.HTTPError as e:
                 if e.code == 404:
                     waiting.pop(fid, None)
@@ -1132,6 +1158,18 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             details["place"] = place
     opts = "[--title TEXT] [--project ID] [--section TEXT]"
     projects = "/api/v1/projects"
+
+    def listed(path: str) -> str:
+        if args not in ([], ["--archived"]):
+            raise Usage(f"usage: artifacts_cli.py {cmd} [--archived]")
+        if not args:
+            return c.call("GET", path)
+        answer = c.call("GET", f"{path}?archived=true")
+        # An older service ignores the question and lists what is not put away.
+        if any("archived_at" not in row for row in json.loads(answer)):
+            raise Usage(f"{cmd}: this service has no archive")
+        return answer
+
     match cmd:
         case "upload":
             need(1, f"FILE [NAME] {opts} [--place shared|own]", 2)
@@ -1179,7 +1217,7 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             need(1, "TITLE [--place shared|own]")
             return c.json("POST", projects, {"title": args[0], **details})
         case "projects":
-            return c.call("GET", projects)
+            return listed(projects)
         case "project":
             need(1, "ID")
             return c.call("GET", f"{projects}/{_id(args[0], 'p')}")
@@ -1198,7 +1236,11 @@ def run(argv: list[str], *, emit: Callable[[dict], None] = event_line) -> str | 
             c.call("DELETE", f"{projects}/{_id(args[0], 'p')}")
             return "deleted"
         case "list":
-            return c.call("GET", api)
+            return listed(api)
+        case "archive" | "restore" | "project-archive" | "project-restore":
+            need(1, "ID")
+            item = f"{projects}/{_id(args[0], 'p')}" if cmd.startswith("project-") else f"{api}/{_id(args[0])}"
+            return c.json("PATCH", item, {"archived": cmd.endswith("archive")})
         case "delete":
             need(1, "ID")
             c.call("DELETE", f"{api}/{_id(args[0])}")

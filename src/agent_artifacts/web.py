@@ -1019,13 +1019,17 @@ def create_app(
             return error(404, "not_found", "no such project")
         now, files = found
         review = await run_in_threadpool(project_reviews, request.path_params["id"], agent)
+        archived = await run_in_threadpool(store.archive.holds, "project", request.path_params["id"])
         return JSONResponse(
             {
                 "now": now,
+                # Nothing there can be taken or answered until it is back.
                 "files": [
-                    {"id": i, "title": t, "waiting": w, "accepted": a} | review.get(i, {}) for i, t, w, a in files
+                    {"id": i, "title": t, "waiting": 0 if archived else w, "accepted": a} | review.get(i, {})
+                    for i, t, w, a in files
                 ],
-            },
+            }
+            | ({"archived": True} if archived else {}),
             headers={"Cache-Control": "no-store"},
         )
 
