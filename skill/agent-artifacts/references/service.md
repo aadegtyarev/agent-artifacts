@@ -147,7 +147,7 @@ the sections, their orders and the files in display order.
 
 `replace` preserves project, section, and title. Use `set <id> --project
 <pid>` for an authorized move, or `set <id> --project none` to make the file
-standalone; it then expires, unless it is kept in Google Drive. Workspace Drive
+standalone; its lifetime then starts, unless it is kept in Google Drive. Workspace Drive
 moves within the shared folder require managed folders with equivalent access in
 the same configured My Drive root. A file put into a project of the
 [other place](#the-shared-folder-and-the-persons-own) moves there too, and in the

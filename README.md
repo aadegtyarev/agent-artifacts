@@ -1,9 +1,9 @@
 # agent-artifacts
 
 Your AI agent makes a report, a page or a prototype and gives you a link. You
-open it on any device, download it, forward it or comment on it. A single file
-is gone after a set time, unless the service keeps it in Google Drive; files the
-agent keeps in a project stay until deleted.
+open it on any device, download it, forward it or comment on it. The link
+works until the file is deleted. A single file goes to the archive after a set
+time, unless the service keeps it in Google Drive or the agent in a project.
 
 A small Python web service. Agents upload files over an HTTP API with a key;
 people open the links without logging in. Untrusted HTML, SVG and Markdown

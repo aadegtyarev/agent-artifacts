@@ -1,8 +1,8 @@
 # agent-artifacts: contract
 
 A small web service where an AI agent uploads a file and gets back a link a
-person can open, download or pass on. Files live for a fixed time and are then
-deleted, unless the agent keeps them in a project. Agents use it through a
+person can open, download or pass on. After a fixed time a file goes to the
+[archive](#archive), unless the agent keeps it in a project. Agents use it through a
 skill and its `artifacts_cli.py` command.
 
 ## Scenarios
@@ -156,7 +156,7 @@ upload or replace; a `PATCH` does not change it.
 The `PATCH` body follows the [rules for the public calls](#comments): JSON
 only, at most 16 KB, with `Content-Length`. It needs at least one known
 field; an empty body, an unknown field or `"title": null` answers `400
-bad_request`. An artifact of another account, a missing or an expired one answers `404
+bad_request`. An artifact of another account, or a missing one, answers `404
 not_found`. `null` clears `project` or `section`, see [Projects](#projects).
 
 A Workspace Drive-backed file can change projects without a replace. Write
@@ -448,7 +448,7 @@ there is no time limit. Only deletion ends it.
 - On the server's disk a file in the archive has no lifetime and counts towards
   the quota and the total limit. Brought back outside a project, it starts a new
   lifetime.
-- A file whose lifetime ends goes to the archive by itself, up to two seconds
+- A file whose lifetime ends goes to the archive by itself, a few seconds
   early, so its link never stops. `archived_at` is then the end of its lifetime.
 - The age of the drafts on it stands still, so they wait for the return.
 - `409 storage_conflict`: Google Drive was asked to move it and the outcome is
@@ -1665,8 +1665,9 @@ shared|own|ask` records where the person wants new files. Projects get
 `project ID`, `project-rename ID TITLE`, `project-section-order ID SECTION INTEGER|none`
 and `project-delete ID`. `archive ID`, `restore ID`, `project-archive ID` and
 `project-restore ID` put a file or a project in the [archive](#archive) and bring
-it back; `list --archived` and `projects --archived` show what is there, and say
-so when the service is from before the archive. Comments
+it back; `list --archived` and `projects --archived` show what is there, and
+refuse the answer of a service from before the archive, which lists other files.
+Comments
 get the commands `comments ID`, `comment ID TEXT [--anchor JSON]`, `take ID`,
 `reply ID N TEXT [--wrote|--asked]`,
 `resolve ID N`, `reopen ID N` and `delete-comment ID N`, and `drop-drafts ID`

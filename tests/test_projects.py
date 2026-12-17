@@ -413,7 +413,7 @@ def test_the_project_page_of_a_missing_or_deleted_project_is_404(env):
     client.delete(f"/api/v1/projects/{p}", headers=auth(keys["alice"]))
     for path in (f"/p/{p}", f"/p/{'x' * 22}"):
         r = client.get(path)
-        assert r.status_code == 404 and "expired or never existed" in r.text, path
+        assert r.status_code == 404 and "deleted or never existed" in r.text, path
         r = client.get(f"{path}/summary")
         assert (r.status_code, r.json()["error"]) == (404, "not_found")
 

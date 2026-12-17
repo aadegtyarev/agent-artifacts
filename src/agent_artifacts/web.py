@@ -106,6 +106,7 @@ from .workspace_drive import DriveGrantRequired, WorkspaceDrive
 PURGE_INTERVAL_SECONDS = 600
 _DRIVE_READ_BUDGET_SECONDS = 30.0
 _PROJECT_ACCESS_SECONDS = 60
+_ARCHIVE_INTERVAL_SECONDS = 1  # Archive.EARLY_SECONDS has room for it
 _ERASE_INTERVAL_SECONDS = 5
 _SETTLE_INTERVAL_SECONDS = 60
 
@@ -1447,6 +1448,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: Starlette) -> AsyncIterator[None]:
+        await _archive_expired(store)  # before the first request: their lifetime may have ended while it was down
         tasks = [asyncio.create_task(_purge_forever(store)), asyncio.create_task(_archive_expired_forever(store))]
         if config.review_docs and delegated is not None and not config.drive_read_only:
             tasks.append(asyncio.create_task(_finish_reviews_forever(store)))
@@ -1939,13 +1941,17 @@ async def _settle_moves_forever(jobs: tuple[Callable[[], None], ...]) -> None:
                 logging.getLogger(__name__).warning("settling moves in Drive failed: %s", type(exc).__name__)
 
 
+async def _archive_expired(store: Store) -> None:
+    try:
+        await run_in_threadpool(store.archive.put_expired)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("archiving expired files failed: %s", type(exc).__name__)
+
+
 async def _archive_expired_forever(store: Store) -> None:
     while True:
-        try:
-            await run_in_threadpool(store.archive.put_expired)
-        except Exception as exc:
-            logging.getLogger(__name__).warning("archiving expired files failed: %s", type(exc).__name__)
-        await asyncio.sleep(1)
+        await asyncio.sleep(_ARCHIVE_INTERVAL_SECONDS)
+        await _archive_expired(store)
 
 
 async def _purge_forever(store: Store) -> None:

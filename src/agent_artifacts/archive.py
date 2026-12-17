@@ -24,8 +24,8 @@ CREATE VIEW active_artifacts AS
 """
 
 # A file goes to the archive this much before its lifetime ends: the job that does it runs every second
-# (web.py), and the link must not answer 404 in between.
-EARLY_SECONDS = 2
+# (web.py) and may have to wait for another write, and the link must not answer 404 in between.
+EARLY_SECONDS = 5
 
 READ_ONLY = "It is in the archive and is read only. Restore it first."
 

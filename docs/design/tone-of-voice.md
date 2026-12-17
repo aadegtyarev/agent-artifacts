@@ -202,7 +202,7 @@ What happened, then what to do; a full stop after each sentence.
 | Series over the file limit | Over the 25.0 MB limit for one file: remove frames to publish. (the size line); The series is 26.1 MB, over the 25.0 MB limit for one file. Remove frames and try again. (the file once built); The series is over the server's limit for one file. Remove frames and try again. (413; for a screenshot only the first sentence) |
 | Undo over 100 frames | A series holds at most 100 frames: 1 frame not brought back. |
 | Series frame not taken | A series holds at most 100 frames. / Could not capture this page. Open a normal web page and try again. |
-| Expired link (page) | This link has expired or never existed. |
+| Deleted link (page) | This link was deleted or never existed. |
 | Used invite (page) | This invite was used, has expired or never existed. Ask for a new one. |
 | Name taken (page) | This name is already taken. Ask for a new invite. |
 

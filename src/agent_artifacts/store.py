@@ -1207,8 +1207,6 @@ class Store:
                 if artifact is None:
                     return None
                 self.storage.publish(staged, new_id)
-                if artifact.expires_at is not None and artifact.expires_at <= now:
-                    return None
         return artifact
 
     def has_pending_drive_move(self, artifact_id: str, *, owner: str) -> bool:

@@ -2,13 +2,17 @@
 
 import re
 import sqlite3
+import time
 from io import BytesIO
 
 import pytest
+from starlette.testclient import TestClient
 from test_comments import add_draft, as_author, drafts
 from test_projects import TTL, auth, env, later, new_project, patch, upload  # noqa: F401 (env is a fixture)
 
 from agent_artifacts import store as store_module
+from agent_artifacts import web as web_module
+from agent_artifacts.config import Config
 from agent_artifacts.store import DRAFT_TTL_SECONDS, Store
 
 DAY = 24 * 3600
@@ -65,7 +69,7 @@ def test_a_file_whose_lifetime_ends_goes_to_the_archive(env):  # noqa: F811
     now[0] += TTL - 60
     assert store.archive.put_expired() == 0 and upload(client, key, "b.txt", artifact_id=other).status_code == 200
     # The job runs every second and comes a little early: the link never stops.
-    now[0] = start + TTL - 1
+    now[0] = start + TTL - 4
     assert client.get(f"/a/{item}").status_code == 200
     assert store.archive.put_expired() == 1 and store.archive.put_expired() == 0
     for moment in (0, 1, DRAFT_TTL_SECONDS * 3):
@@ -74,9 +78,48 @@ def test_a_file_whose_lifetime_ends_goes_to_the_archive(env):  # noqa: F811
         assert client.get(f"/a/{item}").status_code == client.get(f"/a/{item}/download").status_code == 200
     assert item in ids(client, key, archived=True) and ids(client, key) == []
     assert client.get("/api/v1/me", headers=auth(key)).json()["used_bytes"] == 2
-    assert store.get(item).archived_at == start + TTL - 1
+    assert store.get(item).archived_at == start + TTL - 4
     archive(client, key, item, value=False)
     assert store.get(item).expires_at == now[0] + TTL and len(drafts(client, item).json()) == 1
+
+
+def test_the_server_puts_expired_files_away_itself(tmp_path, monkeypatch):
+    monkeypatch.setattr(web_module, "_ARCHIVE_INTERVAL_SECONDS", 0.01)
+    store = Store(tmp_path, max_total_bytes=10**6)
+    store.add_agent("alice")
+    ended, ends = (store.put(BytesIO(b"x"), owner="alice", name=n, kind="txt", size=1).id for n in ("a.txt", "b.txt"))
+
+    def expire(item, moment):
+        with store._conn(write=True) as db:
+            db.execute("UPDATE artifacts SET expires_at = ? WHERE id = ?", (moment, item))
+
+    while_down = store.clock() - DAY
+    expire(ended, while_down)
+    with TestClient(web_module.create_app(Config(tmp_path, "https://art.example.org"), store)) as client:
+        assert client.get(f"/a/{ended}").status_code == 200 and store.get(ended).archived_at == while_down
+        work, failed = store.archive.put_expired, []
+
+        def fail_once():
+            if not failed:
+                failed.append(1)
+                raise sqlite3.OperationalError("database is locked")
+            return work()
+
+        monkeypatch.setattr(store.archive, "put_expired", fail_once)
+        expire(ends, store.clock() + 1)
+        deadline = time.monotonic() + 10
+        while not store.get(ends).archived_at and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert failed and store.get(ends).archived_at
+
+
+def test_an_idle_look_for_expired_files_writes_nothing(env, monkeypatch):  # noqa: F811
+    client, store, keys = env
+    project = new_project(client, keys["alice"]).json()["id"]
+    upload(client, keys["alice"], project=project), upload(client, keys["alice"])
+    connect = store.archive._conn
+    monkeypatch.setattr(store.archive, "_conn", lambda write=False: pytest.fail("a write") if write else connect())
+    assert store.archive.put_expired() == 0
 
 
 def test_an_upload_that_ends_in_the_archive_starts_no_lifetime(env):  # noqa: F811
