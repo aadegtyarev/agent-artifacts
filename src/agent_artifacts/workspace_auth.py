@@ -206,7 +206,10 @@ class WorkspaceAuthStore:
         return GoogleIdentity(*row) if row else None
 
     def claim_check(self, token: str, origin: str) -> bool:
-        """Whether this request is the one to check the session with Google now."""
+        """Whether this request is the one to check the session with Google now.
+
+        The claim holds for 10 minutes: a check that breaks off or gets no answer is made again then.
+        keep() records the answer yes, logout() the answer no."""
         key, now = self._hash(token), self.clock()
         due = now - SESSION_CHECK_EVERY
         with self._db() as db:
@@ -219,26 +222,19 @@ class WorkspaceAuthStore:
                     "INSERT INTO session_checked SELECT token_hash, ? FROM sessions "
                     "WHERE token_hash = ? AND origin = ? AND expires > ? "
                     "ON CONFLICT (token_hash) DO UPDATE SET checked = excluded.checked WHERE checked <= ?",
-                    (now, key, origin, now, due),
+                    (due + _SESSION_CHECK_RETRY, key, origin, now, due),
                 ).rowcount
-            )
-
-    def retry_check(self, token: str) -> None:
-        with self._db() as db:
-            db.execute(
-                "UPDATE session_checked SET checked = ? WHERE token_hash = ?",
-                (self.clock() - SESSION_CHECK_EVERY + _SESSION_CHECK_RETRY, self._hash(token)),
             )
 
     def keep(self, token: str, origin: str) -> bool:
-        now = self.clock()
+        key, now = self._hash(token), self.clock()
         with self._db() as db:
-            return bool(
-                db.execute(
-                    "UPDATE sessions SET expires = ? WHERE token_hash = ? AND origin = ? AND expires > ?",
-                    (now + KEPT_SESSION_TTL, self._hash(token), origin, now),
-                ).rowcount
-            )
+            kept = db.execute(
+                "UPDATE sessions SET expires = ? WHERE token_hash = ? AND origin = ? AND expires > ?",
+                (now + KEPT_SESSION_TTL, key, origin, now),
+            ).rowcount
+            db.execute("UPDATE session_checked SET checked = ? WHERE token_hash = ?", (now, key))
+        return bool(kept)
 
     def logout(self, token: str, origin: str) -> None:
         with self._db() as db:
@@ -480,7 +476,6 @@ class WorkspaceAuth:
         if allowed:
             return await run_in_threadpool(self.store.keep, token, self.origin) or None
         if allowed is None:
-            await run_in_threadpool(self.store.retry_check, token)
             return None
         log.warning("Workspace session ended: Google no longer grants access")
         await run_in_threadpool(self.store.logout, token, self.origin)

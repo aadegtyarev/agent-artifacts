@@ -301,6 +301,13 @@ def test_one_of_concurrent_requests_checks_the_session(harness):
     harness.now[0] += SESSION_CHECK_EVERY
     with ThreadPoolExecutor(max_workers=8) as pool:
         assert sum(pool.map(lambda _: harness.store.claim_check(token, MAIN), range(8))) == 1
+    harness.now[0] += 599  # nobody recorded an answer, so the check is due again in 10 minutes, not in a day
+    assert not harness.store.claim_check(token, MAIN)
+    harness.now[0] += 1
+    assert harness.store.claim_check(token, MAIN) and harness.store.keep(token, MAIN)
+    harness.now[0] += SESSION_CHECK_EVERY - 1
+    assert not harness.store.claim_check(token, MAIN)
+    harness.now[0] += 1
     assert not harness.store.claim_check(token, RAW) and not harness.store.keep(token, RAW)
     harness.store.logout(token, MAIN)
     harness.now[0] += SESSION_CHECK_EVERY

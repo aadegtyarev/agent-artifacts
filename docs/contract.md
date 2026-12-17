@@ -637,8 +637,9 @@ With files in Google Drive, a session lasts while the person uses the site: it
 ends after 30 days without a visit. Once a day of use the service asks Google
 whether the account still has access. Yes keeps the session for another 30 days;
 no ends it at once; without an answer it stays as it is and the service asks
-again in 10 minutes. Without Drive, on the raw origin, and for a sign-in that
-gave no Drive access, a session lasts 72 hours from sign-in.
+again in 10 minutes. Without Drive, and for a person who gave the service no
+Drive access, a session lasts 72 hours from sign-in. So does the separate session
+of the raw origin, which the check does not reach.
 No file contents or project details appear before sign-in. On the main origin,
 unauthenticated raw, download and comment requests still return `401` instead
 of the sign-in page. An already open viewer displays a persistent session notice
