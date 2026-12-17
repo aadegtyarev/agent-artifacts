@@ -80,7 +80,7 @@ Ask the agent:
 > Make a small HTML page with today's date and give me a link to it.
 
 It answers with a link like `https://art.example.org/a/dqzQi3GkThdt_QSnKh4Dkg`
-and says until when it works. Open it on your phone: you see the page under a
+and says when it goes to the archive, if it has a lifetime. Open it on your phone: you see the page under a
 one-line header with buttons for comments, full screen and the "≡" menu:
 open separately (where the service offers it), **Share…** (copy the link,
 download the file) and **Settings…**: the name your comments are signed
@@ -174,7 +174,7 @@ same steps show this server's address with **Copy**, for **Connect** below.
   `chrome://extensions`, turn on Developer mode and press **Load unpacked**. The
   `agent-artifacts-store-chrome` zip is for the store: loaded this way, it cannot
   connect.
-- Firefox 140 or later: open the signed `agent-artifacts-firefox-X.Y.Z.xpi`.
+- Firefox 142 or later: open the signed `agent-artifacts-firefox-X.Y.Z.xpi`.
 
 **Connect.** Open the extension from the toolbar on your account page: before
 it has a server, it fills in this server's address. On another page, type the
@@ -188,7 +188,9 @@ extension** on **Connect the extension?**.
 - the agent and the project; another agent's project carries that agent's name.
   Without a project the file is kept as long as the note under the field says.
   If you have [your own folder](#where-your-files-are-saved), the same list says
-  which folder the file goes to, the one you chose in the account first;
+  which folder the file goes to, the one you chose in the account first. If you
+  chose **Ask me** there, an extension older than 0.14.0 can publish only into a
+  project: update it;
 - **Visible area**, or **Full page** (Firefox only: the first time, Firefox
   asks to allow access to all sites, which it needs to capture a whole page).
 
@@ -244,9 +246,8 @@ Older project file and comment dates use your local calendar; recent
 activity still shows how long ago it happened.
 
 When your space is full, an upload fails with `quota_exceeded`. The agent then
-deletes a file only if it clearly superseded it in the same project (an
-earlier variant, a duplicate) and tells you which; otherwise it asks what to
-delete. Files in the archive take space too.
+names the files of the same job that could go (an earlier variant, a duplicate)
+and deletes only what you agree to. Files in the archive take space too.
 
 To get a file or a project out of the way and keep it, choose **Archive** in its
 ⋯ menu in the account. It leaves the lists and becomes read only, and its link

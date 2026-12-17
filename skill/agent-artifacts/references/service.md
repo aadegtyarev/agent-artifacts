@@ -154,15 +154,16 @@ the same configured My Drive root. A file put into a project of the
 person's own folder each project can be shared with other people: in both cases
 the people who can open the file change, so do it only when they asked for it.
 Files with captured review evidence or a review Doc stay in projects.
-For an unresolved move, retry the identical `set` so discussion and Doc
-history remain with the original artifact.
+For an unresolved move, retry the identical `set`, or wait: after five minutes the
+service finishes or drops it itself. Discussion and Doc history remain with the
+original artifact.
 
 ## Browser extension
 
 A person who asks how to publish a screenshot of a browser tab, or how to
 install or connect the Agent Artifacts extension, sets it up themselves; the
 agent explains, in the person's language. It needs an account on this
-service with at least one agent connected to it, and Chrome, or Firefox 140
+service with at least one agent connected to it, and Chrome, or Firefox 142
 or later.
 
 1. **Get it.** The account page's **Extensions**, then **Set up the

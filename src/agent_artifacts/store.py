@@ -30,7 +30,7 @@ from .drive_erase import EraseBlocked, in_drive
 from .drive_layout import ROOTS_SCHEMA as DRIVE_ROOTS_SCHEMA
 from .drive_layout import SCHEMA as DRIVE_LAYOUT_SCHEMA
 from .drive_layout import DriveLayout, display_name, project_scope, require_own_root, require_settled
-from .drive_storage import DriveError, DriveRevision, DriveStorage
+from .drive_storage import DriveAccessError, DriveCapacityError, DriveError, DriveRevision, DriveStorage
 from .review_finish_queue import SCHEMA as REVIEW_FINISH_SCHEMA
 from .review_finish_queue import UNDO_SECONDS, draft_digest
 from .review_submissions import (
@@ -1463,6 +1463,11 @@ class Store:
             def claim() -> None:
                 with self._conn(write=True) as db:
                     preflight(db)
+                    if (
+                        reserved
+                        and not db.execute("SELECT 1 FROM drive_names WHERE artifact_id = ?", (new_id,)).fetchone()
+                    ):
+                        raise DriveConflict("the folder was given up while the file was on its way")
                     try:
                         db.execute(
                             "INSERT INTO drive_attempts VALUES (?, ?, ?, ?, NULL, ?)",
@@ -1471,12 +1476,17 @@ class Store:
                     except sqlite3.IntegrityError:
                         raise DriveConflict("Drive file has an unresolved write") from None
 
-            if expected is not None:
-                revision = drive.replace(file_id, src, operation_id=operation_id, before_write=claim)
-            else:
-                revision = drive.create(
-                    provider_name, src, file_id=file_id, operation_id=operation_id, before_write=claim, **kwargs
-                )
+            try:
+                if expected is not None:
+                    revision = drive.replace(file_id, src, operation_id=operation_id, before_write=claim)
+                else:
+                    revision = drive.create(
+                        provider_name, src, file_id=file_id, operation_id=operation_id, before_write=claim, **kwargs
+                    )
+            except (DriveAccessError, DriveCapacityError):
+                with self._conn(write=True) as db:  # Google refused, so nothing was written
+                    db.execute("DELETE FROM drive_attempts WHERE operation_id = ?", (operation_id,))
+                raise
             if revision.file_id != file_id:
                 raise DriveArtifactError("Drive write returned a different file ID")
         except _DrivePreflightMissing:
@@ -1937,14 +1947,7 @@ class Store:
             with self._conn(write=True) as db:
                 if self._project(db, project_id, owner) is None:
                     return False
-                if (
-                    erase_as is None
-                    and db.execute(
-                        "SELECT 1 FROM drive_refs d JOIN artifacts a ON a.id = d.artifact_id WHERE a.project=? "
-                        "UNION ALL SELECT 1 FROM drive_moves WHERE old_project=? OR new_project=? LIMIT 1",
-                        (project_id,) * 3,
-                    ).fetchone()
-                ):
+                if erase_as is None and in_drive(db, project=project_id):
                     raise DriveRetentionBlocked
                 on_disk = trash.forget(db, "project", project_id, erase_as, self.clock())
         except EraseBlocked as reason:

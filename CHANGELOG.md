@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-17
+
 - Comments on a file are now open or closed, with no separate mode for adding
   them. Closed, the file has no pins and works as its author made it; open, the
   pins show and a tap on a spot writes a comment, so **Add comment** and **Stop
@@ -28,7 +30,9 @@
 - A file outside a project on the server's own disk is no longer deleted when its
   lifetime (`AA_TTL_HOURS`) ends. It goes to the archive: the link keeps opening,
   read only, and the file still takes space in the agent's quota and the total
-  limit. If you run a server and count on files going away, watch `stats`.
+  limit. If you run a server and count on files going away, watch `stats`. Files
+  whose lifetime had ended before the upgrade and that were not removed yet go to the
+  archive too, so their links open again.
 - The command line has `archive`, `restore`, `project-archive`, `project-restore`,
   `list --archived` and `projects --archived`. An agent asked to remove something
   now puts it in the archive, and deletes only when asked to delete. Its watcher
@@ -40,7 +44,8 @@
   each time. You share them in Google Drive; people without access do not see
   even the titles. A project, or a file outside one, can be moved from one folder
   to the other in the account or by an agent, with the same links, versions and
-  comments. The browser extension names the folders in its list of projects.
+  comments. The browser extension names the folders in its list of projects. With
+  **Ask me**, an extension older than 0.14.0 can publish only into a project.
 - The command line has `upload` and `project-new` with `--place shared|own`,
   `move`, `project-move` and `default-place`.
 - With files in Google Drive, a project's page and the list of its files in the
@@ -50,6 +55,14 @@
   package by hand: the extension is in the Chrome Web Store. Set
   `AA_EXTENSION_URL` to `https://aadegtyarev.github.io/agent-artifacts/`, where
   people choose their browser.
+- The database moves to version 32, and no older release serves it. Back it up
+  before the [upgrade](docs/deploy.md#upgrade). To go back, restore that backup;
+  what was written since is lost, and what was deleted in Google Drive stays
+  deleted. With a Google sign-in also delete `workspace-auth.sqlite`: the older
+  release does not check its long sessions.
+- The Firefox extension needs Firefox 142 or later, not 140.
+- Update the installed skill and, to see the folders in its list of projects, the
+  browser extension.
 
 ## [0.13.2] - 2026-12-17
 

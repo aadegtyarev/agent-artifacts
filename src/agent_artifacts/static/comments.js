@@ -867,7 +867,9 @@
       const footer = [];
       if (archived) return [out, footer];
       const accepting = !it.draft && (decisionOn(it.c.n) || {}).kind === "accept";
-      if (!it.draft && !it.c.rejected_by && !accepting && !S.edit) footer.push(replyPill(it));
+      // A typed reply stays in view, to be sent or cleared, also when the comment takes no new one.
+      const typed = !it.draft && it.c.n === replyFor && fields.reply.value.trim();
+      if (!it.draft && !S.edit && (typed || (!it.c.rejected_by && !accepting))) footer.push(replyPill(it));
       if (!S.edit && !finishPending() && (S.reviewState || review)) footer.push(finishBar(review));
       return [out, footer];
     },
@@ -1357,10 +1359,8 @@
   function openItem(key) {
     if (protectRetainedCompose()) return;
     // An edit with typed changes is not dropped by moving to another item.
-    if (S.sel !== key && fields.reply.value.trim()) {
-      toast("Send or clear the reply first");
-      return;
-    }
+    const replied = key === `c${replyFor}`;
+    if (!replied && replyFirst()) return;
     if (S.edit && S.sel !== key) {
       const d = draftById(S.edit);
       if (d && fields.edit.value !== d.text) {
@@ -1369,10 +1369,8 @@
       }
     }
     if (S.compose) dropCompose(false);
-    if (S.sel !== key) {
-      S.edit = null;
-      fields.reply.value = "";
-    }
+    if (S.sel !== key) S.edit = null;
+    if (!replied) fields.reply.value = "";
     S.sel = key;
     // Entering one item: the list's order is kept while stepping.
     if (S.view !== "item" || !S.order) S.order = ordered().map((i) => i.key);
@@ -1385,6 +1383,20 @@
     if (keep) body.scrollTop = 0;
     else toChatEnd();
     revealSoon(key);
+    return true;
+  }
+
+  // A typed reply stays with its comment: nothing else opens and no new
+  // comment starts before it is sent or cleared. Where its field is not in
+  // view, its comment opens, unless that would drop the text of a new draft.
+  function replyFirst() {
+    const key = `c${replyFor}`;
+    if (!fields.reply.value.trim() || !itemOf(key)) return false;
+    if (S.view !== "item" && !(S.compose && fields.compose.value.trim())) {
+      openItem(key);
+      fields.reply.focus({ preventScroll: true });
+    }
+    toast("Send or clear the reply first");
     return true;
   }
 
@@ -1445,7 +1457,7 @@
   // only be reading the page, and the page then gets its taps (the frame is
   // told not to hold them).
   function blank() {
-    if (!panelOpen() || placing() || !S.sel || keeps()) return;
+    if (!panelOpen() || placing() || sending || !S.sel || keeps()) return;
     fold();
   }
 
@@ -1502,8 +1514,13 @@
 
   const panelOpen = () => desk.matches ? !panelIsFolded() : S.pos !== "strip" || S.low;
   // A tap on the content places a comment: whenever comments are open,
-  // except over one comment, where it closes that one (see blank).
-  const placing = () => panelOpen() && S.view !== "item" && !archived && !finishPending() && canPin();
+  // except over one comment, where it closes that one (see blank), and
+  // while a review is being sent, whose answer brings the list.
+  const placing = () => panelOpen() && S.view !== "item" && !archived && !sending && !finishPending() && canPin();
+  function paintPlacing() {
+    document.body.classList.toggle("commenting", placing());
+    syncPicking();
+  }
 
   function setPanel(open, focusStrip = false, quiet = false) {
     if (historyOpen()) { if (desk.matches) foldPanel(!open); return; }
@@ -1615,6 +1632,7 @@
       if (S.view !== "compose" || S.pos === "strip") go("compose", "m");
       else drawPins();
     } else {
+      if (replyFirst()) return;
       S.compose = { anchor, version: pinVersion };
       S.sel = null;
       go("compose", "m");
@@ -1994,7 +2012,8 @@
     if (!fields.finalNote.value.trim()) fields.finalNote.value = restored.text || "";
     const origin = reviewFrom;
     reviewFrom = null;
-    S.sel = origin?.sel || null;
+    // Back to where the review began, unless a reply typed meanwhile keeps its comment.
+    S.sel = (fields.reply.value.trim() ? `c${replyFor}` : origin?.sel) || null;
     go(S.sel ? "item" : "list", origin?.pos || "m");
     toast("Review reopened. Drafts restored.");
     load();
@@ -2064,6 +2083,7 @@
     sending = true;
     area.readOnly = true;
     paintSubmission(closing);
+    paintPlacing();
     try {
       if (!(await flushDeletes())) {
         // A draft meant to go would be published: nothing goes, the text stays.
@@ -2139,6 +2159,7 @@
     } finally {
       sending = false;
       area.readOnly = false;
+      paintPlacing();
       if (finishButton?.isConnected) paintSubmission(S.view === "close");
     }
   }
@@ -2480,7 +2501,8 @@
       }
       nextRaw = `/a/${artifact}/versions/${nextVersion}/raw`;
     }
-    if ((!content && !img) || !sheetThere || sheetThere.dataset.kind !== sheet.dataset.kind) {
+    if ((!content && !img) || !sheetThere || sheetThere.dataset.kind !== sheet.dataset.kind ||
+        sheetThere.hasAttribute("data-archived") !== archived) {
       const editing = S.edit && draftById(S.edit);
       if ((S.compose && fields.compose.value) || fields.reply.value || fields.general?.value ||
           fields.finalNote?.value || (editing && fields.edit.value !== editing.text)) {

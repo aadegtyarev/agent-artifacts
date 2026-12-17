@@ -11,7 +11,7 @@ test('completed poll does not acknowledge; explicit visible open redraws strip a
   const c = { id: 1 };
   const context = { document: { visibilityState: 'visible', activeElement: null },
     S: { comments: [], sel: 'c1', view: 'item', pos: 'm', edit: null, compose: null, order: ['c1'] },
-    pollStopped: false, sending: false, fields: { reply: { value: '' } }, generation: 0, pollSeq: 0,
+    pollStopped: false, sending: false, fields: { reply: { value: '' } }, replyFor: 1, generation: 0, pollSeq: 0,
     loadBusy: false, slowWaiting: false, toastBox: { dataset: {} },
     fetchComments: async () => ({ comments: [c], reviewState: null }), applyReviewState: () => false,
     items: () => [{ key: 'c1' }], itemOf: () => ({ c }),
@@ -113,7 +113,7 @@ const panel = (over = {}) => {
   const calls = { focused: 0, rendered: 0, toasts: [], hidden: 0, dropped: [] };
   let click;
   const context = { button: (_, fn) => { click = fn; return { append() {}, setAttribute() {} }; }, icon() {}, calls,
-    press: () => click(), undoAction: null, archived: false, reviewCount: () => 0, finishPending: () => false,
+    press: () => click(), undoAction: null, archived: false, sending: false, reviewCount: () => 0, finishPending: () => false,
     S: { edit: null, sel: 'c1', view: 'item', pos: 'm', low: false, compose: null },
     fields: { reply: { value: '' }, compose: { value: '' } }, draftById: () => null,
     sheet: { contains: () => false }, DEFAULT_POS: { list: 'm', item: 'm', compose: 'm' }, canPin: () => true,
@@ -152,7 +152,8 @@ test('a tap places a comment while comments are open, except over one comment', 
   assert.deepEqual(at('list', 'strip', true), [true, true], 'after a saved draft only the strip is left');
   context.canPin = () => false; assert.deepEqual(at('list', 'm'), [true, false]);
   context.canPin = () => true; context.archived = true; assert.deepEqual(at('list', 'm'), [true, false]);
-  context.archived = false; context.finishPending = () => true; assert.deepEqual(at('list', 'm'), [true, false]);
+  context.archived = false; context.sending = true; assert.deepEqual(at('list', 'm'), [true, false]);
+  context.sending = false; context.finishPending = () => true; assert.deepEqual(at('list', 'm'), [true, false]);
 });
 
 test('a tap on the file lets go of one comment, not of a list, a typed reply or closed comments', () => {
@@ -381,4 +382,53 @@ test('the page is told which comments and drafts are older than the file', () =>
     desk: { matches: true }, sheet: { dataset: {} }, fileAt: '2026-12-16T11:00:00Z' });
   vm.runInContext(part('  function pinList()', '  // A tap on a pin'), context);
   assert.deepEqual(Array.from(context.pinList(), p => [p.key, p.replaced]).sort(), [['c1', true], ['c2', false], ['d3', true], ['d4', false]]);
+});
+
+test('Undo of a finished review returns to its comment, or stays with a reply typed meanwhile', async () => {
+  for (const [typed, expected] of [['', 'c1'], ['Half', 'c2']]) {
+    const context = vm.createContext({ S: { finishRequest: { id: 7 }, submissions: {}, sel: 'c2' }, finishPending: () => true, replyFor: 2,
+      fields: { reply: { value: typed }, finalNote: { value: '' } }, reviewFrom: { from: 'item', sel: 'c1', pos: 'm' },
+      call: async () => ({ text: '' }), changed() {}, setFinishProgress() {}, toast() {}, load() {}, go: view => assert.equal(view, 'item') });
+    vm.runInContext(part('  async function undoFinish()', '  async function reopenReview()'), context);
+    await context.undoFinish();
+    assert.equal(context.S.sel, expected);
+  }
+});
+
+test('a comment in the archive offers no reply, edit, delete, undo or accept', () => {
+  const node = (tag, cls = '', text = '') => ({ tag, cls, text, children: [], dataset: {}, classList: { add() {} }, setAttribute() {},
+    append(...kids) { this.children.push(...kids); } });
+  const labels = out => [out].flat(Infinity).flatMap(n => n && typeof n === 'object' ? [n.text, ...labels(n.children)] : []).filter(Boolean);
+  const shown = archived => {
+    const c = { n: 1, text: 'Why?', author: 'Ann', replies: [], created_at: 'now', agent: null };
+    const dec = { kind: 'approve' }, reply = { id: 'd1', text: 'Soon', updated_at: 'now' };
+    let withDecision = true;
+    const it = { key: 'c1', c, pend: false, draft: false };
+    const context = { archived, replyFor: null, S: { edit: null, pos: 'm', sel: 'c1', reviewState: null }, sheet: { dataset: {} }, desk: { matches: true },
+      el: node, button: (label, _, cls) => node('button', cls, label), mark: () => node('i'), icon: () => node('i'),
+      pinMarks: { historyText: () => '' }, lost: () => false, page: {}, where: () => 'p', when: () => 'now', miniPin: () => node('i'),
+      publishedText: text => node('div', 'text', text), decisionOn: () => withDecision ? dec : null, repliesOn: () => [reply],
+      model: { proposalCanApprove: () => false, earlierAccept: () => null, initial: () => 'A' },
+      draftVersionNote: () => null, lostClass: () => '', lostText: () => '', editor: () => [], startEdit() {}, deleteDraft() {},
+      undoDecision() {}, decide() {}, itemOf: () => it, inOrder: () => [it], go() {}, step() {}, foldButton: () => node('b'),
+      replyPill: () => node('div', 'pill reply-editor', 'Reply field'), finishBar: () => node('div'), finishPending: () => false, reviewCount: () => 0,
+      acceptAllShown: () => true, acceptable: () => [1, 2], acceptAll() {}, views: {} };
+    vm.createContext(context);
+    vm.runInContext(part('  function acceptAllButton(', '\n  }\n') + '\n  }\n' + part('  function draftMsg(', '  function editor(')
+      + part('  function thread(', '  function replyPill(')
+      + 'Object.assign(views, {' + source.slice(source.indexOf('    item() {'), source.indexOf('\n    },\n', source.indexOf('    item() {')) + 7) + '});', context);
+    const thread = labels(context.thread(it)); withDecision = false; it.pend = true;
+    const accepting = labels(context.thread(it));
+    const draft = labels(context.draftMsg({ d: { id: 'd2', updated_at: 'now' }, text: 'Mine' }));
+    const [, footer] = context.views.item();
+    return { thread, accepting, draft, footer: labels(footer), all: context.acceptAllButton() };
+  };
+  const open = shown(false), away = shown(true);
+  assert.ok(open.thread.includes('Undo') && open.thread.includes('Edit') && open.accepting.includes('✓ Accept'));
+  assert.deepEqual(open.draft, ['Your draft', 'now', 'Mine', 'Edit', 'Delete']);
+  assert.deepEqual([open.footer, away.footer], [['Reply field'], []]);
+  assert.ok(open.all && !away.all);
+  for (const label of ['Undo', 'Edit', 'Delete', '✓ Accept']) {
+    assert.ok(!away.thread.includes(label) && !away.accepting.includes(label) && !away.draft.includes(label), label);
+  }
 });

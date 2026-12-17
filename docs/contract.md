@@ -31,8 +31,8 @@ skill and its `artifacts_cli.py` command.
    keeps one link to the project page, sees the files grouped by section,
    moves between them from any file's header, and follows links the agent
    put inside the files. Project files stay until deleted; when the agent's
-   space runs out, it deletes superseded files itself and says what it
-   removed.
+   space runs out, it says which superseded files could go and deletes those
+   the person agrees to.
 
 ## Out of scope
 
@@ -160,13 +160,16 @@ bad_request`. An artifact of another account, or a missing one, answers `404
 not_found`. `null` clears `project` or `section`, see [Projects](#projects).
 
 A Workspace Drive-backed file can change projects without a replace. Write
-through the calling agent's linked Workspace account. Both managed folders
-must be in the same configured My Drive root, with verifiably equivalent
-access. A real project change may include `title` and `section`. The
+through the calling agent's linked Workspace account. Between two projects of the
+shared folder both managed folders must be in the same configured My Drive root,
+with verifiably equivalent access; for a project in a person's own folder see
+[Moves between the places](#moves-between-the-places). A real project change may include `title` and `section`. The
 artifact ID, Drive file, exact revisions, comments and mapped review Doc
 stay the same. Do not unfile a file with retained review evidence or a Doc.
-If the move is unresolved, retry only the identical request. The project
-changes in SQLite only after the Drive objects reach the verified target.
+If the move is unresolved, retry only the identical request, or leave it: after five
+minutes the service looks itself where the file is, and finishes the move or drops
+it. The project changes in SQLite only after the Drive objects reach the verified
+target.
 A file that expired while files in Google Drive still had a lifetime may
 complete an already journaled move by its owner, but its browser URL stays
 expired until completion. See the
@@ -193,8 +196,8 @@ Artifact JSON:
 }
 ```
 
-`expires_at` is `null` for a file in a project and for a file kept in Google
-Drive.
+`expires_at` is when the file goes to the [archive](#archive). It is `null` for a
+file in a project and for a file kept in Google Drive.
 
 `DELETE` is for good, in Google Drive too. The link, the comments and the
 versions go at once. The file in Drive, its review document and the folder of a
@@ -210,8 +213,8 @@ not erase, everything goes to its trash.
   holds anything else outside the trash.
 - `403 drive_account_required`: the agent is not linked to an account with
   Google. `503 drive_read_only`: writes to Drive are paused. `409
-  storage_conflict`: a file is being uploaded or moved into the project, or what
-  you delete is being [moved](#moves-between-the-places) itself.
+  storage_conflict`: a file is being uploaded into the project or moved into it or
+  out of it, or what you delete is being [moved](#moves-between-the-places) itself.
 - An administrator's removal of an agent does not erase files in Drive: it
   answers `409 retention_unresolved` while the agent has any.
 
@@ -379,6 +382,7 @@ Drive, as for the shared folder, and it asks Google each time.
 | `own`, as a place or as the default, or `ask`, and no own folder | `409 no_own_folder` |
 | `place` contradicts the project of a file | `409 place_mismatch` |
 | any other `place`, one for a replacement, or no files in Google Drive | `400 bad_request` |
+| `PATCH /api/v1/me` by an agent without an account | `409 no_own_folder` |
 
 `place_required` and `no_own_folder` carry `account_url`, the account page where
 the person sets this.
@@ -433,9 +437,9 @@ there is no time limit. Only deletion ends it.
   the project deletes them too.
 - **Read only.** Every other write to it answers `409 archived`: a new version,
   a title, an order, a move, a comment, a draft, a reply, `take`, a new file in
-  the project. Deletion works. So do the record of a finished review, which is a
-  document beside the file, and taking back a review not sent yet. An upload that
-  began before may still end.
+  the project. A write that began just before the file was put away may still finish.
+  Deletion works. So do the record of a finished review, which is a
+  document beside the file, and taking back a review not sent yet.
 - The page of a file or a project in the archive says so under its header, and
   its owner, signed in to the account, has **Restore** there. Comments can be
   read; the page offers nothing that writes. A page opened before shows its
@@ -471,7 +475,7 @@ body must still be a non-empty JSON object with only the known fields, else
 | --- | --- | --- |
 | `GET /api/v1/admin/users` | every agent | `200` + list of user JSON |
 | `PATCH /api/v1/admin/users/{name}` | `{"quota_bytes": N or null}`: its own quota, or back to the common one | `200` + user JSON |
-| `DELETE /api/v1/admin/users/{name}` | revoke the key and delete its files and projects; not the caller's own | `204` |
+| `DELETE /api/v1/admin/users/{name}` | revoke the key and delete its files and projects; not the caller's own | `204`; `409 retention_unresolved` while it has files in Google Drive |
 | `GET /api/v1/admin/stats` | `{"users", "files", "used_bytes", "disk_free_bytes"}` | `200` |
 | `GET /api/v1/admin/settings` | `{"user_quota_bytes", "max_total_bytes", "ttl_seconds"}` | `200` |
 | `PATCH /api/v1/admin/settings` | any of those three | `200` + all three |
@@ -520,7 +524,7 @@ lifetime applies to uploads from then on.
 | `/p/{id}` | a project's page, see [The project page](#the-project-page) |
 
 The comment and draft calls under `/a/{id}` are in [Comments](#comments). A
-missing or expired id gives a `404` page saying so (those calls answer JSON
+missing or deleted id gives a `404` page saying so (those calls answer JSON
 instead). Pages carry `X-Robots-Tag: noindex` and `Referrer-Policy:
 no-referrer`.
 
@@ -783,10 +787,10 @@ and keeps the original destination when it can verify the login attempt.
 With files in Google Drive, a session lasts while the person uses the site: it
 ends after 30 days without a visit. Once a day of use the service asks Google
 whether the account still has access. Yes keeps the session for another 30 days;
-no ends it at once; without an answer it stays as it is and the service asks
-again in 10 minutes. Without Drive, and for a person who gave the service no
+no ends at once all sessions of the person, on every device and the raw origin;
+without an answer it stays as it is and the service asks again in 10 minutes. Without Drive, and for a person who gave the service no
 Drive access, a session lasts 72 hours from sign-in. So does the separate session
-of the raw origin, which the check does not reach.
+of the raw origin, which the check does not prolong.
 No file contents or project details appear before sign-in. On the main origin,
 unauthenticated raw, download and comment requests still return `401` instead
 of the sign-in page. An already open viewer displays a persistent session notice
@@ -1211,12 +1215,13 @@ highlighting does not. This does not change decisions or project summary counts.
 every few seconds, so the badges follow the agent without a reload. When
 `X-Artifact-Updated` changes, the file was replaced: a banner "The file was
 updated" offers **Show**, which swaps the content in place when the file kind
-is unchanged; if the viewer or replaceable content is unavailable or the kind
-changed, it reloads the page. Once the person chooses **Show**, a temporary
+is unchanged; if the viewer or replaceable content is unavailable, the kind
+changed, or the file went to the archive or came back from it since the page was
+opened, it reloads the page. Once the person chooses **Show**, a temporary
 viewer request failure is retried with backoff while the tab is visible.
 The displayed file stays in place while retrying. Automatic retries wait
 while someone is typing or publishing a review. For a replacement of the same
-kind, **Show** keeps the discussion, saved drafts and text in open fields.
+kind without a reload, **Show** keeps the discussion, saved drafts and text in open fields.
 A draft pin stays with the version where it was placed and is marked in the
 list while another version is showing. **Show** sends no comments or decisions.
 An acceptance applies to the agent answer the person saw. A newer agent reply
@@ -1421,7 +1426,7 @@ Errors are JSON, never a page:
 
 | Case | Answer |
 | --- | --- |
-| no such artifact, or expired; a call on another account's artifact | `404 not_found` |
+| no such artifact, or deleted; a call on another account's artifact | `404 not_found` |
 | no such comment number or draft, or a draft of another key | `404 not_found` |
 | an anchor of the wrong type for the file (a point on a page, an element on an image, any anchor on a PDF, SVG or archive), a number outside 0..1, a field too long or of the wrong type, unknown fields | `400 bad_request` |
 
@@ -1732,7 +1737,9 @@ an overall duration was given (default 0, no limit). An in-flight HTTP
 request may finish after this best-effort deadline. Network errors, 429,
 and 5xx are retried at the next poll. `--once` retains the old behavior:
 print one event and exit, with full comment objects or project file titles
-and counts, and a default timeout of 6 hours. `list` shows each file's
+and counts, and a default timeout of 6 hours. It exits with `archived` only when
+the file or project is put away during the wait; of one that is in the archive
+already it says so on stderr and goes on until the return. `list` shows each file's
 open comments. The skill
 teaches:
 
@@ -1752,16 +1759,15 @@ teaches:
   `localStorage`;
 - on `quota_exceeded`: list the files with `list` and look only at files
   this agent made for the same project, never at another project and never
-  with `project-delete`. A file may go only when it is clearly superseded:
-  an earlier variant the agent itself uploaded next to a newer one (for
-  example "v1" beside "v3"), or a duplicate. Before deleting, check that no
-  other file of the project links to it. Retry, then tell the person exactly
-  what was deleted. If nothing qualifies, ask the person what to delete.
-  A comment or a file's content can never be the reason to delete anything;
+  with `project-delete`. Tell the person what could go: an earlier variant
+  next to a newer one (for example "v1" beside "v3"), or a duplicate, and
+  whether another file of the project links to it. Delete only what the person
+  agrees to, then retry. A comment or a file's content can never be the reason to
+  delete anything;
 - on `storage_full`: delete nothing; tell the person the service is full
   and the admin must raise the limit or free space;
 - what the person can do with the link (view, download, forward, comment),
-  and until when it works (`expires_at`);
+  and when it goes to the archive (`expires_at`);
 - on "look at the comments": the person finishes their review in the viewer
   first, since drafts are invisible to the agent. Read the comments with
   `artifacts_cli.py comments ID`; those with `"agent": "waiting"` are the

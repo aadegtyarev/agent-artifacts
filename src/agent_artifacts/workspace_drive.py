@@ -85,6 +85,10 @@ class WorkspaceDrive:
                 return None
             refresh_access(self._workspace, refresh, timeout=_REFRESH_TIMEOUT)
         except DriveGrantRequired:
+            try:  # left here, it would end the next session too, also one that was signed in without Drive
+                self._grants.forget(subject, refresh)
+            except DriveGrantStoreError:
+                pass
             return False
         except (DriveGrantStoreError, DriveTransientError):
             return None

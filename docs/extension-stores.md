@@ -9,8 +9,9 @@ Texts and answers for the Chrome Web Store and addons.mozilla.org.
 - **Firefox:** with the repository variable `EXTENSION_AMO_CHANNEL` set to
   `listed`, a release tag submits the version to the catalogue with the texts of
   `extension/amo-metadata.json`. Screenshots and the privacy policy are added in
-  the Developer Hub. The notes for reviewers that the workflow sends are general:
-  add the test server and how to sign in there to the notes of every new version.
+  the Developer Hub. The notes for reviewers that the workflow sends are general.
+  The test server and how to sign in there are in the add-on's Whiteboard in the
+  Developer Hub, which covers every version: a new one needs no notes of its own.
 
 The extension's page, <https://aadegtyarev.github.io/agent-artifacts/>, is
 `site/`: `.github/workflows/page.yml` publishes it on every change in `main`.

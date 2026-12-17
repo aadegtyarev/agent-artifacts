@@ -6,6 +6,7 @@ it by a trusted origin/host check, never by passing a request's Host as an origi
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -240,6 +241,10 @@ class WorkspaceAuthStore:
         with self._db() as db:
             db.execute("DELETE FROM sessions WHERE token_hash = ? AND origin = ?", (self._hash(token), origin))
 
+    def logout_everywhere(self, subject: str) -> None:
+        with self._db() as db:
+            db.execute("DELETE FROM sessions WHERE subject = ?", (subject,))
+
     def devices(self, token: str, origin: str, subject: str) -> list[WorkspaceDevice]:
         current = self._hash(token)
         with self._db() as db:
@@ -297,6 +302,7 @@ class WorkspaceAuth:
         self.accounts = accounts and not raw
         self.drive_grants = drive_grants
         self.check_access = check_access
+        self._checks: dict[str, asyncio.Future[bool | None]] = {}  # by session token, while one runs
         self.callback_uri = origin + CALLBACK_PATH
         if self.callback_uri not in oidc.callbacks:
             raise ValueError("origin is not a configured OIDC callback origin")
@@ -466,10 +472,18 @@ class WorkspaceAuth:
         """Once a day of use, ask Google about a session that identity() has verified.
 
         True: the session was kept for longer, so send kept_cookie(). False: Google
-        withdrew the access and the session has ended. None: nothing changed."""
+        withdrew the access and the person's sessions have ended. None: nothing changed."""
         if self.check_access is None:
             return None
         token = request.cookies[SESSION_COOKIE]
+        # Requests that come together wait for one answer: none of them is served on an access in doubt.
+        running = self._checks.get(token)
+        if running is None:
+            running = self._checks[token] = asyncio.ensure_future(self._check_session(token, identity))
+            running.add_done_callback(lambda _: self._checks.pop(token, None))
+        return await asyncio.shield(running)
+
+    async def _check_session(self, token: str, identity: GoogleIdentity) -> bool | None:
         if not await run_in_threadpool(self.store.claim_check, token, self.origin):
             return None
         allowed = await run_in_threadpool(self.check_access, identity.subject)
@@ -477,8 +491,9 @@ class WorkspaceAuth:
             return await run_in_threadpool(self.store.keep, token, self.origin) or None
         if allowed is None:
             return None
-        log.warning("Workspace session ended: Google no longer grants access")
-        await run_in_threadpool(self.store.logout, token, self.origin)
+        # All of them: the grant is gone, so a check of the others would have nothing to ask about.
+        log.warning("a person's Workspace sessions ended: Google no longer grants access")
+        await run_in_threadpool(self.store.logout_everywhere, identity.subject)
         return False
 
     def kept_cookie(self, request: Request) -> str:

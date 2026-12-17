@@ -161,7 +161,7 @@ html:has(> body > .stage.zooms) { touch-action: pan-x pan-y; }
 .history-panel summary.sec-fold { display: list-item; align-content: center; }
 .history-versions { max-height: min(196px, calc(var(--viewport-height) * .2)); overflow: auto; padding: 2px; }
 .stage[data-history] #comments,
-body:has(.stage[data-history]) :is(.banner) { display: none; }
+body:has(.stage[data-history]) .banner { display: none; }
 #viewer-history .history-list .it { align-items: center; margin-block: 4px; }
 #viewer-history .history-list .it[aria-disabled="true"] { background: var(--surface); cursor: wait; }
 #viewer-history .history-error { padding: 4px 0; }

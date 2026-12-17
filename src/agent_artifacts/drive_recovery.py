@@ -65,6 +65,7 @@ _LISTS = {
         "SELECT project_id,operation_id,folder_id,old_root,new_root,sent FROM drive_project_moves ORDER BY project_id"
     ),
     "erasures": "SELECT sequence,kind,object_id,root_id,tries FROM drive_erasures ORDER BY sequence",
+    "deletions": "SELECT artifact_id,project_id,deadline FROM account_deletions ORDER BY deadline,id",
 }
 
 

@@ -3,7 +3,9 @@
 import json
 import sqlite3
 import stat
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from urllib.parse import parse_qs, urlsplit
 
@@ -28,7 +30,7 @@ from agent_artifacts.workspace_auth import (
     SESSION_TTL,
     WorkspaceAuthStore,
 )
-from agent_artifacts.workspace_drive import DriveGrantRequired, refresh_access
+from agent_artifacts.workspace_drive import DriveGrantRequired, WorkspaceDrive, refresh_access
 
 POLICY = WorkspaceConfig("workspace-client", "synthetic-client-secret", "company.example")
 ROOT = "configured-test-folder"
@@ -265,6 +267,57 @@ def test_the_session_ends_when_google_withdraws_the_access(env):
     assert client.post("/account/claim", headers={"Origin": MAIN}).status_code == 401
 
 
+def test_a_withdrawn_access_ends_every_session_of_that_person_only(env):
+    client, store, _, _, _, _, can_refresh, _, _ = env
+    phone, other = (TestClient(client.app, base_url=MAIN) for _ in range(2))
+    login(client, "author")
+    login(phone, "author")
+    login(other, "viewer")
+    can_refresh.remove("author")
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1)
+    for device, expected in ((client, 303), (phone, 303), (other, 200)):
+        assert device.get("/account", follow_redirects=False).status_code == expected
+    keys = phone.post("/account/agents/key", headers={"Origin": MAIN}, data={"name": "late"})
+    assert keys.status_code == 401
+
+
+def test_requests_that_come_during_the_daily_check_wait_for_its_answer(env, monkeypatch):
+    client, store, _, _, _, _, can_refresh, _, _ = env
+    login(client, "author")
+    can_refresh.remove("author")
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1)
+    real, asked, answer = requests.post, threading.Event(), threading.Event()
+
+    def slow(*args, **kwargs):
+        asked.set()
+        assert answer.wait(10)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(requests, "post", slow)
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(client.get, "/account", follow_redirects=False)
+        assert asked.wait(10)
+        second = pool.submit(client.post, "/account/agents/key", headers={"Origin": MAIN}, data={"name": "late"})
+        time.sleep(0.2)
+        assert not second.done()
+        answer.set()
+        assert first.result(10).status_code == 303 and second.result(10).status_code == 401
+    assert all(agent.name != "late" for agent in store.agent_infos())
+
+
+def test_a_grant_that_google_refused_does_not_end_later_sessions(env):
+    client, store, _, _, _, calls, can_refresh, without_token, _ = env
+    login(client, "author")
+    can_refresh.remove("author")
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1)
+    assert client.get("/account", follow_redirects=False).status_code == 303
+    without_token.add("author")  # signs in again and does not give Drive
+    login(client, "author")
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1)
+    assert client.get("/account", follow_redirects=False).status_code == 200
+    assert session_times(store)[0] == pytest.approx(SESSION_TTL, abs=60) and calls["refreshes"] == ["author"]
+
+
 def test_no_answer_from_google_keeps_the_session_as_it_is_and_asks_again_soon(env, monkeypatch):
     client, store, *_ = env
     login(client, "author")
@@ -404,7 +457,7 @@ def test_a_project_shows_its_names_only_to_people_who_can_open_its_folder(env):
     assert "salaries" in client.get(f"/a/{disk['id']}").text
     before = len(calls["operations"])
     assert client.get(counters).status_code == 200 and len(calls["operations"]) == before  # asked a moment ago
-    folder.entries[store.drive_layout.project_folder(project)]["capabilities"] = {"canListChildren": False}
+    folder.entries[store.drive_layout.project_access(project)[0]]["capabilities"] = {"canListChildren": False}
     assert client.get(page).status_code == 403 and client.get(counters).status_code == 403
 
 
@@ -714,6 +767,24 @@ def test_grants_are_private_and_policy_bound(tmp_path):
         grants.get(subject)
     grants.put(subject, REFRESH["author"])
     assert not file.is_symlink() and symlink.read_text() == REFRESH["viewer"]
+
+
+@pytest.mark.parametrize("given_meanwhile", [False, True])
+def test_a_refused_grant_is_forgotten_unless_the_person_gave_a_new_one_meanwhile(
+    tmp_path, monkeypatch, given_meanwhile
+):
+    grants = WorkspaceDriveGrants(tmp_path, POLICY)
+    grants.put("author", REFRESH["author"])
+    drive = WorkspaceDrive(POLICY, grants, folder_id=ROOT, folder_kind="my-drive", max_bytes=1000)
+
+    def refused(workspace, refresh, *, timeout):
+        if given_meanwhile:
+            grants.put("author", REFRESH["viewer"])
+        raise DriveGrantRequired("revoked")
+
+    monkeypatch.setattr("agent_artifacts.workspace_drive.refresh_access", refused)
+    assert drive.still_allowed("author") is False
+    assert grants.get("author") == (REFRESH["viewer"] if given_meanwhile else None)
 
 
 @pytest.mark.parametrize(

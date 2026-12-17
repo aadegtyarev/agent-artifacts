@@ -125,7 +125,7 @@ class _InviteToken(StringConvertor):
 register_url_convertor("invite_token", _InviteToken())
 # Multipart framing around the file; the file itself is checked exactly later.
 FORM_OVERHEAD_BYTES = 64 * 1024
-# Upload fields besides the file: name and title, then project and section.
+# Upload fields besides the file: name and title, then project, section and place.
 MAX_FORM_FIELDS = 5
 MAX_TITLE = 200  # a file's or a project's
 MAX_SECTION = 64
@@ -626,12 +626,14 @@ def create_app(
         agent = require_agent(store, request)
         if request.method == "PATCH":
             data = await json_body(request, {"default_place"}, {"default_place"})
-            account = await run_in_threadpool(own_folders.account_of, agent) if own_folders else None
-            if own_folders is None or account is None:
+            if own_folders is None:
+                raise ApiError(400, "bad_request", "This service keeps no files in Google Drive: there is one place.")
+            account = await run_in_threadpool(own_folders.account_of, agent)
+            if account is None:
                 raise ApiError(
                     409,
                     "no_own_folder",
-                    "Places are for an agent of an account with Google Drive.",
+                    "Places are for an agent that is linked to an account.",
                     account_url=config.public_url + "/account",
                 )
             try:

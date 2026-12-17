@@ -195,17 +195,10 @@ class DriveLayout:
                 db.execute("UPDATE drive_folders SET ready = 1 WHERE folder_id = ?", (folder_id,))
         return folder_id
 
-    def project_folder(self, project_id: str) -> str | None:
-        """The project's folder; none until Drive confirmed it, for no file is there before that."""
-        with self._conn() as db:
-            row = db.execute(
-                "SELECT folder_id FROM drive_folders WHERE scope = ? AND ready = 1", (project_scope(project_id),)
-            ).fetchone()
-        return row[0] if row else None
-
     def project_access(self, project_id: str) -> tuple[str | None, str | None, str | None]:
-        """For a check of who may see the project's titles: its folder as ``project_folder`` gives it, the
-        root that folder is under, and for a project of an own folder without one yet, its owner's subject."""
+        """For a check of who may see the project's titles: its folder, none until Drive confirmed it, for
+        no file is there before that; the root that folder is under; and for a project of an own folder
+        without one yet, its owner's subject."""
         with self._conn() as db:
             row = db.execute(
                 "SELECT f.folder_id, f.root_id, CASE WHEN p.drive_root IS NOT NULL THEN COALESCE(h.google_subject, '') "

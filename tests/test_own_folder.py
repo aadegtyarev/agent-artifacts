@@ -173,6 +173,15 @@ def test_folders_that_cannot_be_an_own_one(home):
     assert own.places(account) == Places()
 
 
+def test_the_shared_folder_is_refused_to_the_person_it_lives_with(home):
+    client, store, folder, key, own, account = home
+    folder.entries[ROOT] |= {"ownedByMe": True, "parents": [add(folder, "around-the-shared")]}
+    with pytest.raises(PlaceError) as refused:
+        own.use(account, "author", ROOT)
+    assert refused.value.code == "folder_refused" and "used here already" in str(refused.value)
+    assert own.places(account) == Places()
+
+
 def test_one_folder_belongs_to_one_account(home):
     client, store, folder, key, own, account = home
     mine = add(folder, "folder-of-mine")

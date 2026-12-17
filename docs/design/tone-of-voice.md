@@ -59,7 +59,8 @@ dialog; "address" is the network address in the 429 error).
 | Asking the agent for more | reply ("Reply to the agent…") | send back | reopen (a thread), return |
 | The AI that made the file | agent ("Agent", "Send to agent") | bot, assistant | AI, Claude (fine as the product name: "Claude Code, Codex or any other" on the key page) |
 | Another person | their name; "a colleague's" in Settings | reviewer | user, author |
-| This person | you, your ("Your draft", "Your reply") | author key | me, my, user |
+| This person | you, your ("Your draft", "Your reply"); "My folder" and "Ask me" only as names of choices | author key | me, my, user |
+| Where files are kept in Google Drive | "Shared folder" and "My folder" on controls and choices ("Move to my folder"); "the shared folder" and "your folder" in sentences | Drive root, own root | personal drive |
 | Personal options | Settings… | Preferences | Options |
 | Passing the link on | Share… | Export | Send |
 | Comments on the file | "Show comments" / "Hide comments"; "Add a comment" on the strip of a file without any; "Done" after adding on a phone | comment mode, annotate mode, edit mode | |
@@ -155,6 +156,7 @@ says only that it is done. The table shows feedback already in the product:
 | File or project put in the archive | Archived · Launch notes + Undo |
 | Brought back from the archive | Restored · Launch notes |
 | Account file or project deleted | File deleted / Project deleted |
+| Account file or project moved | Moved to your folder · Launch notes + Undo / Moved to the shared folder · Launch notes |
 | New draft dropped with text in it | Draft discarded + Undo |
 | Accept all | Accepted 2, approved 1 + Undo |
 | Frame removed from a series | Frame 2 removed + Undo |
@@ -190,6 +192,8 @@ What happened, then what to do; a full stop after each sentence.
 | Busy | Still saving. Try again. / Still saving your decisions. Try again. |
 | Name refused | That name cannot be used. Give another one. |
 | Agent name refused (Create key, Connect an agent?) | This agent name cannot be used. Use up to 64 Latin letters, numbers, dots, hyphens or underscores. Spaces become hyphens. (The field's `title` is the last two sentences.) |
+| Default folder not saved (account) | Could not save the choice. Reload the page and try again. |
+| Own folder gone before a move (account) | Launch notes: You have no folder of your own here now. Add it under Where files are saved. |
 | Empty edit | Write something, or delete the draft. |
 | Leaving unsaved text | Send or clear the reply first / Save or cancel the edit first |
 | New file did not load after a terminal refusal | Could not load the new file. Try again. |
