@@ -23,7 +23,14 @@ def test_the_person_adds_a_folder_and_chooses_the_default(home):  # noqa: F811
     assert made.status_code == 303 and made.headers["location"] == "/account?folder=created#account-places"
     page = client.get("/account?folder=created").text
     mine = own.places(account).own
-    assert "Folder created." in page and f'href="{LINK}{mine}"' in page and "Change my folder" in page
+    again = send(client, action="create")  # the button pressed twice
+    assert again.status_code == 303 and again.headers["location"] == "/account#account-places"
+    assert (
+        own.places(account).own == mine
+        and "Folder created." in page
+        and f'href="{LINK}{mine}"' in page
+        and "Change my folder" in page
+    )
     assert send(client, default="own").headers["location"] == "/account#account-places"
     assert own.places(account) == Places("own", mine)
     kept = send(client, SAME | {"Accept": "application/json"}, default="ask")
@@ -50,14 +57,14 @@ def test_only_the_person_from_this_page_changes_it(home):  # noqa: F811
     assert send(client, {"Origin": "https://elsewhere.example"}, action="create").status_code == 403
     assert send(client, {}, action="create").status_code == 403
     for fields in ({}, {"action": "share"}, {"default": "nowhere"}, {"action": "create", "more": "1"}):
-        assert send(client, **fields).status_code == 409
+        assert send(client, **fields).status_code == 400
     client.cookies.clear()
     assert send(client, key | SAME, action="create").status_code != 200  # an agent's key opens no account page
     assert own.places(account) == Places()
 
 
 def test_google_that_does_not_answer_or_has_no_grant(home, monkeypatch):  # noqa: F811
-    from agent_artifacts.drive_storage import DriveTransientError
+    from agent_artifacts.drive_storage import DriveAccessError, DriveTransientError
     from agent_artifacts.workspace_drive import DriveGrantRequired
 
     client, store, folder, key, own, account = home
@@ -71,6 +78,8 @@ def test_google_that_does_not_answer_or_has_no_grant(home, monkeypatch):  # noqa
 
     down = fail(DriveTransientError("down"))
     assert down.status_code == 503 and "Google Drive did not answer" in down.text
+    refused = fail(DriveAccessError("no"))
+    assert refused.status_code == 403 and "Google Drive refused this" in refused.text
     assert fail(DriveGrantRequired("none")).headers["location"] == "/auth/drive-access?return=/account"
 
 
@@ -103,17 +112,37 @@ def test_share_leads_to_the_access_of_an_own_item_for_its_owner_only(home, place
         assert opened.status_code == 200 and note not in opened.text
 
 
-def test_a_link_into_somebodys_own_folder_says_whom_to_ask(home):  # noqa: F811
+def test_a_page_without_access_says_whom_to_ask_and_not_whose_folder_it_is(home):  # noqa: F811
     client, store, folder, key, own, account = home
     own.create(account, "author")
     folder.own_root, folder.shared = own.places(account).own, set()
     project = client.post("/api/v1/projects", headers=key, json={"title": "Salary", "place": "own"}).json()["id"]
     item = upload(client, key, "pay.html", DATA, project=project, title="Pay").json()["id"]
+    shared = upload(client, key, "pay.html", DATA, title="Pay", place="shared").json()["id"]
     client.cookies.clear()
     login(client, "viewer")
     for path in (f"/p/{project}", f"/a/{item}", f"/a/{item}/download"):
         refused = client.get(path)
-        assert (
-            refused.status_code == 403 and "somebody’s own folder" in refused.text and f'href="{path}"' in refused.text
-        )
-        assert "Pay" not in refused.text and "Salary" not in refused.text
+        assert refused.status_code == 403 and "Ask the person who sent the link" in refused.text
+        assert f'href="{path}"' in refused.text
+        assert "Pay" not in refused.text and "Salary" not in refused.text and "folder" not in refused.text
+    client.cookies.clear()
+    login(client, "denied")  # no access to the shared folder either: the same page
+    other = client.get(f"/a/{shared}")
+    assert other.status_code == 403 and other.text.replace(shared, "") == client.get(f"/a/{item}").text.replace(
+        item, ""
+    )
+
+
+def test_a_file_shared_alone_is_read_only_if_the_service_made_it(home):  # noqa: F811
+    client, store, folder, key, own, account = home
+    own.create(account, "author")
+    folder.own_root, folder.shared = own.places(account).own, set()
+    item = upload(client, key, "pay.html", DATA, title="Pay", place="own").json()["id"]
+    file_id = store.get_drive(item)[1].file_id
+    folder.shared.add(file_id)
+    client.cookies.clear()
+    login(client, "viewer")
+    assert client.get(f"/a/{item}/download").content == DATA
+    folder.entries[file_id]["appProperties"] = {}
+    assert client.get(f"/a/{item}/download").status_code == 403

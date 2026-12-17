@@ -554,12 +554,13 @@ or dismissing actions does not move the list; Escape returns focus to the
 trigger. Without the menu script the two actions remain in the row.
 **Share…** reuses the Share dialog, returns focus to the trigger and copies
 the existing link. Show whether sign-in is required. For a project or file of
-the own folder, its owner reads "This is in your folder: only people you let in
-with Google Drive can open it." instead, over **Manage access in Google Drive**,
+the own folder, its owner reads "This is in your folder. You set who can open it
+in Google Drive." instead, over **Manage access in Google Drive**,
 a 44 px row to the folder or the file there. The Share dialog of the viewer and
 of the project page says the same to the owner, and nothing to other people.
-Somebody who opens a link into an own folder without access gets **You do not
-have access**, whom to ask, and **Try again**, without any title.
+Somebody who opens a link that Google Drive does not open for them gets **You do
+not have access**, whom to ask, and **Try again**, without any title and without
+a word about whose folder it is.
 **Delete** on a file or project hides it immediately and uses the top-centred
 [Undo toast](#toast). Show the project name and number of files there, not in
 an extra confirmation. Keep independent deletions separate. If the project

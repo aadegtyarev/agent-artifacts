@@ -138,12 +138,9 @@
   };
   let kept = options.find((option) => option.getAttribute("aria-pressed") === "true")?.value;
   let last = 0;
-  form.addEventListener("submit", async (e) => {
-    const value = e.submitter?.value;
-    if (!value) return;
-    e.preventDefault();
-    const turn = ++last;
-    show(value);
+  let sending = Promise.resolve();
+  const send = async (value, turn) => {
+    if (turn !== last) return; // a later choice waits behind this one
     try {
       const response = await fetch(form.action, {
         method: "POST",
@@ -158,5 +155,14 @@
       show(kept);
       note.textContent = "Could not save the choice. Reload the page and try again.";
     }
+  };
+  form.addEventListener("submit", (e) => {
+    const value = e.submitter?.value;
+    if (!value) return;
+    e.preventDefault();
+    const turn = ++last;
+    show(value);
+    // One at a time: the server must get the choices in the order they were made.
+    sending = sending.then(() => send(value, turn));
   });
 })();

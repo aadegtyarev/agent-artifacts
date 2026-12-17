@@ -18,7 +18,7 @@ from .accounts import CLAIM_TTL, DEVICE_TTL, AccountFull, AgentNameUnavailable, 
 from .api import error
 from .config import Config
 from .credentials import browser_agent_name
-from .drive_storage import DriveError
+from .drive_storage import DriveAccessError, DriveError
 from .google_oidc import GoogleIdentity
 from .own_folder import OwnFolders, PlaceError, drive_link
 from .store import ID_RE, NAME_RE, Store, hash_key
@@ -28,7 +28,7 @@ from .workspace_drive import DriveGrantRequired
 
 DEVICE_COOKIE = "__Host-aa-account-device"
 _HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "same-origin"}
-_FORM_LIMIT = 1024
+_FORM_LIMIT = 4096
 _FOLDER_DONE = {
     "created": "Folder created. Choose where new files go.",
     "added": "Folder added. Choose where new files go.",
@@ -443,11 +443,17 @@ class AccountPages:
             else:
                 raise PlaceError("bad_request", "Choose what to do with the folder.")
         except PlaceError as exc:
+            if action == "create" and exc.code == "own_folder_exists":
+                return _redirect(done)  # the button was pressed twice, or on an old page
+            status = 400 if exc.code == "bad_request" else 409
             if as_json:
-                return error(409, exc.code, str(exc))
-            return await self._render_account(request, principal, status=409, folder_link=link, folder_note=str(exc))
+                return error(status, exc.code, str(exc))
+            return await self._render_account(request, principal, status=status, folder_link=link, folder_note=str(exc))
         except DriveGrantRequired:
             return _redirect("/auth/drive-access?return=/account")
+        except DriveAccessError:
+            note = "Google Drive refused this with your account."
+            return await self._render_account(request, principal, status=403, folder_link=link, folder_note=note)
         except DriveError:
             note = "Google Drive did not answer. Try again."
             return await self._render_account(request, principal, status=503, folder_link=link, folder_note=note)

@@ -46,7 +46,7 @@
       <button type="button" id="share-copy" class="btn pri">Copy link</button>
     </div>
     {% if company_only %}<p id="share-company" class="set-note">Only people who can sign in can open this link.</p>{% endif %}
-    {% if rows or access is not none %}<p id="share-own" class="set-note"{% if rows %} hidden{% endif %}>This is in your folder: only people you let in with Google Drive can open it.</p>
+    {% if rows or access is not none %}<p id="share-own" class="set-note"{% if rows %} hidden{% endif %}>This is in your folder. You set who can open it in Google Drive.</p>
     <a id="share-access" class="btn row" href="{{ access or '' }}" target="_blank" rel="noopener"{% if not access %} hidden{% endif %}><span>Manage access in Google Drive</span></a>{% endif %}
     <p id="share-note" class="set-note" role="status"></p>
     {%- if download %}

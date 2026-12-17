@@ -389,9 +389,10 @@ def message(status: int, text: str, *, csp: str = MESSAGE_CSP) -> HTMLResponse:
     return _page("message.html", csp, status, title=text)
 
 
-def own_folder_refused(path: str) -> HTMLResponse:
-    """For a link into somebody's own folder in Google Drive that this person may not open."""
-    return _page("own-folder-refused.html", JOIN_CSP, 403, title="You do not have access", path=path)
+def drive_refused(path: str) -> HTMLResponse:
+    """For what Google Drive does not open with this person's account. It is the same for the shared
+    folder and for somebody's own: a stranger must not learn which of them it is."""
+    return _page("drive-refused.html", JOIN_CSP, 403, title="You do not have access", path=path)
 
 
 def not_found() -> HTMLResponse:

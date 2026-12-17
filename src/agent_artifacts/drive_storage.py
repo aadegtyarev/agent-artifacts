@@ -382,7 +382,9 @@ class DriveStorage:
         data = self._metadata(file_id, control=control)
         caps, parents = data.get("capabilities"), data.get("parents")
         # Its owner may share one file of an own folder and not the folder around it.
-        alone = self.personal and reader and not edit and parents is None
+        props = data.get("appProperties")
+        made_here = isinstance(props, dict) and isinstance(props.get(_MARKER), str)
+        alone = self.personal and reader and not edit and parents is None and made_here
         if (
             data.get("id") != file_id
             or data.get("driveId") != drive_id

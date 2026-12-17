@@ -960,7 +960,7 @@ def create_app(
             try:
                 await run_in_threadpool(authorize_drive_project, p.id, subject, fresh=True)
             except DriveError as exc:
-                return drive_failure(request, exc, "project")
+                return drive_failure(request, exc)
             access_url = await run_in_threadpool(own_access, "project", p.id, subject)
         return pages.project_page(
             p,
@@ -972,7 +972,7 @@ def create_app(
             accounts=config.accounts,
         )
 
-    def drive_failure(request: Request, exc: DriveError, what: str = "file") -> Response:
+    def drive_failure(request: Request, exc: DriveError) -> Response:
         if delegated is not None and isinstance(exc, DriveGrantRequired):
             return RedirectResponse(
                 "/auth/drive-access?return=" + quote(request.url.path, safe="/"),
@@ -980,14 +980,7 @@ def create_app(
                 headers={"Cache-Control": "no-store"},
             )
         if delegated is not None and isinstance(exc, DriveAccessError):
-            item = request.path_params["id"]
-            root = store.drive_layout.root_of_project(item) if what == "project" else file_root(item)
-            if root is not None and destination is not None and root != destination.folder_id:
-                return pages.own_folder_refused(request.url.path)
-            return pages.message(
-                403,
-                f"Google Drive could not open this {what} with your account. Ask your administrator to check access.",
-            )
+            return pages.drive_refused(request.url.path)
         return _storage_unavailable()
 
     async def materialize(request: Request, a: Artifact, revision: DriveRevision):

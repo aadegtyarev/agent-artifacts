@@ -36,8 +36,8 @@
     <summary>{{ 'Change my folder' if places.own else 'Add my folder' }}{{ icon.chevron() }}</summary>
     {% if folder_note %}<p id="account-folder-note" class="field-note" role="alert">{{ folder_note }}</p>{% endif %}
     {% if not places.own %}
-    <p>Only you can open the files in it until you share the folder in Google Drive.</p>
     <form method="post" action="/account/places"><button type="submit" class="btn pri" name="action" value="create">Create a folder in my Drive</button></form>
+    <p>Only you can open the new folder until you share it in Google Drive.</p>
     {{ link_form('Or use a folder you have') }}
     {% elif own_folder_in_use %}
     <p>To change or stop using it, first move or delete the files and projects in it.</p>
