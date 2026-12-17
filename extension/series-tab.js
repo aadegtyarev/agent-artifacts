@@ -9,7 +9,7 @@ const S = { frames: [], urls: new Map(), agents: [], projects: [], busy: false, 
   published: null, limit: 0, shortcut: "Alt+Shift+S" };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-// Markup as nodes. Scripts in it never run, and every value in it goes through esc().
+// Markup as nodes. Scripts in it never run, and text from outside goes through esc().
 const nodes = html => new DOMParser().parseFromString(html, "text/html").body.childNodes;
 const { size } = Series;
 const count = n => `${n} ${n === 1 ? "frame" : "frames"}`;

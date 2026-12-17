@@ -1,16 +1,22 @@
 """Deleting for good, Google Drive included; never contacts Google."""
 
+import time
 from io import BytesIO
 
 import pytest
+from starlette.testclient import TestClient
 from test_drive_web import upload
-from test_workspace_drive import DATA, env, login  # noqa: F401 (env is a fixture)
+from test_workspace_drive import DATA, POLICY, RAW, ROOT, env, login  # noqa: F401 (env is a fixture)
 from test_workspace_web import MAIN
 
 from agent_artifacts.cli import main
+from agent_artifacts.config import Config, DriveFolderConfig
 from agent_artifacts.drive_erase import DriveErasures, erase
-from agent_artifacts.drive_storage import DriveAccessError, DriveCapacityError, DriveTransientError
+from agent_artifacts.drive_moves import DriveMoves
+from agent_artifacts.drive_project_moves import DriveProjectMoves
+from agent_artifacts.drive_storage import DriveAccessError, DriveCapacityError, DriveStorage, DriveTransientError
 from agent_artifacts.store import DriveRetentionBlocked
+from agent_artifacts.web import create_app
 from agent_artifacts.workspace_drive import DriveGrantRequired
 
 REPORT = "application/vnd.google-apps.document"
@@ -92,6 +98,39 @@ def test_only_the_services_own_object_in_its_own_place_is_erased(space, change):
     assert erasures.run_due() == 1 and folder.erased == [] and queue(store) == []
 
 
+@pytest.mark.parametrize(
+    ("kind", "change"),
+    [("report", "marker"), ("report", "type"), ("report", "moved"), ("folder", "marker"), ("folder", "moved")],
+)
+def test_a_document_or_folder_that_is_not_the_services_own_stays(space, kind, change):
+    client, store, folder, key, erasures, _, _ = space
+    project = client.post("/api/v1/projects", headers=key, json={"title": "Old"}).json()["id"]
+    item = upload(client, key, "a.txt", DATA, project=project).json()["id"]
+    file_id, home = drive_id(store, item), store.drive_layout.project_access(project)[0]
+    if kind == "report":
+        target = "doc"
+        tag = {"agentArtifactsReport": item}
+        folder.entries[target] = {"id": target, "mimeType": REPORT, "parents": [home], "appProperties": tag}
+        with store._conn(write=True) as db:
+            db.execute("INSERT INTO review_documents VALUES (?, ?, 1, 'doc', NULL)", (item, file_id))
+        client.delete(f"/api/v1/artifacts/{item}", headers=key)
+    else:  # its file goes first, or "not empty" would hide the result
+        target = home
+        client.delete(f"/api/v1/artifacts/{item}", headers=key)
+        assert erasures.run_due() == 1
+        assert client.delete(f"/api/v1/projects/{project}", headers=key).status_code == 204
+    entry = folder.entries[target]
+    if change == "marker":
+        entry["appProperties"] = {name: "z" * 22 for name in entry["appProperties"]}
+    elif change == "type":
+        entry["mimeType"] = "text/plain"
+    else:
+        folder.entries["elsewhere"] = {"id": "elsewhere", "mimeType": folder.entries[folder.root]["mimeType"]}
+        entry["parents"] = ["elsewhere"]
+    erasures.run_due()
+    assert target in folder.entries and target not in folder.erased + folder.trashed and queue(store) == []
+
+
 def test_a_deletion_waits_for_google_and_is_never_lost(space, monkeypatch):
     client, store, folder, key, erasures, now, _ = space
     project = client.post("/api/v1/projects", headers=key, json={"title": "Old"}).json()["id"]
@@ -108,6 +147,39 @@ def test_a_deletion_waits_for_google_and_is_never_lost(space, monkeypatch):
         assert erasures.run_due() == 0  # not due again yet
         now[0] += 120
     assert erasures.run_due() == 2 and folder.erased == [file_id] and queue(store) == []
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_the_running_app_works_through_the_queue_and_the_moves_itself(env, tmp_path, monkeypatch, paused):  # noqa: F811
+    client, store, folder, keys, *_ = env
+    key = keys["author"]
+    login(client, "author")
+    item, other = (upload(client, key, f"{n}.txt", DATA).json()["id"] for n in "ab")
+    file_id = drive_id(store, item)
+    assert client.delete(f"/api/v1/artifacts/{item}", headers=key).status_code == 204
+    settled = []
+    monkeypatch.setattr(DriveMoves, "settle_due", lambda self, *args: settled.append("files"))
+    monkeypatch.setattr(DriveProjectMoves, "settle_due", lambda self: settled.append("projects"))
+    monkeypatch.setattr("agent_artifacts.web._ERASE_INTERVAL_SECONDS", 0.01)
+    monkeypatch.setattr("agent_artifacts.web._SETTLE_INTERVAL_SECONDS", 0.01)
+    config = Config(
+        tmp_path,
+        MAIN,
+        raw_url=RAW,
+        workspace=POLICY,
+        accounts=True,
+        drive=DriveFolderConfig(ROOT, "my-drive"),
+        drive_read_only=paused,
+    )
+    with TestClient(create_app(config, store), base_url=MAIN) as web:
+        deadline = time.monotonic() + (1 if paused else 10)
+        while time.monotonic() < deadline and not (folder.erased and {"files", "projects"} <= set(settled)):
+            time.sleep(0.01)
+        assert (folder.erased, set(settled)) == (([], set()) if paused else ([file_id], {"files", "projects"}))
+        if paused:
+            refused = web.delete(f"/api/v1/artifacts/{other}", headers=key)
+            assert refused.status_code == 503 and refused.json()["error"] == "drive_read_only"
+            assert store.get(other) is not None
 
 
 def in_account(client, kind, target, **more):
@@ -327,6 +399,28 @@ def test_nothing_is_erased_when_a_persons_own_folder_is_gone(space):
         assert erasures.run_due() == 0 and len(queue(store)) == 1
         now[0] += 90_000
     assert erasures.run_due() == 1 and folder.erased == folder.trashed == queue(store) == []
+
+
+@pytest.mark.parametrize("refused", ["the shared folder", "the object"])
+def test_a_refusal_by_google_is_not_a_finished_erasure(space, monkeypatch, refused):
+    client, store, folder, key, erasures, now, _ = space
+    item = upload(client, key, "a.txt", DATA).json()["id"]
+    client.delete(f"/api/v1/artifacts/{item}", headers=key)
+
+    def refuse(*args, **kwargs):
+        error = DriveAccessError("no")
+        error.status = 404 if refused == "the shared folder" else 403
+        raise error
+
+    with monkeypatch.context() as patch:
+        if refused == "the object":
+            patch.setattr("agent_artifacts.drive_erase._get", refuse)
+        else:
+            patch.setattr(DriveStorage, "validate_folder", refuse)
+        for _ in range(9):  # more than the passes that make a person's own folder count as gone
+            assert erasures.run_due() == 0 and len(queue(store)) == 1
+            now[0] += 90_000
+    assert erasures.run_due() == 1 and len(folder.erased) == 1 and queue(store) == []
 
 
 def test_failures_do_not_count_as_looking_for_an_unconfirmed_document(space):

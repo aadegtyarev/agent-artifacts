@@ -30,7 +30,7 @@ from agent_artifacts.workspace_auth import (
     SESSION_TTL,
     WorkspaceAuthStore,
 )
-from agent_artifacts.workspace_drive import DriveGrantRequired, refresh_access
+from agent_artifacts.workspace_drive import DriveGrantRequired, WorkspaceDrive, refresh_access
 
 POLICY = WorkspaceConfig("workspace-client", "synthetic-client-secret", "company.example")
 ROOT = "configured-test-folder"
@@ -767,6 +767,24 @@ def test_grants_are_private_and_policy_bound(tmp_path):
         grants.get(subject)
     grants.put(subject, REFRESH["author"])
     assert not file.is_symlink() and symlink.read_text() == REFRESH["viewer"]
+
+
+@pytest.mark.parametrize("given_meanwhile", [False, True])
+def test_a_refused_grant_is_forgotten_unless_the_person_gave_a_new_one_meanwhile(
+    tmp_path, monkeypatch, given_meanwhile
+):
+    grants = WorkspaceDriveGrants(tmp_path, POLICY)
+    grants.put("author", REFRESH["author"])
+    drive = WorkspaceDrive(POLICY, grants, folder_id=ROOT, folder_kind="my-drive", max_bytes=1000)
+
+    def refused(workspace, refresh, *, timeout):
+        if given_meanwhile:
+            grants.put("author", REFRESH["viewer"])
+        raise DriveGrantRequired("revoked")
+
+    monkeypatch.setattr("agent_artifacts.workspace_drive.refresh_access", refused)
+    assert drive.still_allowed("author") is False
+    assert grants.get("author") == (REFRESH["viewer"] if given_meanwhile else None)
 
 
 @pytest.mark.parametrize(

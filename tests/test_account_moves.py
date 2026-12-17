@@ -79,10 +79,25 @@ def test_only_the_person_from_this_page_moves_their_own(moves):  # noqa: F811
     client.cookies.clear()
     login(client, "viewer")
     assert send(client, **fields).status_code == 404
+    loose = upload(client, key, "b.txt", DATA).json()["id"]  # somebody else's file outside a project
+    assert send(client, kind="file", target=loose, place="own").status_code == 404
     assert "Moved" not in client.get(f"/account?moved=project&item={item}&people=1").text
     client.cookies.clear()
     assert send(client, **fields).status_code in (303, 401)  # signed out
-    assert where(client, key) == {file: "shared"}
+    assert where(client, key) == {file: "shared", loose: "shared"}
+
+
+def test_what_is_in_the_archive_is_not_moved(moves):  # noqa: F811
+    client, store, folder, key, root = moves
+    item = project(client, key)
+    upload(client, key, "a.txt", DATA, project=item)
+    loose = upload(client, key, "b.txt", DATA).json()["id"]
+    for kind, target in (("projects", item), ("artifacts", loose)):
+        assert client.patch(f"/api/v1/{kind}/{target}", headers=key, json={"archived": True}).status_code == 200
+    before = store.drive_layout.root_of_project(item), store.drive_layout.root_of_file(loose)
+    for kind, target in (("project", item), ("file", loose)):
+        assert send(client, kind=kind, target=target, place="own").status_code == 404
+    assert (store.drive_layout.root_of_project(item), store.drive_layout.root_of_file(loose)) == before
 
 
 def test_what_went_wrong_is_said_on_the_page(moves):  # noqa: F811

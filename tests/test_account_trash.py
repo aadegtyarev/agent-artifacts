@@ -146,6 +146,14 @@ def test_a_file_goes_to_the_archive_and_back(account):
     assert "Archived ·" not in browser.get(sent.headers["location"]).text
 
 
+def test_a_file_in_a_project_comes_back_with_no_lifetime(account):
+    browser, _, store, _ = account
+    item = put(store, project=store.add_project("owner", "Plan").id)
+    for action in ("archive", "restore"):
+        assert put_away(browser, action, "file", item.id).status_code == 200
+    assert store.get(item.id).expires_at is None
+
+
 def test_the_archive_lists_projects_first_and_the_newest_first(account):
     browser, _, store, headers = account
     now = [store.clock()]
@@ -182,3 +190,12 @@ def test_only_the_accounts_own_items(account, tmp_path):
         assert put_away(browser, action, "file", item.id).status_code == 404
         assert put_away(browser, action, "file", "nonsense").status_code == 404
     assert "sample.md" not in browser.get(f"/account?archived=file&item={item.id}").text
+
+
+@pytest.mark.parametrize("action", ["archive", "restore", "delete"])
+def test_another_accounts_project_is_not_found(account, action):
+    browser, _, store, _ = account
+    claim(store, "stranger")
+    project = store.add_project("stranger", "Theirs")
+    assert put_away(browser, action, "project", project.id).status_code == 404
+    assert store.public_project(project.id)[0].archived_at is None

@@ -1152,7 +1152,7 @@ def test_a_tap_on_an_empty_spot_lets_go_only_when_it_places_nothing():
     comments = (static / "comments.js").read_text()
     blank = comments[comments.index("function blank() {") :]
     blank = blank[: blank.index("\n  }\n")]
-    assert "if (!panelOpen() || placing() || !S.sel || keeps()) return;" in blank and "toast" not in blank
+    assert "if (!panelOpen() || placing() || sending || !S.sel || keeps()) return;" in blank and "toast" not in blank
     keeps = comments[comments.index("function keeps() {") :]
     assert "fields.reply.value.trim() ||" in keeps[: keeps.index("\n  }\n")]
 

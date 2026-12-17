@@ -394,3 +394,41 @@ test('Undo of a finished review returns to its comment, or stays with a reply ty
     assert.equal(context.S.sel, expected);
   }
 });
+
+test('a comment in the archive offers no reply, edit, delete, undo or accept', () => {
+  const node = (tag, cls = '', text = '') => ({ tag, cls, text, children: [], dataset: {}, classList: { add() {} }, setAttribute() {},
+    append(...kids) { this.children.push(...kids); } });
+  const labels = out => [out].flat(Infinity).flatMap(n => n && typeof n === 'object' ? [n.text, ...labels(n.children)] : []).filter(Boolean);
+  const shown = archived => {
+    const c = { n: 1, text: 'Why?', author: 'Ann', replies: [], created_at: 'now', agent: null };
+    const dec = { kind: 'approve' }, reply = { id: 'd1', text: 'Soon', updated_at: 'now' };
+    let withDecision = true;
+    const it = { key: 'c1', c, pend: false, draft: false };
+    const context = { archived, replyFor: null, S: { edit: null, pos: 'm', sel: 'c1', reviewState: null }, sheet: { dataset: {} }, desk: { matches: true },
+      el: node, button: (label, _, cls) => node('button', cls, label), mark: () => node('i'), icon: () => node('i'),
+      pinMarks: { historyText: () => '' }, lost: () => false, page: {}, where: () => 'p', when: () => 'now', miniPin: () => node('i'),
+      publishedText: text => node('div', 'text', text), decisionOn: () => withDecision ? dec : null, repliesOn: () => [reply],
+      model: { proposalCanApprove: () => false, earlierAccept: () => null, initial: () => 'A' },
+      draftVersionNote: () => null, lostClass: () => '', lostText: () => '', editor: () => [], startEdit() {}, deleteDraft() {},
+      undoDecision() {}, decide() {}, itemOf: () => it, inOrder: () => [it], go() {}, step() {}, foldButton: () => node('b'),
+      replyPill: () => node('div', 'pill reply-editor', 'Reply field'), finishBar: () => node('div'), finishPending: () => false, reviewCount: () => 0,
+      acceptAllShown: () => true, acceptable: () => [1, 2], acceptAll() {}, views: {} };
+    vm.createContext(context);
+    vm.runInContext(part('  function acceptAllButton(', '\n  }\n') + '\n  }\n' + part('  function draftMsg(', '  function editor(')
+      + part('  function thread(', '  function replyPill(')
+      + 'Object.assign(views, {' + source.slice(source.indexOf('    item() {'), source.indexOf('\n    },\n', source.indexOf('    item() {')) + 7) + '});', context);
+    const thread = labels(context.thread(it)); withDecision = false; it.pend = true;
+    const accepting = labels(context.thread(it));
+    const draft = labels(context.draftMsg({ d: { id: 'd2', updated_at: 'now' }, text: 'Mine' }));
+    const [, footer] = context.views.item();
+    return { thread, accepting, draft, footer: labels(footer), all: context.acceptAllButton() };
+  };
+  const open = shown(false), away = shown(true);
+  assert.ok(open.thread.includes('Undo') && open.thread.includes('Edit') && open.accepting.includes('✓ Accept'));
+  assert.deepEqual(open.draft, ['Your draft', 'now', 'Mine', 'Edit', 'Delete']);
+  assert.deepEqual([open.footer, away.footer], [['Reply field'], []]);
+  assert.ok(open.all && !away.all);
+  for (const label of ['Undo', 'Edit', 'Delete', '✓ Accept']) {
+    assert.ok(!away.thread.includes(label) && !away.accepting.includes(label) && !away.draft.includes(label), label);
+  }
+});

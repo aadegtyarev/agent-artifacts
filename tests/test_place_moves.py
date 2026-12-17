@@ -1,6 +1,7 @@
 """Moving projects and files between the shared folder and a person's own one; never contacts Google."""
 
 import time
+import types
 
 import pytest
 import requests
@@ -481,3 +482,60 @@ def test_what_was_deleted_is_erased_where_the_project_is(moves):
     assert erasures.run_due() == 1 and folder.erased == ids[:2]
     assert client.delete(f"/api/v1/projects/{item}", headers=key).status_code == 204
     assert erasures.run_due() == 2 and folder.erased == ids
+
+
+@pytest.mark.parametrize("busy", ["project rename", "file rename", "review operation"])
+def test_a_project_is_not_moved_while_something_in_it_is_unfinished(moves, busy):
+    client, store, folder, key, root = moves
+    item = project(client, key)
+    file = upload(client, key, "a.txt", DATA, project=item).json()["id"]
+    home_id, file_id = store.drive_layout.project_access(item)[0], drive_id(store, file)
+    with store._conn(write=True) as db:
+        if busy == "project rename":
+            db.execute(
+                "INSERT INTO drive_project_renames VALUES (?, 'op', ?, ?, 'Plan', 'New', 'Plan', 'New', 'new', 1)",
+                (item, ROOT, home_id),
+            )
+        elif busy == "file rename":
+            db.execute(
+                "INSERT INTO drive_renames VALUES "
+                "(?, 'op', ?, '1', ?, 'file', 'a', 'b', 'a.txt', 'b.txt', 'b.txt', 'b.txt', 1)",
+                (file, file_id, home_id),
+            )
+        else:
+            db.execute("INSERT INTO review_documents VALUES (?, ?, 1, NULL, NULL)", (file, file_id))
+            db.execute(
+                "INSERT INTO review_operations (artifact_id, operation_key, kind, payload_hash, requested_at) "
+                "VALUES (?, 'k', 'round', 'h', 1)",
+                (file,),
+            )
+    refused = put(client, key, "project", item, "own")
+    assert refused.status_code == 409 and refused.json()["error"] == "storage_conflict"
+    with store._conn() as db:
+        assert db.execute("SELECT count(*) FROM drive_project_moves").fetchone() == (0,)
+    assert store.drive_layout.root_of_project(item) != root
+
+
+def test_a_colleague_who_read_a_project_just_before_it_moved_is_refused_after(moves):
+    client, store, folder, key, root = moves
+    item = project(client, key)
+    upload(client, key, "a.txt", DATA, project=item)
+    assert status_for(client, "viewer", f"/p/{item}/summary") == [200]
+    assert put(client, key, "project", item, "own").status_code == 200
+    assert status_for(client, "viewer", f"/p/{item}/summary") == [403]
+
+
+def test_a_remembered_permission_ends_after_a_minute(moves, monkeypatch):
+    client, store, folder, key, root = moves
+    item = project(client, key, place="own")
+    upload(client, key, "a.txt", DATA, project=item)
+    folder.shared = {store.drive_layout.project_access(item)[0]}
+    path = f"/p/{item}/summary"
+    assert status_for(client, "viewer", path) == [200]
+    folder.shared = set()  # Google no longer lets the person in
+    offset = [0.0]
+    real = time.monotonic
+    monkeypatch.setattr("agent_artifacts.web.time", types.SimpleNamespace(monotonic=lambda: real() + offset[0]))
+    assert status_for(client, "viewer", path) == [200]  # still remembered
+    offset[0] = 61
+    assert status_for(client, "viewer", path) == [403]

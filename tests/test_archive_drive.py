@@ -34,6 +34,16 @@ def test_in_google_drive_nothing_moves(home):  # noqa: F811
     assert {who: opens(client, who, *links) for who in seen} == seen
 
 
+def test_a_drive_file_comes_back_from_the_archive_with_no_lifetime(env):  # noqa: F811
+    client, _, _, keys, *_ = env
+    login(client, "author")
+    item = client.post("/api/v1/artifacts", headers=keys["author"], files={"file": ("a.txt", DATA)}).json()["id"]
+    for archived in (True, False):
+        done = client.patch(f"/api/v1/artifacts/{item}", headers=keys["author"], json={"archived": archived})
+        assert done.status_code == 200
+    assert done.json()["expires_at"] is None
+
+
 def test_the_page_names_the_project_only_to_those_who_can_open_it(env):  # noqa: F811
     client, store, _, keys, *_, disk = env
     login(client, "author")

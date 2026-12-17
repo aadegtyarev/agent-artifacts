@@ -8,7 +8,7 @@ const FULL = !!api.runtime.getBrowserInfo; // Firefox only: Chrome has no whole-
 const S = { view: "loading", mode: "visible", agents: [], projects: [], sent: null, busy: false, frames: [] };
 const app = document.getElementById("app");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-// Markup as nodes. Scripts in it never run, and every value in it goes through esc().
+// Markup as nodes. Scripts in it never run, and text from outside goes through esc().
 const nodes = html => new DOMParser().parseFromString(html, "text/html").body.childNodes;
 const host = u => { try { return new URL(u).host; } catch { return ""; } };
 const frames = n => `${n} ${n === 1 ? "frame" : "frames"}`;
