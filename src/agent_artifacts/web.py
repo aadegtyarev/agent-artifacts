@@ -1085,7 +1085,7 @@ def create_app(
         project = None
         if a.project:
             project = await run_in_threadpool(store.public_project, a.project)
-        with_project = project is not None and project[0].archived_at is not None
+        goes_with_project = project is not None and project[0].archived_at is not None
         if project is not None and delegated is not None:
             # The header lists the project's files. Access to this one, or a
             # file from before Drive, is not access to their titles.
@@ -1122,8 +1122,8 @@ def create_app(
             ),
             access_url=access_url,
             accounts=config.accounts,
-            with_project=with_project,
-            restore=a.archived_at is not None and not with_project and await restores(request, "file", a.id),
+            with_project=goes_with_project and project is not None,
+            restore=a.archived_at is not None and not goes_with_project and await restores(request, "file", a.id),
         )
 
     async def restores(request: Request, kind: str, item: str) -> bool:
