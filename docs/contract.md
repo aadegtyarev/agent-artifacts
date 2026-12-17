@@ -204,7 +204,7 @@ not erase, everything goes to its trash.
 
 - Only what the service itself put there is erased. A file that somebody moved
   out of the service's folders stays, and so does a project folder that still
-  holds anything else.
+  holds anything else outside the trash.
 - `403 drive_account_required`: the agent is not linked to an account with
   Google. `503 drive_read_only`: writes to Drive are paused. `409
   storage_conflict`: a file is being uploaded or moved into the project.
