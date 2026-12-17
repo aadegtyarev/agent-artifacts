@@ -109,11 +109,23 @@ def test_ask_makes_the_agent_ask_once_and_remember(home):
 def test_a_lost_answer_leads_to_the_same_folder(home, monkeypatch):
     client, store, folder, key, own, account = home
     folder.lose_folder_response = True
-    with pytest.raises(DriveTransientError):
-        own.create(account, "author")
-    assert own.places(account) == Places() and folder.folder_posts == 1
     made = own.create(account, "author")
     assert made.own in folder.entries and folder.folder_posts == 1
+
+
+def test_a_creation_that_stopped_half_way_goes_on_with_the_same_folder(home, monkeypatch):
+    client, store, folder, key, own, account = home
+    make = own._make
+
+    def stop(drive, folder_id):
+        make(drive, folder_id)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(own, "_make", stop)
+    with pytest.raises(KeyboardInterrupt):
+        own.create(account, "author")
+    assert own.places(account) == Places()
+    assert own.create(account, "author").own in folder.entries and folder.folder_posts == 1
     with pytest.raises(PlaceError, match="already have"):
         own.create(account, "author")
 
@@ -215,3 +227,65 @@ def test_no_folder_is_taken_while_google_does_not_answer(home, monkeypatch):
     with pytest.raises(DriveTransientError):
         own.use(account, "author", "folder-of-mine")
     assert own.places(account) == Places()
+
+
+def test_a_folder_given_up_during_an_upload_gets_nothing(home, monkeypatch):
+    """The root was read, then the person stopped using the folder, at each step of the first upload."""
+    client, store, folder, key, own, account = home
+    layout = store.drive_layout
+    for step in ("folder", "reserve_name"):
+        mine = add(folder, "folder-of-mine-" + step)
+        own.use(account, "author", mine)
+        folder.own_root = mine
+        with monkeypatch.context() as patch:
+            real = getattr(layout, step)
+
+            def given_up(*args, real=real, **kwargs):
+                own.forget(account)
+                return real(*args, **kwargs)
+
+            patch.setattr(layout, step, given_up)
+            refused = upload(client, key, "a.txt", DATA, place="own")
+        assert refused.status_code == 409 and refused.json()["error"] == "storage_conflict"
+        assert store.list("agent-author") == [] and folder.blob_posts == 0
+    with store._conn() as db:
+        assert db.execute("SELECT COUNT(*) FROM drive_folders").fetchone() == (0,)
+    client.app.state.erasures.run_due()
+    made = [e for e in folder.entries.values() if e.get("name") == "Без проекта"]
+    assert len(made) == 1 and folder.trashed == [made[0]["id"]]  # the empty folder the second upload had made
+
+
+def test_a_project_is_not_added_to_a_folder_given_up_just_before(home, monkeypatch):
+    client, store, folder, key, own, account = home
+    own.use(account, "author", add(folder, "folder-of-mine"))
+    add_project = store.add_project
+
+    def given_up(*args, **kwargs):
+        own.forget(account)
+        return add_project(*args, **kwargs)
+
+    monkeypatch.setattr(store, "add_project", given_up)
+    refused = client.post("/api/v1/projects", headers=key, json={"title": "P", "place": "own"})
+    assert refused.status_code == 409 and refused.json()["error"] == "storage_conflict"
+    assert client.get("/api/v1/projects", headers=key).json() == []
+
+
+def test_a_folder_chosen_while_another_is_being_made_wins(home, monkeypatch):
+    client, store, folder, key, own, account = home
+    mine, make = add(folder, "folder-of-mine"), own._make
+
+    def meanwhile(drive, folder_id):
+        own.use(account, "author", mine)
+        return make(drive, folder_id)
+
+    monkeypatch.setattr(own, "_make", meanwhile)
+    with pytest.raises(PlaceError, match="at the same time"):
+        own.create(account, "author")
+    assert own.places(account) == Places("shared", mine)
+
+
+def test_an_agent_without_an_account_is_told_where_places_are_set(home):
+    client, store, *_ = home
+    stray = {"Authorization": "Bearer " + store.add_agent("stray")}
+    refused = client.patch("/api/v1/me", headers=stray, json={"default_place": "own"})
+    assert refused.status_code == 409 and refused.json()["account_url"].endswith("/account")

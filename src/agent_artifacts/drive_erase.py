@@ -178,6 +178,15 @@ def forget_project(db: sqlite3.Connection, project: str, subject: str, now: floa
     db.execute("DELETE FROM drive_folders WHERE scope = ?", (scope,))
 
 
+def give_up_folders(db: sqlite3.Connection, root: str, subject: str, now: float) -> None:
+    """Queue the service's empty folders under a root that a person stops using."""
+    for scope, folder, ready in db.execute(
+        "SELECT scope, folder_id, ready FROM drive_folders WHERE root_id = ?", (root,)
+    ).fetchall():
+        _queue(db, "folder", folder, scope, folder, root, subject, now if ready else now + _UPLOAD_SECONDS)
+    db.execute("DELETE FROM drive_folders WHERE root_id = ?", (root,))
+
+
 def collect_due(db: sqlite3.Connection, now: float) -> None:
     """Take the Drive side of account deletions whose Undo time has passed."""
     for artifact, project, subject in db.execute(

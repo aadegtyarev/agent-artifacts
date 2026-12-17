@@ -357,8 +357,12 @@ Drive, as for the shared folder, and it asks Google each time.
   also takes an agent's record of the person's answer. Only the person adds,
   changes or removes the folder, in the account, the latter two while nothing of
   the service is in it.
-- With `ask`, a new file or project without a `place` is refused, for the agent
-  to ask the person first.
+- With `ask`, a new project or a new file outside a project is refused without a
+  `place`, for the agent to ask the person first.
+- A person who stops using their folder keeps it in Google Drive, with the
+  service's empty folders in it in the trash; the default is `shared` again. A
+  file or project that was on its way there at that moment is refused with `409
+  storage_conflict`.
 
 | Case | Answer |
 | --- | --- |

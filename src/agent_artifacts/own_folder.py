@@ -12,7 +12,17 @@ from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 
-from .drive_storage import _API, _FIELDS, _FOLDER, _FOLDER_MARKER, DriveAccessError, DriveStorage, _segment
+from .drive_erase import give_up_folders
+from .drive_storage import (
+    _API,
+    _FIELDS,
+    _FOLDER,
+    _FOLDER_MARKER,
+    DriveAccessError,
+    DriveError,
+    DriveStorage,
+    _segment,
+)
 
 SCHEMA = """
 CREATE TABLE account_places (
@@ -59,11 +69,12 @@ class OwnFolders:
         open_drive: Callable[..., AbstractContextManager[DriveStorage]],
         shared_root: str,
         pin_shared: Callable[[str], None],
+        clock: Callable[[], float],
     ) -> None:
         """``pin_shared`` records the shared folder of the configuration, if that has not happened
         yet, before the first folder the service makes or takes."""
         self._conn, self._open, self._shared = connect, open_drive, shared_root
-        self._pin_shared = pin_shared
+        self._pin_shared, self._clock = pin_shared, clock
 
     # Reading
 
@@ -134,22 +145,34 @@ class OwnFolders:
                 raise PlaceError("own_folder_exists", "You already have a folder here.")
             data = self._look(drive, folder)
             if data is None:
-                response = drive._request(
-                    "POST",
-                    _API,
-                    params={"supportsAllDrives": "true", "fields": _OWNER_FIELDS},
-                    json={"id": folder, "name": NAME, "mimeType": _FOLDER},
-                )
                 try:
-                    data = drive._json(response)
-                finally:
-                    response.close()
+                    data = self._make(drive, folder)
+                except DriveError:
+                    # A lost answer, or the same request made twice at once.
+                    data = self._look(drive, folder)
+                    if data is None:
+                        raise
             self._check(drive, data, folder)
             with self._conn(write=True) as db:
-                db.execute(
+                kept = db.execute(
                     "UPDATE account_places SET ready = 1 WHERE account_id = ? AND root_id = ?", (account_id, folder)
-                )
+                ).rowcount
+            if not kept:
+                raise PlaceError("own_folder_exists", "Your folder was changed at the same time.")
         return self.places(account_id)
+
+    @staticmethod
+    def _make(drive: DriveStorage, folder: str) -> dict:
+        response = drive._request(
+            "POST",
+            _API,
+            params={"supportsAllDrives": "true", "fields": _OWNER_FIELDS},
+            json={"id": folder, "name": NAME, "mimeType": _FOLDER},
+        )
+        try:
+            return drive._json(response)
+        finally:
+            response.close()
 
     def use(self, account_id: str, subject: str, link: str) -> bool:
         """A folder the person has. Returns whether other people can open it already."""
@@ -192,7 +215,8 @@ class OwnFolders:
             (root,),
         ).fetchone():
             raise PlaceError("own_folder_in_use", "Move or delete what is in your folder first.")
-        db.execute("DELETE FROM drive_folders WHERE root_id = ?", (root,))
+        (subject,) = db.execute("SELECT google_subject FROM human_accounts WHERE id = ?", (account_id,)).fetchone()
+        give_up_folders(db, root, subject, self._clock())
         db.execute("DELETE FROM account_places WHERE account_id = ?", (account_id,))
 
     # Checking
@@ -203,7 +227,7 @@ class OwnFolders:
                 "GET", f"{_API}/{_segment(folder)}", params={"supportsAllDrives": "true", "fields": fields}
             )
         except DriveAccessError as exc:
-            if exc.status == 404:
+            if exc.status in (403, 404):
                 return None
             raise
         try:
