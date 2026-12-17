@@ -55,6 +55,7 @@ from .api import (
     require_agent,
     user_json,
 )
+from .archive import READ_ONLY, ArchiveError
 from .comments import _workspace_author, comment_routes, one_line
 from .config import Config, normal_host
 from .credentials import hash_key
@@ -89,6 +90,7 @@ from .store import (
     DriveConflict,
     DriveRetentionBlocked,
     NameTaken,
+    NoSuchItem,
     NoSuchProject,
     Project,
     QuotaExceeded,
@@ -188,6 +190,8 @@ def create_app(
             body["version_url"] = f"{config.public_url}/a/{a.id}/versions/{a.version_id}"
         if a.owner != agent:
             body["agent"] = a.owner  # a peer's file, listed because it is the same account's
+        if a.archived_at is not None:
+            body["archived_at"] = iso(a.archived_at)
         return body
 
     def project_json(p: Project, agent: str) -> dict:
@@ -201,7 +205,27 @@ def create_app(
         }
         if p.owner != agent:
             body["agent"] = p.owner
+        if p.archived_files:
+            body["archived_files"] = p.archived_files
+        if p.archived_at is not None:
+            body["archived_at"] = iso(p.archived_at)
         return body
+
+    async def set_archived(kind: str, item_id: str, owner: str, data: dict) -> None:
+        """Into the archive or out of it, as ``data`` says; a refusal as an API error."""
+        if len(data) != 1 or type(data["archived"]) is not bool:
+            raise ApiError(400, "bad_request", "Send archived on its own, true or false.")
+        change = store.archive.put if data["archived"] else store.archive.restore
+        try:
+            found = await run_in_threadpool(change, kind, item_id, owner=owner)
+        except ArchiveError as exc:
+            raise ApiError(409, exc.code, exc.message) from None
+        if not found:
+            raise ApiError(404, "not_found", f"no such {kind}")
+
+    async def require_active(kind: str, item_id: str) -> None:
+        if await run_in_threadpool(store.archive.holds, kind, item_id):
+            raise ApiError(409, "archived", READ_ONLY)
 
     def pin_shared(subject: str) -> None:
         assert delegated is not None and destination is not None
@@ -455,6 +479,7 @@ def create_app(
             if project is not None:
                 # A file lives with its project's owner; across agents of one account that is the peer.
                 project_owner = await item_owner(store, agent, "project", project)
+                await require_active("project", project)
                 if artifact_id is None:
                     owner = project_owner
                 elif project_owner != owner:
@@ -525,7 +550,8 @@ def create_app(
                 extra = {"used_bytes": e.used, "quota_bytes": e.quota}
                 if owner == agent:
                     text = (
-                        f"your files {full}; delete files you no longer need (GET /api/v1/artifacts lists them; "
+                        f"your files {full}; delete files you no longer need (GET /api/v1/artifacts lists them, "
+                        "with ?archived=true those in the archive, which take space too; "
                         "those with `agent` are another agent's and free nothing here)"
                     )
                 else:
@@ -592,7 +618,8 @@ def create_app(
                 use_drive=drive is not None or delegated is not None,
                 idempotency_key=idempotency_key,
             )
-        found = await run_in_threadpool(store.list_for_account, agent)  # counts comments too
+        # Counts comments too.
+        found = await run_in_threadpool(store.list_for_account, agent, archived=_archived_only(request))
         return JSONResponse(await run_in_threadpool(with_places, "file", [as_json(a, agent) for a in found]))
 
     async def me(request: Request) -> Response:
@@ -661,7 +688,14 @@ def create_app(
             except DriveRetentionBlocked:
                 return cannot_erase()
         elif request.method == "PATCH":
-            data = await json_body(request, {"title", "project", "section", "order", "place"})
+            data = await json_body(request, {"title", "project", "section", "order", "place", "archived"})
+            if "archived" in data:
+                await set_archived("artifact", artifact_id, owner, data)
+                changed = await run_in_threadpool(store.get, artifact_id, owner=owner)
+                if changed is None:
+                    return error(404, "not_found", "no such artifact")
+                return JSONResponse(await placed("file", as_json(changed, agent)))
+            await require_active("artifact", artifact_id)
             changes = {}
             if "place" in data:
                 changes["place"] = _place(data["place"])
@@ -679,6 +713,7 @@ def create_app(
                 target = await item_owner(store, agent, "project", changes["project"])
                 if target != owner:
                     return error(409, "project_owner_mismatch", "a file can only move into a project of its own owner")
+                await require_active("project", changes["project"])
             if "order" in data:
                 changes["order"] = _sort_order(data["order"])
             try:
@@ -832,7 +867,7 @@ def create_app(
             except DriveConflict:
                 return error(409, "storage_conflict", "Your own folder was changed at the same time. Try again.")
             return JSONResponse(await placed("project", project_json(made, agent)), status_code=201)
-        found = await run_in_threadpool(store.projects_for_account, agent)
+        found = await run_in_threadpool(store.projects_for_account, agent, archived=_archived_only(request))
         return JSONResponse(await run_in_threadpool(with_places, "project", [project_json(p, agent) for p in found]))
 
     def project_reviews(project_id: str, owner: str) -> dict[str, dict[str, str]]:
@@ -898,7 +933,14 @@ def create_app(
             except DriveRetentionBlocked:
                 return cannot_erase()
         elif request.method == "PATCH":
-            data = await json_body(request, {"title", "place"})
+            data = await json_body(request, {"title", "place", "archived"})
+            if "archived" in data:
+                await set_archived("project", project_id, owner, data)
+                changed = await run_in_threadpool(store.project, project_id, owner=owner)
+                if changed is None:
+                    return error(404, "not_found", "no such project")
+                return JSONResponse(await placed("project", project_json(changed[0], agent)))
+            await require_active("project", project_id)
             if len(data) != 1:
                 raise ApiError(400, "bad_request", "Send a title or a place, one at a time.")
             if "place" in data:
@@ -1437,6 +1479,7 @@ def create_app(
             )
         )
     middleware.append(Middleware(_RawOrigin, host=urlsplit(config.raw_url).hostname, app_there=raw_origin))
+    middleware.append(Middleware(_ArchiveReadOnly, store=store))  # last: who asks is checked before it
 
     app = Starlette(
         routes=[
@@ -1507,6 +1550,14 @@ def _place(v: object) -> str:
     if v not in (SHARED, OWN):
         raise ApiError(400, "bad_request", "place is shared or own")
     return v
+
+
+def _archived_only(request: Request) -> bool:
+    """Whether a list is asked for what is in the archive, instead of the rest."""
+    value = request.query_params.get("archived", "false")
+    if value not in ("true", "false"):
+        raise ApiError(400, "bad_request", "archived is true or false")
+    return value == "true"
 
 
 def _title(v: object, field: str = "title") -> str:
@@ -1818,6 +1869,46 @@ class _CommonHeaders:
             await send(message)
 
         await self.app(scope, receive, send_with_headers if scope["type"] == "http" else send)
+
+
+class _ArchiveReadOnly:
+    """Refuse every write to a file or a project in the archive, a new route's too.
+
+    Let through: deletion, PATCH of the item itself (its handler looks at what is asked), the record
+    of a finished review, which is a document beside the file, and taking back a review not sent yet.
+    """
+
+    _ITEM = re.compile(rf"/(?P<api>api/v1/)?(?P<kind>artifacts|projects|a|p)/(?P<id>{ID_RE})(?P<rest>/.*)?")
+    _LET_THROUGH = re.compile(r"/review-report/.*|/review/finish/.*")
+
+    def __init__(self, app, store: Store) -> None:  # noqa: ANN001
+        self.app, self.store = app, store
+
+    async def __call__(self, scope, receive, send) -> None:  # noqa: ANN001
+        if scope["type"] == "http" and scope["method"] not in ("GET", "HEAD", "OPTIONS"):
+            item = self._ITEM.fullmatch(scope["path"])
+            if item and not self._allowed(scope["method"], item["rest"] or ""):
+                if await run_in_threadpool(self._refuses, Request(scope), item):
+                    response = error(409, "archived", READ_ONLY)
+                    response.headers["Cache-Control"] = "no-store"
+                    return await response(scope, receive, send)
+        await self.app(scope, receive, send)
+
+    def _allowed(self, method: str, rest: str) -> bool:
+        return method in ("DELETE", "PATCH") if not rest else self._LET_THROUGH.fullmatch(rest) is not None
+
+    def _refuses(self, request: Request, item: re.Match[str]) -> bool:
+        kind = "project" if item["kind"] in ("projects", "p") else "artifact"
+        if item["api"]:
+            # To anyone else the handler answers as if there were no such item.
+            agent = self.store.agent_for_key(bearer(request))
+            if agent is None:
+                return False
+            try:
+                self.store.account_owner(agent, kind, item["id"])
+            except NoSuchItem:
+                return False
+        return self.store.archive.holds(kind, item["id"])
 
 
 async def _finish_reviews_forever(store: Store) -> None:
