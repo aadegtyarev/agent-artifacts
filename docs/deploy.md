@@ -132,6 +132,14 @@ invite claims require a Workspace browser session. External reviewers are not
 supported. The Workspace session database is `workspace-auth.sqlite` on the
 data volume; losing it signs users out. Changing the configured hosted domain or
 OAuth client invalidates existing sessions and pending logins for the new policy.
+With files in Drive a session lasts up to 30 days without a visit, and once a day
+of use the service asks `oauth2.googleapis.com` whether the account still has
+access ([contract](contract.md#company-sign-in-optional)). It asks with the
+person's grant in `workspace-drive-grants-v1` on the data volume: back it up with
+the session database, because without a grant a session is neither kept nor ended
+early. To sign everybody out at once, for instance when you roll back to a release
+before 0.14.0, which does not ask, stop the service and delete
+`workspace-auth.sqlite`.
 
 ### Browser accounts (optional)
 

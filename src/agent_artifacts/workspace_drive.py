@@ -77,6 +77,19 @@ class WorkspaceDrive:
         self._folder_id, self._folder_kind, self._max_bytes = folder_id, folder_kind, max_bytes
         self._check_destination = check_destination
 
+    def still_allowed(self, subject: str) -> bool | None:
+        """Ask Google whether this person's grant still works; None when there is no answer or no grant."""
+        try:
+            refresh = self._grants.get(subject)
+            if refresh is None:
+                return None
+            refresh_access(self._workspace, refresh, timeout=_REFRESH_TIMEOUT)
+        except DriveGrantRequired:
+            return False
+        except (DriveGrantStoreError, DriveTransientError):
+            return None
+        return True
+
     @contextmanager
     def open(self, subject: str | None, *, control: DriveReadControl | None = None) -> Iterator[DriveStorage]:
         if self._check_destination is not None:

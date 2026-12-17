@@ -1117,7 +1117,12 @@ def create_app(
         auth_store = WorkspaceAuthStore(config.data_dir / "workspace-auth.sqlite", config.workspace)
         oidc = GoogleOIDC(config.workspace, config.public_url, config.raw_url)
         main_auth = WorkspaceAuth(
-            auth_store, oidc, origin=config.public_url, accounts=config.accounts, drive_grants=grants
+            auth_store,
+            oidc,
+            origin=config.public_url,
+            accounts=config.accounts,
+            drive_grants=grants,
+            check_access=delegated.still_allowed if delegated is not None else None,
         )
         raw_auth = WorkspaceAuth(auth_store, oidc, origin=config.raw_url, raw=True) if config.raw_url else None
         middleware.append(
@@ -1257,6 +1262,18 @@ def _authority(value: str) -> tuple[str, int] | None:
     return normal_host(parts.hostname), port if port is not None else 443
 
 
+def _with_cookie(send, cookie: str):  # noqa: ANN001, ANN202
+    """Send every answer with this cookie first, so that a cookie the app sets itself wins."""
+
+    async def sender(message) -> None:  # noqa: ANN001
+        if message["type"] == "http.response.start":
+            header = (b"set-cookie", cookie.encode("latin-1"))
+            message = {**message, "headers": [header, *message.get("headers", ())]}
+        await send(message)
+
+    return sender
+
+
 class _WorkspaceAccess:
     """Authenticate browser paths and isolate both configured authorities."""
 
@@ -1336,7 +1353,8 @@ class _WorkspaceAccess:
             return
 
         identity = await auth.identity(request)
-        if identity is None:
+        kept = await auth.keep_session(request, identity) if identity is not None else None
+        if identity is None or kept is False:
             navigation = method == "GET" and (
                 (not auth.raw and (_BROWSER_NAV.fullmatch(path) or (account_path and path in ACCOUNT_ENTRY_PATHS)))
                 or (auth.raw and _RAW_PATH.fullmatch(path) and request.headers.get("sec-fetch-dest") == "document")
@@ -1352,6 +1370,8 @@ class _WorkspaceAccess:
             await response(scope, receive, send)
             return
 
+        if kept:
+            send = _with_cookie(send, auth.kept_cookie(request))
         if method not in ("GET", "HEAD", "OPTIONS"):
             origins = request.headers.getlist("origin")
             if len(origins) != 1 or not same_origin(origins[0], auth.origin):
