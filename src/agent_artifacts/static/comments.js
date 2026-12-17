@@ -37,6 +37,8 @@
   // on a page (in the frame, through pins.js), none for the whole file.
   const pinType = sheet.dataset.pin === "point" && image ? "point"
     : sheet.dataset.pin === "element" && frame ? "element" : null;
+  // In the archive everything is here to read, drafts too; nothing to write or send.
+  const archived = sheet.hasAttribute("data-archived");
   const canPin = () => pinType === "point" || (pinType === "element" && page.ready);
 
   const desk = window.matchMedia("(min-width: 900px)");
@@ -165,6 +167,7 @@
         draft_review_changed: "The agent replied again. Check the latest reply.",
         review_unavailable: "This version or review is no longer available here.",
         drive_read_only: "Closing reviews is paused. You can still send feedback.",
+        archived: "The file is in the archive now. Copy any unsent text, then reload this page.",
       };
       if (typeof e.code === "string" && Object.hasOwn(limits, e.code)) next = limits[e.code];
     }
@@ -663,7 +666,7 @@
     toggle.setAttribute("aria-expanded", String(expanded));
     toggle.title = expanded ? "Hide comments" : "Show comments";
     document.querySelector('[data-act="comments"]').setAttribute("aria-expanded", String(expanded));
-    document.querySelector('[data-act="comment"]').setAttribute("aria-checked", String(S.mode));
+    document.querySelector('[data-act="comment"]')?.setAttribute("aria-checked", String(S.mode));
     addComment.disabled = finishPending();
     addLabel.textContent = S.mode ? "Stop adding comments" : "Add comment";
     addKey.textContent = S.mode ? "Esc" : "C";
@@ -788,7 +791,7 @@
     if (plain && S.comments.length && S.mode && canPin()) {
       strip.append(el("span", "strip-hint", pinHint()));
     }
-    if (review && !finishPending() && !desk.matches && !["finish", "close"].includes(S.view)) {
+    if (review && !archived && !finishPending() && !desk.matches && !["finish", "close"].includes(S.view)) {
       strip.append(button("Review drafts", (e) => { e.stopPropagation(); openFinish("finish", "strip"); }, "btn pri"));
     }
   }
@@ -801,10 +804,10 @@
       const drafts = all.filter((i) => i.draft).length;
       const title = pending ? "Loading comments…" : S.reviewState ? "Comments"
         : all.length ? `Comments · ${all.length}` : "No comments yet";
-      const out = [titled(title, addComment)];
+      const out = [titled(title, archived ? null : addComment)];
       const result = reviewResultNote();
       if (result) out.push(result);
-      if (!pending && !all.length && !result) {
+      if (!pending && !all.length && !result && !archived) {
         out.push(el("p", "empty", S.mode && canPin()
           ? pinHint()
           : S.mode ? "Nobody has commented yet." : "Use Add comment to start."));
@@ -838,7 +841,7 @@
       if (!stored && (S.mode || drafts)) out.push(el("p", "note", "This browser keeps nothing: your drafts last only while this page is open."));
       // Once the drafts are known the review step is here: without any it holds the general comment alone.
       const actions = S.draftsLoaded || S.reviewState || review || fields.general.value.trim();
-      return [out, actions && !finishPending() ? [finishBar(review)] : []];
+      return [out, actions && !archived && !finishPending() ? [finishBar(review)] : []];
     },
 
     item() {
@@ -881,6 +884,7 @@
       // Review actions stay below the selected item, as on the list.
       const review = reviewCount();
       const footer = [];
+      if (archived) return [out, footer];
       const accepting = !it.draft && (decisionOn(it.c.n) || {}).kind === "accept";
       if (!it.draft && !it.c.rejected_by && !accepting && !S.edit) footer.push(replyPill(it));
       if (!S.edit && !finishPending() && (S.reviewState || review)) footer.push(finishBar(review));
@@ -1042,12 +1046,16 @@
       const versionNote = draftVersionNote(it);
       if (versionNote) bd.append(el("span", "st", versionNote));
       else if (lost(it)) bd.append(el("span", `st${lostClass(it)}`, page.off ? `on ${where(it)}` : `${lostText(it)} · ${where(it)}`));
-      const acts = el("div", "acts");
-      acts.append(button("Edit", () => startEdit(it.d)), button("Delete", () => deleteDraft(it.d)));
-      bd.append(acts);
+      if (!archived) bd.append(draftActions(it.d));
     }
     msg.append(miniPin(it), bd);
     return msg;
+  }
+
+  function draftActions(d) {
+    const acts = el("div", "acts");
+    acts.append(button("Edit", () => startEdit(d)), button("Delete", () => deleteDraft(d)));
+    return acts;
   }
 
   function editor(d) {
@@ -1111,8 +1119,8 @@
       const line = el("div", "dec");
       const said = { approve: ["✓ Accepted", "goes with your review"], reject: ["✕ Rejected", "goes with your review"],
         accept: ["✓ Accepted", "closes with your review"] }[dec.kind];
-      line.append(el("b", dec.kind === "reject" ? "no" : "", said[0]), el("span", "", said[1]),
-        button("Undo", () => undoDecision(dec), "undo"));
+      line.append(el("b", dec.kind === "reject" ? "no" : "", said[0]), el("span", "", said[1]));
+      if (!archived) line.append(button("Undo", () => undoDecision(dec), "undo"));
       out.push(line);
     }
     for (const d of repliesOn(c.n)) {
@@ -1125,16 +1133,14 @@
       if (editing) rb.append(...editor(d));
       else {
         rb.append(el("div", "text", d.text));
-        const acts = el("div", "acts");
-        acts.append(button("Edit", () => startEdit(d)), button("Delete", () => deleteDraft(d)));
-        rb.append(acts);
+        if (!archived) rb.append(draftActions(d));
       }
       const av = el("span", "av own", "↩");
       m.append(av, rb);
       out.push(m);
     }
     // Buttons only on the selected comment, and only what fits its state.
-    if (!dec && !c.rejected_by) {
+    if (!dec && !c.rejected_by && !archived) {
       const acts = el("div", "acts thread-acts");
       if (model.proposalCanApprove(c)) {
         acts.append(button("✓ Accept", () => decide(c, "approve"), "btn pri"));
@@ -1519,7 +1525,7 @@
   }
 
   function setMode(on) {
-    if (historyOpen() || on === S.mode || (on && finishPending())) return;
+    if (historyOpen() || on === S.mode || (on && (archived || finishPending()))) return;
     // Content that takes no pins (a pinless file, or a page whose pin script is blocked)
     // takes only the general comment, in the review step.
     if (on && (!pinType || page.off)) {
@@ -1741,7 +1747,7 @@
 
   // Small enough to share a title line: a pill there, a link by a section.
   function acceptAllButton(look = "pill") {
-    if (!acceptAllShown()) return null;
+    if (archived || !acceptAllShown()) return null;
     const n = acceptable().length;
     const b = button(look === "pill" ? `✓ All · ${n}` : `Accept all · ${n}`, () => acceptAll(),
       look === "pill" ? "all-pill" : "all-link");
