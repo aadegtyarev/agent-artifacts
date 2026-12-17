@@ -60,6 +60,7 @@ from .config import Config, normal_host
 from .credentials import hash_key
 from .drive_destination import DriveDestination, DriveDestinationError, DriveDestinationStore
 from .drive_grants import WorkspaceDriveGrants
+from .drive_layout import project_scope
 from .drive_moves import DriveMoves
 from .drive_project_rename import DriveProjectRenames, ProjectRename
 from .drive_rename import DriveRenames, Rename
@@ -100,6 +101,7 @@ from .workspace_drive import DriveGrantRequired, WorkspaceDrive
 
 PURGE_INTERVAL_SECONDS = 600
 _DRIVE_READ_BUDGET_SECONDS = 30.0
+_PROJECT_ACCESS_SECONDS = 60
 
 
 class _ArtifactId(StringConvertor):
@@ -786,6 +788,13 @@ def create_app(
         project = None
         if a.project:
             project = await run_in_threadpool(store.public_project, a.project)
+        if project is not None and delegated is not None:
+            # The header lists the project's files. Access to this one, or a
+            # file from before Drive, is not access to their titles.
+            try:
+                await run_in_threadpool(authorize_drive_project, a.project, request.state.workspace_identity.subject)
+            except DriveError:
+                project = None
         review_state = None
         identity = getattr(request.state, "workspace_identity", None)
         if version_id is not None and config.review_docs and identity is not None:
@@ -814,11 +823,19 @@ def create_app(
         )
 
     async def project_view(request: Request) -> Response:
-        # Public by its link, like a file: no owner asked.
+        # Public by its link, like a file: no owner asked. With files in Drive
+        # their titles are for people who can open the project's folder.
         found = await run_in_threadpool(store.public_project, request.path_params["id"])
         if found is None:
             return pages.not_found()
         p, files = found
+        if delegated is not None:
+            try:
+                await run_in_threadpool(
+                    authorize_drive_project, p.id, request.state.workspace_identity.subject, fresh=True
+                )
+            except DriveError as exc:
+                return drive_failure(request, exc, "project")
         return pages.project_page(
             p,
             files,
@@ -828,7 +845,7 @@ def create_app(
             accounts=config.accounts,
         )
 
-    def drive_failure(request: Request, exc: DriveError) -> Response:
+    def drive_failure(request: Request, exc: DriveError, what: str = "file") -> Response:
         if delegated is not None and isinstance(exc, DriveGrantRequired):
             return RedirectResponse(
                 "/auth/drive-access?return=" + quote(request.url.path, safe="/"),
@@ -837,7 +854,8 @@ def create_app(
             )
         if delegated is not None and isinstance(exc, DriveAccessError):
             return pages.message(
-                403, "Google Drive could not open this file with your account. Ask your administrator to check access."
+                403,
+                f"Google Drive could not open this {what} with your account. Ask your administrator to check access.",
             )
         return _storage_unavailable()
 
@@ -1097,6 +1115,26 @@ def create_app(
         with delegated.open(subject, control=control) as storage:
             storage.check_read_access(snapshot[1].file_id, control=control)
 
+    allowed_projects: dict[tuple[str, str], float] = {}
+
+    def authorize_drive_project(project_id: str, subject: str, *, fresh: bool = False) -> None:
+        """Whether this person can open the project's folder. Google's yes holds for a minute, unless
+        ``fresh``: the page's counters ask every eight seconds."""
+        assert delegated is not None
+        folder = store.drive_layout.project_folder(project_id)
+        if folder is None:
+            return  # nothing of it is in Drive
+        key, now = (subject, folder), time.monotonic()
+        if not fresh and allowed_projects.get(key, 0) > now:
+            return
+        allowed_projects.pop(key, None)
+        control = DriveReadControl(now + _DRIVE_READ_BUDGET_SECONDS)
+        with delegated.open(subject, control=control) as storage:
+            storage.check_folder_access(folder, project_scope(project_id), control=control)
+        if len(allowed_projects) >= 10_000:
+            allowed_projects.clear()
+        allowed_projects[key] = now + _PROJECT_ACCESS_SECONDS
+
     @asynccontextmanager
     async def lifespan(app: Starlette) -> AsyncIterator[None]:
         tasks = [asyncio.create_task(_purge_forever(store))]
@@ -1131,6 +1169,7 @@ def create_app(
                 main=main_auth,
                 raw=raw_auth,
                 review_permission=authorize_drive_review if delegated is not None else None,
+                project_permission=authorize_drive_project if delegated is not None else None,
             )
         )
     middleware.append(Middleware(_RawOrigin, host=urlsplit(config.raw_url).hostname, app_there=raw_origin))
@@ -1246,6 +1285,7 @@ def _raw_origin_not_found() -> Response:
 
 _BROWSER_NAV = re.compile(rf"(?:/a/{ID_RE}(?:/versions/{ID_RE})?|/p/{ID_RE}|/join/{TOKEN_RE})")
 _REVIEW_PATH = re.compile(rf"/a/({ID_RE})/(?:comments|drafts|review)(?:/.*)?")
+_COUNTERS_PATH = re.compile(rf"/p/({ID_RE})/summary")
 
 
 def _authority(value: str) -> tuple[str, int] | None:
@@ -1283,11 +1323,13 @@ class _WorkspaceAccess:
         main: WorkspaceAuth,
         raw: WorkspaceAuth | None,  # noqa: ANN001
         review_permission: Callable[[str, str], None] | None = None,
+        project_permission: Callable[[str, str], None] | None = None,
     ) -> None:
         self.app = app
         self.main = main
         self.raw = raw
         self.review_permission = review_permission
+        self.project_permission = project_permission
         self.main_authority = _authority(urlsplit(main.origin).netloc)
         self.raw_authority = _authority(urlsplit(raw.origin).netloc) if raw else None
         if (
@@ -1392,22 +1434,26 @@ class _WorkspaceAccess:
                 )
                 await response(scope, receive, send)
                 return
-            if self.review_permission is not None:
-                blocked = None
-                try:
-                    await run_in_threadpool(self.review_permission, review[1], identity.subject)
-                except DriveGrantRequired:
-                    blocked = error(403, "drive_authorization_required", "Authorize Google Drive to open this review.")
-                except DriveAccessError:
-                    blocked = error(
-                        403, "drive_access_denied", "Ask your administrator to check access to the Drive file."
-                    )
-                except DriveError:
-                    blocked = error(503, "storage_unavailable", "Drive is temporarily unavailable.")
-                if blocked is not None:
-                    blocked.headers["Cache-Control"] = "no-store"
-                    await blocked(scope, receive, send)
-                    return
+        counters = _COUNTERS_PATH.fullmatch(path) if not auth.raw else None
+        permission = self.review_permission if review else self.project_permission if counters else None
+        if permission is not None:
+            blocked = None
+            try:
+                await run_in_threadpool(permission, (review or counters)[1], identity.subject)
+            except DriveGrantRequired:
+                what = "review" if review else "project"
+                blocked = error(403, "drive_authorization_required", f"Authorize Google Drive to open this {what}.")
+            except DriveAccessError:
+                what = "file" if review else "folder"
+                blocked = error(
+                    403, "drive_access_denied", f"Ask your administrator to check access to the Drive {what}."
+                )
+            except DriveError:
+                blocked = error(503, "storage_unavailable", "Drive is temporarily unavailable.")
+            if blocked is not None:
+                blocked.headers["Cache-Control"] = "no-store"
+                await blocked(scope, receive, send)
+                return
         state = scope.setdefault("state", {})
         state["workspace_identity"] = identity
         state["workspace_marker"] = marker

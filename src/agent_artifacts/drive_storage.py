@@ -310,6 +310,15 @@ class DriveStorage:
         ):
             raise DriveAccessError("folder is not a managed child of the configured root")
 
+    def check_folder_access(self, folder_id: str, scope: str, *, control: DriveReadControl | None = None) -> None:
+        """Check before serving names of the files in a managed folder."""
+        drive_id = self.validate_folder(write=False, control=control)
+        data = self._metadata(folder_id, control=control)
+        self._validate_child(data, folder_id, drive_id, scope=scope)
+        capabilities = data.get("capabilities")
+        if not isinstance(capabilities, dict) or capabilities.get("canListChildren") is not True:
+            raise DriveAccessError("this user cannot list the Drive folder")
+
     def check_managed_folder(self, folder_id: str, scope: str) -> None:
         drive_id = self.validate_folder()
         self._validate_child(self._metadata(folder_id), folder_id, drive_id, scope=scope, write=True)

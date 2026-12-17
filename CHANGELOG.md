@@ -6,6 +6,9 @@
   session ends after 30 days without a visit, not 72 hours after sign-in. Once a
   day the service asks Google whether the account still has access, and signs the
   person out if not.
+- With files in Google Drive, a project's page and the list of its files in the
+  viewer's header open only for people who can open the project's folder there.
+  Until now everyone signed in who had the link saw the titles of its files.
 - **Set up the extension** in the account no longer describes how to install a
   package by hand: the extension is in the Chrome Web Store. Set
   `AA_EXTENSION_URL` to `https://aadegtyarev.github.io/agent-artifacts/`, where

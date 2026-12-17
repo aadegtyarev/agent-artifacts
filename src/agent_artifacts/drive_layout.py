@@ -118,6 +118,14 @@ class DriveLayout:
                 db.execute("UPDATE drive_folders SET ready = 1 WHERE scope = ? AND folder_id = ?", (scope, folder_id))
         return folder_id
 
+    def project_folder(self, project_id: str) -> str | None:
+        """The project's folder; none until Drive confirmed it, for no file is there before that."""
+        with self._conn() as db:
+            row = db.execute(
+                "SELECT folder_id FROM drive_folders WHERE scope = ? AND ready = 1", (project_scope(project_id),)
+            ).fetchone()
+        return row[0] if row else None
+
     def reserve_name(self, artifact_id: str, folder_id: str, preferred: str) -> str:
         with self._conn(write=True) as db:
 
