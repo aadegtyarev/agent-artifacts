@@ -128,10 +128,16 @@ without them is not supported.
 extension** and press **Get the extension**: it opens the page with the packages. The
 same steps show this server's address with **Copy**, for **Connect** below.
 
-- Chrome: download `agent-artifacts-chrome-X.Y.Z.zip`, unzip it, open
+- Chrome: press **Add to Chrome** in the
+  [Chrome Web Store](https://chromewebstore.google.com/detail/agent-artifacts/kbfakenndogbafdlckfleadnplfpmfpl).
+  It connects to a service of version 0.13.1 or later. A copy you loaded
+  unpacked earlier is a separate extension: remove it in `chrome://extensions`
+  and connect the new one.
+- Chrome without the store: download `agent-artifacts-chrome-X.Y.Z.zip` from the
+  [releases](https://github.com/aadegtyarev/agent-artifacts/releases), unzip it, open
   `chrome://extensions`, turn on Developer mode and press **Load unpacked**. The
-  `agent-artifacts-store-chrome` zip is for the Chrome Web Store: loaded this
-  way, it cannot connect.
+  `agent-artifacts-store-chrome` zip is for the store: loaded this way, it cannot
+  connect.
 - Firefox 140 or later: open the signed `agent-artifacts-firefox-X.Y.Z.xpi`.
 
 **Connect.** Open the extension from the toolbar on your account page: before

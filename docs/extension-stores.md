@@ -14,9 +14,10 @@ Texts and answers for the Chrome Web Store and addons.mozilla.org.
 
 The extension's page, <https://aadegtyarev.github.io/agent-artifacts/>, is
 `site/`: `.github/workflows/page.yml` publishes it on every change in `main`.
-When a store accepts the extension, point its button there:
-`https://chromewebstore.google.com/detail/kbfakenndogbafdlckfleadnplfpmfpl` or the
-address of the Firefox listing, and drop the line about GitHub under the buttons.
+Its Chrome button leads to the
+[Chrome Web Store](https://chromewebstore.google.com/detail/agent-artifacts/kbfakenndogbafdlckfleadnplfpmfpl),
+where the extension is since 2026-12-17. When addons.mozilla.org accepts it, point
+the Firefox button to its listing and drop the line about GitHub under the buttons.
 
 ## Listing, both stores
 
