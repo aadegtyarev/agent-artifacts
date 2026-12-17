@@ -101,6 +101,7 @@ from .workspace_drive import DriveGrantRequired, WorkspaceDrive
 
 PURGE_INTERVAL_SECONDS = 600
 _DRIVE_READ_BUDGET_SECONDS = 30.0
+_PROJECT_ACCESS_SECONDS = 60
 
 
 class _ArtifactId(StringConvertor):
@@ -787,6 +788,13 @@ def create_app(
         project = None
         if a.project:
             project = await run_in_threadpool(store.public_project, a.project)
+        if project is not None and delegated is not None:
+            # The header lists the project's files. Access to this one, or a
+            # file from before Drive, is not access to their titles.
+            try:
+                await run_in_threadpool(authorize_drive_project, a.project, request.state.workspace_identity.subject)
+            except DriveError:
+                project = None
         review_state = None
         identity = getattr(request.state, "workspace_identity", None)
         if version_id is not None and config.review_docs and identity is not None:
@@ -823,7 +831,9 @@ def create_app(
         p, files = found
         if delegated is not None:
             try:
-                await run_in_threadpool(authorize_drive_project, p.id, request.state.workspace_identity.subject)
+                await run_in_threadpool(
+                    authorize_drive_project, p.id, request.state.workspace_identity.subject, fresh=True
+                )
             except DriveError as exc:
                 return drive_failure(request, exc, "project")
         return pages.project_page(
@@ -1105,14 +1115,25 @@ def create_app(
         with delegated.open(subject, control=control) as storage:
             storage.check_read_access(snapshot[1].file_id, control=control)
 
-    def authorize_drive_project(project_id: str, subject: str) -> None:
+    allowed_projects: dict[tuple[str, str], float] = {}
+
+    def authorize_drive_project(project_id: str, subject: str, *, fresh: bool = False) -> None:
+        """Whether this person can open the project's folder. Google's yes holds for a minute, unless
+        ``fresh``: the page's counters ask every eight seconds."""
         assert delegated is not None
         folder = store.drive_layout.project_folder(project_id)
         if folder is None:
             return  # nothing of it is in Drive
-        control = DriveReadControl(time.monotonic() + _DRIVE_READ_BUDGET_SECONDS)
+        key, now = (subject, folder), time.monotonic()
+        if not fresh and allowed_projects.get(key, 0) > now:
+            return
+        allowed_projects.pop(key, None)
+        control = DriveReadControl(now + _DRIVE_READ_BUDGET_SECONDS)
         with delegated.open(subject, control=control) as storage:
             storage.check_folder_access(folder, project_scope(project_id), control=control)
+        if len(allowed_projects) >= 10_000:
+            allowed_projects.clear()
+        allowed_projects[key] = now + _PROJECT_ACCESS_SECONDS
 
     @asynccontextmanager
     async def lifespan(app: Starlette) -> AsyncIterator[None]:
@@ -1420,9 +1441,13 @@ class _WorkspaceAccess:
             try:
                 await run_in_threadpool(permission, (review or counters)[1], identity.subject)
             except DriveGrantRequired:
-                blocked = error(403, "drive_authorization_required", "Authorize Google Drive to open this review.")
+                what = "review" if review else "project"
+                blocked = error(403, "drive_authorization_required", f"Authorize Google Drive to open this {what}.")
             except DriveAccessError:
-                blocked = error(403, "drive_access_denied", "Ask your administrator to check access to the Drive file.")
+                what = "file" if review else "folder"
+                blocked = error(
+                    403, "drive_access_denied", f"Ask your administrator to check access to the Drive {what}."
+                )
             except DriveError:
                 blocked = error(503, "storage_unavailable", "Drive is temporarily unavailable.")
             if blocked is not None:

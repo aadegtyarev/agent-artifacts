@@ -119,10 +119,10 @@ class DriveLayout:
         return folder_id
 
     def project_folder(self, project_id: str) -> str | None:
-        """The project's folder, also one whose creation is not confirmed yet."""
+        """The project's folder; none until Drive confirmed it, for no file is there before that."""
         with self._conn() as db:
             row = db.execute(
-                "SELECT folder_id FROM drive_folders WHERE scope = ?", (project_scope(project_id),)
+                "SELECT folder_id FROM drive_folders WHERE scope = ? AND ready = 1", (project_scope(project_id),)
             ).fetchone()
         return row[0] if row else None
 

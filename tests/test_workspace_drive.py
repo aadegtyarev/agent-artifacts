@@ -359,7 +359,7 @@ def test_routes_use_each_actor_or_fail_closed(env):
 
 
 def test_a_project_shows_its_names_only_to_people_who_can_open_its_folder(env):
-    client, store, folder, keys, _, calls, *_ = env
+    client, store, folder, keys, _, calls, _, _, disk = env
     login(client, "author")
     project = client.post("/api/v1/projects", headers=keys["author"], json={"title": "Quiet project"}).json()["id"]
     empty = client.post("/api/v1/projects", headers=keys["author"], json={"title": "Empty project"}).json()["id"]
@@ -375,11 +375,35 @@ def test_a_project_shows_its_names_only_to_people_who_can_open_its_folder(env):
     refused = client.get(counters)
     assert refused.status_code == 403 and refused.json()["error"] == "drive_access_denied"
     assert item["id"] not in refused.text and refused.headers["Cache-Control"] == "no-store"
+    # A file from before Drive opens, without the list of its neighbours in Drive.
+    with store._conn(write=True) as db:
+        db.execute("UPDATE artifacts SET project = ?, expires_at = NULL WHERE id = ?", (project, disk["id"]))
+    seen = client.get(f"/a/{disk['id']}")
+    assert seen.status_code == 200 and "legacy" in seen.text
+    assert "salaries" not in seen.text and "Quiet" not in seen.text and item["id"] not in seen.text
     assert "Empty project" in client.get(f"/p/{empty}").text  # nothing of it is in Drive to ask about
     # A folder that can be found but not listed keeps its names too.
     login(client, "viewer", destination=page)
+    assert "salaries" in client.get(f"/a/{disk['id']}").text
+    before = len(calls["operations"])
+    assert client.get(counters).status_code == 200 and len(calls["operations"]) == before  # asked a moment ago
     folder.entries[store.drive_layout.project_folder(project)]["capabilities"] = {"canListChildren": False}
     assert client.get(page).status_code == 403 and client.get(counters).status_code == 403
+
+
+def test_a_project_page_asks_for_drive_access_and_survives_an_unfinished_folder(env):
+    client, store, folder, keys, grants, *_ = env
+    login(client, "author")
+    project = client.post("/api/v1/projects", headers=keys["author"], json={"title": "Late project"}).json()["id"]
+    folder.lose_folder_response = True
+    assert upload(client, keys["author"], "first.txt", DATA, project=project).status_code == 503
+    assert "Late project" in client.get(f"/p/{project}").text  # no file can be there yet
+    assert upload(client, keys["author"], "first.txt", DATA, project=project).status_code == 201
+    grants._path("author").unlink()
+    asked = client.get(f"/p/{project}", follow_redirects=False)
+    assert asked.status_code == 303 and asked.headers["location"] == f"/auth/drive-access?return=/p/{project}"
+    refused = client.get(f"/p/{project}/summary")
+    assert refused.status_code == 403 and refused.json()["error"] == "drive_authorization_required"
 
 
 def test_exact_history_opens_recorded_comments_and_preserves_live_viewer(env):

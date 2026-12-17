@@ -469,7 +469,9 @@ to `/p/{id}`. The focus moves into the list, on the current file. A tap on
 the dimmed page, Escape or the title again closes it, and the focus goes back
 to the title. The rows are plain links: the next file opens in the same tab.
 Like the project page, the list is open to whoever has the file's link (see
-[Projects](#projects)). A file outside a project has none of this.
+[Projects](#projects)); with files in Google Drive, only to a person who can
+list the project's folder there, and others see the file without the list. A
+file outside a project has none of this.
 
 **Full screen** hides the header, panel and status strip without discarding
 input, and asks the browser for full screen where supported. The floating **≡**
@@ -531,8 +533,11 @@ project page and the other pages do.
 each section and its files. Like a file, a project is open to whoever has
 its link; the page lists only its own files. With files in Google Drive the
 page and its counters open only for a person whose own Google account can list
-the project's folder; others get `403` without the project's title. A project
-with nothing in Drive yet is open to everyone who is signed in. Each line links to the file's
+the project's folder; others get `403` without the project's title, and a
+person who has not authorized Drive goes to do that first. A yes from Google
+holds for a minute for the counters and for the list in the viewer's header. A
+project with nothing in Drive yet is open to everyone who is signed in. Each
+line links to the file's
 viewer page and shows the type, the title, the size and when it was last
 updated ("2 h ago", then the date). An empty project says "No files yet". The
 header has the project's title, the number of files and "kept until
