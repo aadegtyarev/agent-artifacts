@@ -23,14 +23,12 @@ def ids(client, key, kind="artifacts", archived=False):
     return [x["id"] for x in found.json()]
 
 
-def drop(store):
+def without_archive(db):
     """Back to the schema before the archive, as an older database has it."""
-    with sqlite3.connect(store._db) as db:
-        db.executescript(
-            "DROP VIEW active_artifacts; DROP VIEW active_projects; "
-            "ALTER TABLE artifacts DROP COLUMN archived_at; ALTER TABLE projects DROP COLUMN archived_at; "
-            "PRAGMA user_version = 31;"
-        )
+    for view in ("active_artifacts", "active_projects"):
+        db.execute(f"DROP VIEW {view}")
+    for table in ("artifacts", "projects"):
+        db.execute(f"ALTER TABLE {table} DROP COLUMN archived_at")
 
 
 def test_a_file_leaves_the_lists_stays_open_and_comes_back(env):  # noqa: F811
@@ -127,6 +125,14 @@ def test_every_write_to_the_archive_is_refused(env, whole):  # noqa: F811
     assert client.get(f"/a/{item}").status_code == 404
 
 
+def test_an_odd_address_does_not_lead_past_the_archive(env):  # noqa: F811
+    client, store, keys = env
+    item = upload(client, keys["alice"]).json()["id"]
+    archive(client, keys["alice"], item)
+    written = upload(client, keys["alice"], data=b"new", artifact_id=f"{item}%0A")
+    assert written.status_code == 404 and store.get(item).size == 1
+
+
 def test_only_the_owner_can_put_away_and_others_learn_nothing(env):  # noqa: F811
     client, _, keys = env
     item = upload(client, keys["alice"]).json()["id"]
@@ -180,6 +186,8 @@ def test_projects_in_the_archive_leave_room_for_others(env, monkeypatch):  # noq
 def test_an_older_database_gets_the_archive(env, tmp_path):  # noqa: F811
     client, store, keys = env
     item = upload(client, keys["alice"]).json()["id"]
-    drop(store)
+    with sqlite3.connect(store._db) as db:
+        without_archive(db)
+        db.execute("PRAGMA user_version = 31")
     again = Store(tmp_path, max_total_bytes=10**6, ttl_seconds=TTL)
     assert again.archive.put("artifact", item, owner="alice") and again.archive.holds("artifact", item)

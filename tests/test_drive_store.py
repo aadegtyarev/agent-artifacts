@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
 import pytest
+from test_archive import without_archive
 
 from agent_artifacts.drive_storage import DriveAccessError, DriveRevision, DriveTransientError
 from agent_artifacts.store import (
@@ -256,6 +257,7 @@ def test_version_backfill_migrates_existing_drive_reference_and_is_stable(setup)
     store, drive, _ = setup
     art = put(store, drive, b"old")
     with store._conn(write=True) as db:
+        without_archive(db)
         db.execute("DROP TABLE account_places")
         db.execute("ALTER TABLE projects DROP COLUMN drive_root")
         db.execute("DROP TABLE drive_project_moves")

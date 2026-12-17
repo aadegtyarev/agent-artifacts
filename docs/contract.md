@@ -218,7 +218,8 @@ Errors are `{"error": "<code>", "message": "<text>"}` with codes
 `bad_request`, `unauthorized`, `not_found`, `too_large`, `unsupported_type`,
 `type_mismatch`, `quota_exceeded`, `storage_full`, `too_many` (a limit of
 [Projects](#projects)), `too_many_comments`, `too_many_drafts`,
-`too_many_replies`, `archived` (read only, see [Archive](#archive)), and
+`too_many_replies`, `archived` and
+`project_archived` (see [Archive](#archive)), and
 `forbidden` for admin calls. `quota_exceeded` also
 carries `used_bytes` and `quota_bytes`, and `agent` when the full space is a
 [peer's](#accounts-and-devices-optional) (its file, or an upload into its
@@ -1487,6 +1488,10 @@ browser, how many replies of others it has shown for each comment
 guessed; the only listing is the agent's own `GET /api/v1/artifacts`, plus
 those of the agents linked to the same account (see **Peer agents**).
 A project id is made the same way, and only those agents list it.
+
+**Addresses.** An address with a control character, encoded or not, is `404`
+before any other check, so no route can be reached by a spelling that the access
+checks do not know.
 
 **Agent keys.** Created by `agent-artifacts agent add <name>`, which prints the
 key once. Only its SHA-256 is stored. `agent remove <name>` revokes it and

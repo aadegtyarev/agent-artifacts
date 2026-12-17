@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Security: with files in Google Drive, a signed-in person who had the link but
+  no access to the file could read and write its comments, and read a project's
+  counters, by adding an encoded line break to the address. Such addresses are
+  now not found. Versions 0.10.0 to 0.13.1 are affected.
 - With files in Google Drive, you stay signed in while you use the site: the
   session ends after 30 days without a visit, not 72 hours after sign-in. Once a
   day the service asks Google whether the account still has access, and signs the

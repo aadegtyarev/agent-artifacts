@@ -5,6 +5,7 @@ from contextlib import closing
 from urllib.parse import urlsplit
 
 import pytest
+from test_archive import without_archive
 from test_drive_web import upload
 from test_workspace_drive import DATA, ROOT, env, login  # noqa: F401 (env is a fixture)
 from test_workspace_web import page_marker
@@ -136,6 +137,7 @@ def test_migration_keeps_folders_names_and_renames(tmp_path):
         PRAGMA user_version = 28;
     """
     with closing(sqlite3.connect(tmp_path / "meta.sqlite")) as db:
+        without_archive(db)
         db.executescript(old)
         db.execute("INSERT INTO drive_folders VALUES (?, 'root', 'f1', 'Plan', 'plan', 1)", ("p-" + project,))
         db.execute(
