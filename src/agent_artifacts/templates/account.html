@@ -2,6 +2,7 @@
 {% import "menu.html" as menu %}
 {% import "icons.html" as icon %}
 {% import "files.html" as files %}
+{% import "account-move-text.html" as move %}
 {% macro share(kind, id, title, origin, access) %}
   <button type="button" class="btn" data-share-link="{{ origin }}/{{ kind }}/{{ id }}"{% if access is not none %} data-share-access="{{ access }}"{% endif %} aria-haspopup="dialog" aria-label="Share {{ title }}">Share…</button>
 {% endmacro %}
@@ -13,21 +14,38 @@
     <button type="submit" class="btn" aria-label="Delete {{ title }}">Delete</button>
   </form>
 {% endmacro %}
-{% macro row_actions(kind, item, origin, access, scope=none) %}
+{#- With scripts a move to the shared folder asks in the dialog, with these
+    words; without them the server asks on a page. -#}
+{% macro moving(kind, id, title, place, files) %}
+  <form method="post" action="/account/move"{% if place == 'shared' %} data-move-title="{{ title }}" data-move-who="{{ move.who(kind, files) }}"{% endif %}>
+    {{ move.fields(kind, id, place) }}
+    <button type="submit" class="btn" aria-label="Move to {{ 'the shared folder' if place == 'shared' else 'my folder' }}: {{ title }}"{% if place == 'shared' %} aria-haspopup="dialog"{% endif %}>Move to {{ 'the shared folder…' if place == 'shared' else 'my folder' }}</button>
+  </form>
+{% endmacro %}
+{% macro row_actions(kind, item, origin, access, scope=none, place=none, files=1) %}
   <button type="button" class="btn account-row-trigger" data-account-menu data-row-title="{{ item.title }}"
       aria-label="Actions for {{ item.title }}" aria-haspopup="dialog" aria-controls="account-row-menu" aria-expanded="false" hidden>{{ icon.dots() }}</button>
   <div class="account-row-actions">
-    {{ share('p' if kind == 'project' else 'a', item.id, item.title, origin, access.get(item.id)) }}{{ deletion(kind, item.id, item.title, scope) }}
+    {{ share('p' if kind == 'project' else 'a', item.id, item.title, origin, access.get(item.id)) }}{% if place %}{{ moving(kind, item.id, item.title, place, files) }}{% endif %}{{ deletion(kind, item.id, item.title, scope) }}
   </div>
 {% endmacro %}
-{% macro file_row(row, origin, access, place=none) %}
-    <li class="account-row">{{ files.link(row, named='account-file', place=place) }}{{ row_actions('file', row.a, origin, access) }}</li>
+{% macro file_row(row, origin, access, place=none, goes_to=none) %}
+    <li class="account-row">{{ files.link(row, named='account-file', place=place) }}{{ row_actions('file', row.a, origin, access, place=goes_to) }}</li>
 {%- endmacro %}
 {% block body %}
-{% if deletions or toast %}
+{% if deletions or toast or moved %}
 <aside id="account-deletions" class="toast toast-top on" aria-label="Recent changes">
   <div class="toast-stack">
     {% if toast %}<div class="toast-box" data-undo-ms="2600"><span class="toast-text" role="status">{{ toast }}</span></div>{% endif %}
+    {% if moved and moved.mine %}
+    <form id="account-undo-move" method="post" action="/account/move" class="toast-box" data-undo-ms="10000">
+      <span class="toast-text" role="status">Moved to your folder · {{ moved.title }}</span>
+      {{ move.fields(moved.kind, moved.item, 'shared', confirm=True) }}
+      <button type="submit" class="btn toast-undo" aria-label="Undo moving {{ moved.title }}">Undo</button>
+    </form>
+    {% elif moved %}
+    <div class="toast-box" data-undo-ms="4000"><span class="toast-text" role="status">Moved to the shared folder · {{ moved.title }}</span></div>
+    {% endif %}
     {% for entry, remaining_ms in deletions %}
     <form id="account-undo-{{ entry.id }}" method="post" action="/account/undo" class="toast-box" data-undo-ms="{{ remaining_ms }}">
       <span class="toast-text" role="status">Deleted {% if entry.kind == 'project' %}1 project, {% endif %}{{ entry.files }} {{ 'file' if entry.files == 1 else 'files' }} · {{ entry.title }}</span>
@@ -43,6 +61,7 @@
   <h1 tabindex="-1">Your account</h1>
   {% if email %}<p class="account-identity">{{ email }}</p>{% endif %}
   {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+  {% if moved and moved.people %}<p role="status">{% if moved.people == '1' %}Some people were given access directly and can still open “{{ moved.title }}”{% if moved.kind == 'project' %} or files in it{% endif %}.{% else %}Google Drive did not say who else can open “{{ moved.title }}” now.{% endif %} <a href="{{ moved.access }}" target="_blank" rel="noopener">Manage access in Google Drive</a></p>{% endif %}
   <div class="account-layout">
   {% if has_work %}<div class="account-work">
   <section aria-labelledby="account-projects">
@@ -51,14 +70,14 @@
     {#- The square folds the project's files in place; the title opens the
         project. Without scripts the files stay listed under it. #}
     <div class="account-project">
-    <div class="account-row">{% if rows %}<button type="button" class="ft account-fold" data-project-fold="{{ project.id }}" aria-expanded="false" aria-controls="account-project-files-{{ project.id }}" aria-label="Files in {{ project.title }}">{{ icon.down() }}</button>{% endif %}<span class="ft account-project-mark">{{ icon.files() }}</span><h3><a class="pf" href="/p/{{ project.id }}" aria-labelledby="account-project-{{ project.id }}" aria-describedby="account-count-{{ project.id }}"><span class="tx"><span class="main" id="account-project-{{ project.id }}">{{ project.title }}</span><span class="st" id="account-count-{{ project.id }}">{% if project.id in own_access %}My folder · {% endif %}{{ rows|length }} {{ 'file' if rows|length == 1 else 'files' }}</span></span></a></h3>{{ row_actions('project', project, origin, own_access, project_scopes[project.id]) }}</div>
+    <div class="account-row">{% if rows %}<button type="button" class="ft account-fold" data-project-fold="{{ project.id }}" aria-expanded="false" aria-controls="account-project-files-{{ project.id }}" aria-label="Files in {{ project.title }}">{{ icon.down() }}</button>{% endif %}<span class="ft account-project-mark">{{ icon.files() }}</span><h3><a class="pf" href="/p/{{ project.id }}" aria-labelledby="account-project-{{ project.id }}" aria-describedby="account-count-{{ project.id }}"><span class="tx"><span class="main" id="account-project-{{ project.id }}">{{ project.title }}</span><span class="st" id="account-count-{{ project.id }}">{% if project.id in own_access %}My folder · {% endif %}{{ rows|length }} {{ 'file' if rows|length == 1 else 'files' }}</span></span></a></h3>{{ row_actions('project', project, origin, own_access, project_scopes[project.id], goes_to.get(project.id), rows|length) }}</div>
     {% if rows %}<ul id="account-project-files-{{ project.id }}" class="account-project-files">{% for row in rows %}{% if row.heading %}<li><h4 class="sec">{{ row.heading }}</h4></li>{% endif %}{{ file_row(row, origin, own_access) }}{% endfor %}</ul>{% endif %}
     </div>
     {% else %}<p class="empty">No projects yet</p>{% endfor %}
   </section>
   <section aria-labelledby="account-files">
     <h2 id="account-files" class="sec">Files without a project</h2>
-    {% if standalone %}<ul>{% for row in standalone %}{{ file_row(row, origin, own_access, 'My folder' if row.a.id in own_access else none) }}{% endfor %}</ul>
+    {% if standalone %}<ul>{% for row in standalone %}{{ file_row(row, origin, own_access, 'My folder' if row.a.id in own_access else none, goes_to.get(row.a.id)) }}{% endfor %}</ul>
     {% else %}<p class="empty">No files yet</p>{% endif %}
   </section>
   </div>{% endif %}
@@ -118,4 +137,12 @@
   </div>
 </dialog>
 {{ menu.share_dialog('', company_only=email is not none, rows=places is not none) }}
+{% if goes_to %}<div id="move-dialog" class="scrim mid" hidden>
+  <form class="modal" method="post" action="/account/move" role="dialog" aria-modal="true" aria-labelledby="move-title" aria-describedby="move-who" tabindex="-1">
+    <h2 id="move-title"></h2>
+    <p id="move-who"></p>
+    {{ move.fields('', '', 'shared', confirm=True) }}
+    <div class="buttons"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn pri">Move</button></div>
+  </form>
+</div>{% endif %}
 {% endblock %}

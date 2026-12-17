@@ -142,6 +142,13 @@ the account and in the menu of the page leads there. Somebody without access see
 neither the file nor its title. The people who run the server can see the titles
 and comments: those are in its database.
 
+**Move something to the other folder.** In the account open the **⋯** menu of a
+project, or of a file outside a project, and choose **Move to my folder** or
+**Move to the shared folder…**, or ask your agent to do it. Links, versions and
+comments stay the same; who can open them changes at once. People you shared the
+project or the file with in Google Drive yourself can still open it after it has
+moved to your folder: the account tells you when there are such people.
+
 **Change my folder** works while no files of the service are in it. The folder
 and what you keep in it yourself stay in your Google Drive.
 

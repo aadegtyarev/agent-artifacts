@@ -120,6 +120,18 @@ class OwnFolders:
                 ).fetchone()
             )
 
+    def movable(self, account_id: str, kind: str, item: str) -> tuple[str, str, int] | None:
+        """The agent, title and number of files of this account's project, or its file outside a project."""
+        sql = (
+            "SELECT p.owner, p.title, (SELECT count(*) FROM visible_artifacts WHERE project = p.id) "
+            "FROM visible_projects p JOIN account_agents g ON g.agent = p.owner WHERE p.id = ? AND g.account_id = ?"
+            if kind == "project"
+            else "SELECT a.owner, COALESCE(a.title, a.name), 1 FROM visible_artifacts a "
+            "JOIN account_agents g ON g.agent = a.owner WHERE a.id = ? AND g.account_id = ? AND a.project IS NULL"
+        )
+        with self._conn() as db:
+            return db.execute(sql, (item, account_id)).fetchone()
+
     def in_use(self, account_id: str) -> bool:
         with self._conn() as db:
             row = self._row(db, account_id)

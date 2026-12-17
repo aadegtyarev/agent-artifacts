@@ -354,6 +354,13 @@ def create_app(
             allowed_projects.clear()  # other people can open its folder now
         return moved
 
+    movable = destination is not None and destination.folder_kind == "my-drive" and not config.drive_read_only
+
+    def move_in_account(kind: str, item: str, owner: str, subject: str, place: str) -> Moved | None:
+        if kind == "project":
+            return move_project(item, owner, subject, place)
+        return move_file(item, owner, subject, {"project": None, "place": place})
+
     def move_delegated(artifact_id: str, owner: str, credential_hash: str, changes: dict, agent: str) -> Moved | None:
         return move_file(artifact_id, owner, linked_subject(agent, credential_hash), changes)
 
@@ -1467,7 +1474,11 @@ def create_app(
                 if config.review_docs and delegated is not None
                 else []
             ),
-            *(_account_routes(store, config, main_auth, own_folders) if config.accounts else []),
+            *(
+                _account_routes(store, config, main_auth, own_folders, move_in_account if movable else None)
+                if config.accounts
+                else []
+            ),
         ],
         middleware=middleware,
         exception_handlers={ApiError: on_api_error},
@@ -1759,9 +1770,13 @@ def _host(scope) -> str:  # noqa: ANN001
 
 
 def _account_routes(
-    store: Store, config: Config, workspace: WorkspaceAuth | None, own_folders: OwnFolders | None
+    store: Store,
+    config: Config,
+    workspace: WorkspaceAuth | None,
+    own_folders: OwnFolders | None,
+    move: Callable | None,
 ) -> list:
-    account = AccountPages(store, config, workspace, own_folders)
+    account = AccountPages(store, config, workspace, own_folders, move)
     return [*account.routes(), *AgentOAuth(store, account, config.extension_ids).routes()]
 
 

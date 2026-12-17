@@ -548,10 +548,11 @@ does not know it, Google Drive does.
 
 Each project or file has a three-dot **Actions for …** button (32 visual,
 44 × 44 touch): the round icon button of the sheet, muted and without a fill
-until it is hovered, pressed or open. **Share…** and **Delete** are 44 px rows. They open in a
-popover next to the button from 900 px; on a phone use a bottom sheet. Opening
+until it is hovered, pressed or open. **Share…**, the move between the two folders
+and **Delete** are 44 px rows. They open in a popover next to the button from
+900 px, as wide as its longest row; on a phone use a bottom sheet. Opening
 or dismissing actions does not move the list; Escape returns focus to the
-trigger. Without the menu script the two actions remain in the row.
+trigger. Without the menu script the actions remain in the row.
 **Share…** reuses the Share dialog, returns focus to the trigger and copies
 the existing link. Show whether sign-in is required. For a project or file of
 the own folder, its owner reads "This is in your folder. You set who can open it
@@ -561,6 +562,18 @@ of the project page says the same to the owner, and nothing to other people.
 Somebody who opens a link that Google Drive does not open for them gets **You do
 not have access**, whom to ask, and **Try again**, without any title and without
 a word about whose folder it is.
+A person with an own folder has **Move to my folder** or **Move to the shared
+folder…** on a project and on a file outside one; a file of a project goes with
+it and has no such row. A move that lets more people in asks first, in a dialog
+of the Share kind: "Move “Salary review” to the shared folder?", one sentence on
+who will be able to open what, **Cancel** and **Move**; without scripts the same
+words are on a page. A move to the own folder happens at once and has a top-centred
+[Undo toast](#toast) for ten seconds. Google Drive takes a second or two: the
+pressed button says "Moving…" and is disabled. When people were given access to
+the item itself, a sentence above the list says that they can still open it and
+leads to its access in Google Drive; unlike the toast it stays until the page is
+loaded again. After a move to the shared folder the toast has no Undo and goes
+after four seconds.
 **Delete** on a file or project hides it immediately and uses the top-centred
 [Undo toast](#toast). Show the project name and number of files there, not in
 an extra confirmation. Keep independent deletions separate. If the project
