@@ -151,18 +151,20 @@
   window.addEventListener("scroll", place, { passive: true });
 })();
 
-// Google Drive takes a second or two to move something: say so, and take no
-// second press.
+// Archive, Restore, Delete and a move take no second press, whose answer would
+// say that the item is not there. Google Drive takes a second or two to move
+// something: say so.
 (() => {
   let pressed = null;
   document.addEventListener("submit", (e) => {
-    if (e.defaultPrevented || e.target.getAttribute("action") !== "/account/move") return;
+    const action = e.target.getAttribute("action");
     const button = e.submitter;
-    if (!button) return;
+    if (e.defaultPrevented || !button || !/^\/account\/(move|archive|restore|delete)$/.test(action)) return;
     pressed = { button, text: button.textContent, label: button.getAttribute("aria-label") };
+    button.disabled = true;
+    if (action !== "/account/move") return;
     button.removeAttribute("aria-label");
     button.textContent = "Moving…";
-    button.disabled = true;
   });
   window.addEventListener("pageshow", (e) => {
     if (!e.persisted || !pressed) return;

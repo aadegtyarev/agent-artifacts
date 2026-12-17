@@ -106,7 +106,7 @@
     {% for project, rows in archived_projects %}
     {{ project_row(project, rows, origin, own_access, delete_scopes, in_drive, state='archived', since=when(since[project.id])) }}
     {% endfor %}
-    {% if archived_files %}<ul>{% for row in archived_files %}{% set meta %}Archived {{ when(since[row.a.id]) }} · {% if row.a.project %}from {{ project_titles[row.a.project] }}{% else %}{% if row.a.id in own_access %}My folder · {% endif %}{{ row.size }}{% endif %}{% endset %}{{ file_row(row, origin, own_access, delete_scopes[row.a.id], row.a.id in in_drive, state='archived', meta=meta) }}{% endfor %}</ul>{% endif %}
+    {% if archived_files %}<ul>{% for row in archived_files %}{% set meta %}Archived {{ when(since[row.a.id]) }} · {% if row.a.project %}from {{ project_titles[row.a.project] }}{% else %}{% if row.a.id in own_access %}My folder · {% endif %}{{ row.size }}{% endif %}{% endset %}{{ file_row(row, origin, own_access, delete_scopes[row.a.id], row.a.id in in_drive, state='inside' if row.a.project in since else 'archived', meta=meta) }}{% endfor %}</ul>{% endif %}
   </details>{% endif %}
   </div>{% endif %}
   <div class="account-access">

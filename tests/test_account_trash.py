@@ -164,6 +164,7 @@ def test_the_archive_lists_projects_first_and_the_newest_first(account):
     assert "from Landing" in text and "from Old onboarding" in text
     page = browser.get("/account").text
     assert page.count('aria-label="Restore inside.md"') == 0 and page.count('aria-label="Delete inside.md…"') == 1
+    assert page.count('aria-label="Restore single.md"') == 0 and page.count('aria-label="Restore screen.md"') == 2
     # What went with its project, or lies in it, waits for the project.
     for item in (inside, single):
         refused = put_away(browser, "restore", "file", item.id)
