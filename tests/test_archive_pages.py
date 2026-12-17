@@ -3,7 +3,12 @@
 import re
 
 import pytest
-from test_account_trash import account, put, put_away  # noqa: F401 (account is a fixture)
+from starlette.testclient import TestClient
+from test_account_trash import account, claim, put, put_away  # noqa: F401 (account is a fixture)
+
+from agent_artifacts.config import Config
+from agent_artifacts.store import Store
+from agent_artifacts.web import create_app
 
 BAR = "In the archive: read only"
 
@@ -54,3 +59,28 @@ def test_a_file_of_an_archived_project_returns_with_it(account):  # noqa: F811
         shown = bar(browser.get(f"/a/{item}"))
         assert "Its project is in the archive: read only" in shown and "<form" not in shown
     assert "<form" in bar(browser.get(f"/p/{project}"))
+
+
+def test_only_the_owners_account_restores(account, tmp_path):  # noqa: F811
+    browser, public, store, _ = account
+    item = put(store, name="report.md").id
+    put_away(browser, "archive", "file", item)
+    _, _, outsider = claim(store, "outsider")
+    public.cookies.set("__Host-aa-account-device", outsider["device_token"], domain="app.example", path="/")
+    theirs = public.get(f"/a/{item}")
+    assert BAR in bar(theirs) and "<form" not in bar(theirs)
+    assert "form-action 'none'" in theirs.headers["Content-Security-Policy"]
+    data = {"kind": "file", "target": item, "back": "here"}
+    assert public.post("/account/restore", headers={"Origin": "https://app.example"}, data=data).status_code == 404
+    assert store.get(item).archived_at
+
+
+def test_a_server_without_accounts_says_it_too(tmp_path):
+    store = Store(tmp_path, max_total_bytes=100_000)
+    store.add_agent("owner")
+    item = put(store, name="report.md").id
+    store.archive.put("file", item, owner="owner")
+    with TestClient(create_app(Config(tmp_path, "https://app.example"), store), base_url="https://app.example") as web:
+        page = web.get(f"/a/{item}")
+    assert BAR in bar(page) and "<form" not in bar(page)
+    assert "form-action 'none'" in page.headers["Content-Security-Policy"]
