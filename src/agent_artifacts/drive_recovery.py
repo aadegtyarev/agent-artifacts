@@ -9,8 +9,15 @@ import sqlite3
 from contextlib import closing, suppress
 from pathlib import Path
 
-_SCHEMA_VERSIONS = (14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29)
-_LIST_VERSION = {"renames": 15, "project_renames": 16, "pending_review_closures": 17, "moves": 19, "erasures": 28}
+_SCHEMA_VERSIONS = (14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)
+_LIST_VERSION = {
+    "renames": 15,
+    "project_renames": 16,
+    "pending_review_closures": 17,
+    "moves": 19,
+    "erasures": 28,
+    "own_folders": 30,
+}
 _MAX_ROWS = 100_000
 
 # Include hidden/expired Drive records, not just visible working links. Do not
@@ -22,6 +29,7 @@ _LISTS = {
     ),
     "places": "SELECT n.artifact_id,f.root_id FROM drive_names n JOIN drive_folders f USING (folder_id) ORDER BY 1",
     "folders": "SELECT scope,root_id,folder_id,ready FROM drive_folders ORDER BY scope",
+    "own_folders": "SELECT root_id,ready FROM account_places ORDER BY root_id",
     "media_attempts": (
         "SELECT operation_id,artifact_id,file_id,previous_revision,returned_revision "
         "FROM drive_attempts ORDER BY operation_id"

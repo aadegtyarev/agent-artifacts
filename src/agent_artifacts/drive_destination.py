@@ -34,6 +34,7 @@ _EVIDENCE = (
     "review_submissions",
     "drive_moves",
     "drive_erasures",
+    "account_places",
 )
 
 

@@ -20,10 +20,11 @@ FOLDER = "application/vnd.google-apps.folder"
 def own(env):  # noqa: F811
     """The author's own folder; another person sees a project in it only once ``shared`` has its folder."""
     client, store, folder, keys, *_ = env
-    folder.entries[OWN] = {"id": OWN, "mimeType": FOLDER}
+    folder.entries[OWN] = {"id": OWN, "mimeType": FOLDER, "parents": ["my-drive"]}
     folder.shared = set()
     folder.own_root = OWN
     login(client, "author")
+    client.app.state.own_folders.use(store.accounts.google_account("author"), "author", OWN)
     return client, store, folder, keys["author"]
 
 
@@ -140,6 +141,7 @@ def test_migration_keeps_folders_names_and_renames(tmp_path):
         DROP TABLE drive_folders;
         ALTER TABLE f RENAME TO drive_folders;
         ALTER TABLE projects DROP COLUMN drive_root;
+        DROP TABLE account_places;
         PRAGMA user_version = 28;
     """
     with closing(sqlite3.connect(tmp_path / "meta.sqlite")) as db:

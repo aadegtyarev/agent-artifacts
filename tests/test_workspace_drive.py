@@ -122,6 +122,8 @@ def env(tmp_path, monkeypatch):
             if folder.own_root in chain and not folder.shared & set(chain):
                 return Response(status=404)
             found = folder.request(method, url, **kwargs)
+            if found.data and "ownedByMe" in found.data:
+                found.data["ownedByMe"] = False
             if entry.get("parents") == [folder.own_root]:
                 data = dict(found.data)
                 del data["parents"]  # Google does not name a parent the person cannot open

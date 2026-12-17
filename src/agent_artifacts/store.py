@@ -28,7 +28,7 @@ from .credentials import new_key as _new_key
 from .drive_erase import EraseBlocked, forget_files, forget_project
 from .drive_layout import ROOTS_SCHEMA as DRIVE_ROOTS_SCHEMA
 from .drive_layout import SCHEMA as DRIVE_LAYOUT_SCHEMA
-from .drive_layout import DriveLayout, display_name, project_scope
+from .drive_layout import DriveLayout, display_name, project_scope, require_own_root
 from .drive_storage import DriveError, DriveRevision, DriveStorage
 from .review_finish_queue import SCHEMA as REVIEW_FINISH_SCHEMA
 from .review_finish_queue import UNDO_SECONDS, draft_digest
@@ -459,6 +459,13 @@ def _migrate_to_v29(db: sqlite3.Connection) -> None:
         db.execute(statement)
 
 
+def _migrate_to_v30(db: sqlite3.Connection) -> None:
+    from .own_folder import SCHEMA
+
+    for statement in _statements(SCHEMA):
+        db.execute(statement)
+
+
 # _MIGRATIONS[i] takes a database from version i (PRAGMA user_version) to
 # i + 1. Append only: each runs once, in one transaction with its version bump,
 # so a start cut short leaves a version the next start goes on from.
@@ -492,6 +499,7 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v27,
     _migrate_to_v28,
     _migrate_to_v29,
+    _migrate_to_v30,
 )
 
 
@@ -1705,16 +1713,19 @@ class Store:
 
     # Projects; their files go with them (ON DELETE CASCADE).
 
-    def add_project(self, owner: str, title: str) -> Project:
-        """Raises TooMany past MAX_PROJECTS."""
+    def add_project(self, owner: str, title: str, *, drive_root: str | None = None) -> Project:
+        """``drive_root``: a person's own folder, None for the shared one. Raises TooMany past MAX_PROJECTS,
+        DriveConflict when that folder is no longer theirs."""
         project = Project(secrets.token_urlsafe(16), owner, title, self.clock(), 0, 0)
         with self._conn(write=True) as db:
             sql = "SELECT COUNT(*) FROM projects WHERE owner = ?"
             if db.execute(sql, (owner,)).fetchone()[0] >= MAX_PROJECTS:
                 raise TooMany(f"an agent has at most {MAX_PROJECTS} projects")
+            if drive_root is not None:
+                require_own_root(db, drive_root)
             db.execute(
-                "INSERT INTO projects (id, owner, title, created_at) VALUES (?, ?, ?, ?)",
-                (project.id, owner, title, project.created_at),
+                "INSERT INTO projects (id, owner, title, created_at, drive_root) VALUES (?, ?, ?, ?, ?)",
+                (project.id, owner, title, project.created_at, drive_root),
             )
         return project
 

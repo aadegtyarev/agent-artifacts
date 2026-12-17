@@ -7,7 +7,9 @@ in each.
 
 from __future__ import annotations
 
+import json
 import re
+import sqlite3
 import unicodedata
 from collections.abc import Callable
 from pathlib import PurePath
@@ -103,6 +105,15 @@ def _available_name(preferred: str, stable: str, occupied: Callable[[str], bool]
     raise DriveAccessError("no available Drive display name")
 
 
+def require_own_root(db: sqlite3.Connection, root_id: str) -> None:
+    """In the transaction that records something under a person's own folder: is it still one? The
+    person may have changed it since the root was read."""
+    from .store import DriveConflict
+
+    if not db.execute("SELECT 1 FROM account_places WHERE root_id = ? AND ready = 1", (root_id,)).fetchone():
+        raise DriveConflict("the person's own folder has changed")
+
+
 class DriveLayout:
     def __init__(self, connect) -> None:
         self._conn = connect
@@ -124,6 +135,8 @@ class DriveLayout:
             folder_id = drive.generate_file_id()
             with self._conn(write=True) as db:
                 preflight(db)
+                if drive.personal:
+                    require_own_root(db, root_id)
                 row = find(db)
                 if row is None:
                     title = (
@@ -189,6 +202,18 @@ class DriveLayout:
             ).fetchone()
         return row or (None, None, None)
 
+    def roots(self, kind: str, ids: list[str]) -> dict[str, str | None]:
+        """The root of each of these files or projects that is in Drive or will be; none for the shared folder's
+        projects and its oldest files."""
+        sql = (
+            "SELECT id, drive_root FROM projects WHERE id IN (SELECT value FROM json_each(?))"
+            if kind == "project"
+            else "SELECT r.artifact_id, f.root_id FROM drive_refs r LEFT JOIN drive_names n USING (artifact_id) "
+            "LEFT JOIN drive_folders f USING (folder_id) WHERE r.artifact_id IN (SELECT value FROM json_each(?))"
+        )
+        with self._conn() as db:
+            return dict(db.execute(sql, (json.dumps(ids),)).fetchall())
+
     def root_of_file(self, artifact_id: str) -> str | None:
         """The root a file in Drive is under; none for the shared folder's oldest files, kept right in it."""
         with self._conn() as db:
@@ -206,7 +231,11 @@ class DriveLayout:
         return row[0] if row else None
 
     def reserve_name(self, artifact_id: str, folder_id: str, preferred: str) -> str:
+        from .store import DriveConflict
+
         with self._conn(write=True) as db:
+            if not db.execute("SELECT 1 FROM drive_folders WHERE folder_id = ?", (folder_id,)).fetchone():
+                raise DriveConflict("the folder was given up while the file was on its way")
 
             def occupied(key: str) -> bool:
                 return bool(

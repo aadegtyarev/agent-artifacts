@@ -75,6 +75,7 @@ from .drive_storage import (
     DriveUploadLimitError,
 )
 from .google_oidc import GoogleOIDC
+from .own_folder import OWN, SHARED, OwnFolders, PlaceError, Places
 from .review_report_routes import report_routes
 from .review_submissions import pending_closures, pending_notes
 from .storage import DiskStorage
@@ -121,7 +122,7 @@ register_url_convertor("invite_token", _InviteToken())
 # Multipart framing around the file; the file itself is checked exactly later.
 FORM_OVERHEAD_BYTES = 64 * 1024
 # Upload fields besides the file: name and title, then project and section.
-MAX_FORM_FIELDS = 4
+MAX_FORM_FIELDS = 5
 MAX_TITLE = 200  # a file's or a project's
 MAX_SECTION = 64
 
@@ -200,6 +201,39 @@ def create_app(
             body["agent"] = p.owner
         return body
 
+    def pin_shared(subject: str) -> None:
+        assert delegated is not None and destination is not None
+        if not destination_store.check(destination):
+            with delegated.open(subject) as shared:
+                shared.validate_folder()
+            destination_store.pin(destination)
+
+    own_folders = None
+    if delegated is not None and destination is not None:
+        own_folders = OwnFolders(store._conn, delegated.open, destination.folder_id, pin_shared, store.clock)
+
+    def with_places(kind: str, bodies: list[dict]) -> list[dict]:
+        """Say of each file or project which of the two folders in Google Drive it is in."""
+        if destination is not None:
+            roots = store.drive_layout.roots(kind, [body["id"] for body in bodies])
+            for body in bodies:
+                if body["id"] in roots:
+                    body["place"] = SHARED if roots[body["id"]] in (None, destination.folder_id) else OWN
+        return bodies
+
+    async def placed(kind: str, body: dict) -> dict:
+        return (await run_in_threadpool(with_places, kind, [body]))[0]
+
+    def root_for_new(agent: str, place: str | None) -> str | None:
+        if own_folders is None:
+            if place is not None:
+                raise ApiError(400, "bad_request", "place is for files in Google Drive")
+            return None
+        try:
+            return own_folders.root_for_new(agent, place)
+        except PlaceError as exc:
+            raise ApiError(409, exc.code, str(exc), account_url=config.public_url + "/account") from None
+
     def linked_subject(agent: str, credential_hash: str) -> str:
         subject = store.accounts.google_subject_for_agent(agent, credential_hash)
         if subject is None:
@@ -232,18 +266,19 @@ def create_app(
     def file_root(artifact_id: str) -> str | None:
         return store.drive_layout.root_of_file(artifact_id)
 
-    def put_delegated(source, *, owner: str, credential_hash: str, agent: str, **fields):
+    def put_delegated(source, *, owner: str, credential_hash: str, agent: str, place: str | None = None, **fields):
         assert delegated is not None and destination is not None
         subject = linked_subject(agent, credential_hash)
         if fields.get("artifact_id") is not None:
             root = file_root(fields["artifact_id"])
+        elif fields.get("project") is None:
+            root = root_for_new(agent, place)
         else:
-            project = fields.get("project")
-            root = store.drive_layout.root_of_project(project) if project is not None else None
-        if root is not None and not destination_store.check(destination):
-            with delegated.open(subject) as shared:
-                shared.validate_folder()
-            destination_store.pin(destination)
+            root = store.drive_layout.root_of_project(fields["project"])
+            if place is not None and place != (OWN if root else SHARED):
+                raise ApiError(409, "place_mismatch", "The project is in the other folder; its files are saved there.")
+        if root is not None:
+            pin_shared(subject)
         with delegated.open(subject, root=root) as storage:
             if not destination_store.check(destination):
                 storage.validate_folder()
@@ -336,6 +371,9 @@ def create_app(
                 elif project_owner != owner:
                     return error(409, "project_owner_mismatch", "a file can only move into a project of its own owner")
             section = None if section_field is None else _title(section_field, "section")
+            place = form.get("place")
+            if place is not None and (artifact_id is not None or delegated is None or place not in (SHARED, OWN)):
+                return error(400, "bad_request", "place is shared or own, for a new file in Google Drive")
             name_field = form.get("name")
             raw_name = name_field if isinstance(name_field, str) and name_field else upload.filename
             try:
@@ -349,7 +387,10 @@ def create_app(
             if idempotency_key is not None:
                 key_hash = hash_key(idempotency_key)
                 fingerprint = await run_in_threadpool(
-                    _fingerprint, upload.file, [upload.filename, name_field, title_field, project_field, section_field]
+                    _fingerprint,
+                    upload.file,
+                    [upload.filename, name_field, title_field, project_field, section_field]
+                    + ([place] if place else []),  # without one, the same request as before places
                 )
                 for _ in range(300):  # another request with this key may still be running
                     seen = await run_in_threadpool(store.claim_upload_key, agent, key_hash, fingerprint)
@@ -363,7 +404,7 @@ def create_app(
                         first = await run_in_threadpool(store.get, seen[1], owner=first_owner)
                         if first is None:
                             return error(404, "not_found", "no such artifact")
-                        return JSONResponse(as_json(first, agent), status_code=201)
+                        return JSONResponse(await placed("file", as_json(first, agent)), status_code=201)
                     await asyncio.sleep(0.1)
                 else:
                     return error(409, "idempotency_in_progress", "the first request with this key is still running")
@@ -373,7 +414,9 @@ def create_app(
                     if delegated is None:
                         put = functools.partial(store.put_drive, drive)
                     else:
-                        put = functools.partial(put_delegated, credential_hash=store.agent_key_hash(agent), agent=agent)
+                        put = functools.partial(
+                            put_delegated, credential_hash=store.agent_key_hash(agent), agent=agent, place=place
+                        )
                 artifact = await _stored(
                     put,
                     upload.file,
@@ -439,7 +482,8 @@ def create_app(
             await form.close()
         if artifact is None:
             return error(404, "not_found", "no such artifact")
-        return JSONResponse(as_json(artifact, agent), status_code=200 if artifact_id else 201)
+        body = await placed("file", as_json(artifact, agent))
+        return JSONResponse(body, status_code=200 if artifact_id else 201)
 
     async def collection(request: Request) -> Response:
         agent = require_agent(store, request)
@@ -460,10 +504,26 @@ def create_app(
                 idempotency_key=idempotency_key,
             )
         found = await run_in_threadpool(store.list_for_account, agent)  # counts comments too
-        return JSONResponse([as_json(a, agent) for a in found])
+        return JSONResponse(await run_in_threadpool(with_places, "file", [as_json(a, agent) for a in found]))
 
     async def me(request: Request) -> Response:
-        info = await run_in_threadpool(store.agent_info, require_agent(store, request))
+        agent = require_agent(store, request)
+        if request.method == "PATCH":
+            data = await json_body(request, {"default_place"}, {"default_place"})
+            account = await run_in_threadpool(own_folders.account_of, agent) if own_folders else None
+            if own_folders is None or account is None:
+                raise ApiError(
+                    409,
+                    "no_own_folder",
+                    "Places are for an agent of an account with Google Drive.",
+                    account_url=config.public_url + "/account",
+                )
+            try:
+                await run_in_threadpool(own_folders.set_default, account, data["default_place"])
+            except PlaceError as exc:
+                status = 400 if exc.code == "bad_request" else 409
+                raise ApiError(status, exc.code, str(exc), account_url=config.public_url + "/account") from None
+        info = await run_in_threadpool(store.agent_info, agent)
         if info is None:  # removed since the key was checked
             raise ApiError(401, "unauthorized", "missing or unknown agent key")
         settings = store.settings()
@@ -478,6 +538,10 @@ def create_app(
             "max_text_bytes": kinds.MAX_TEXT_BYTES,
             "types": kinds.extensions(),
         }
+        if own_folders is not None:
+            account = await run_in_threadpool(own_folders.account_of, agent)
+            places = await run_in_threadpool(own_folders.places, account) if account else Places()
+            body["places"] = {"default": places.default, "own_folder_url": places.own_url}
         return JSONResponse(body)
 
     async def account_agents(request: Request) -> Response:
@@ -573,7 +637,7 @@ def create_app(
                     "Drive rename or placement is unresolved. Do not repeat it with different input.",
                 )
             if edited is not None:
-                return JSONResponse(as_json(edited, agent))
+                return JSONResponse(await placed("file", as_json(edited, agent)))
         else:
             # Replacing never moves an existing file to a different provider.
             snapshot = await run_in_threadpool(store.get_with_drive, artifact_id, owner=owner)
@@ -655,11 +719,18 @@ def create_app(
     async def projects(request: Request) -> Response:
         agent = require_agent(store, request)
         if request.method == "POST":
-            data = await json_body(request, {"title"}, {"title"})
-            made = await _stored(store.add_project, agent, _title(data["title"]))
-            return JSONResponse(project_json(made, agent), status_code=201)
+            data = await json_body(request, {"title", "place"}, {"title"})
+            title = _title(data["title"])
+            if data.get("place") not in (None, SHARED, OWN):
+                raise ApiError(400, "bad_request", "place is shared or own")
+            root = await run_in_threadpool(root_for_new, agent, data.get("place"))
+            try:
+                made = await _stored(store.add_project, agent, title, drive_root=root)
+            except DriveConflict:
+                return error(409, "storage_conflict", "Your own folder was changed at the same time. Try again.")
+            return JSONResponse(await placed("project", project_json(made, agent)), status_code=201)
         found = await run_in_threadpool(store.projects_for_account, agent)
-        return JSONResponse([project_json(p, agent) for p in found])
+        return JSONResponse(await run_in_threadpool(with_places, "project", [project_json(p, agent) for p in found]))
 
     def project_reviews(project_id: str, owner: str) -> dict[str, dict[str, str]]:
         if not config.review_docs or delegated is None:
@@ -715,17 +786,18 @@ def create_app(
             except DriveConflict:
                 return error(409, "storage_conflict", "Drive project rename is unavailable or unresolved.")
             if renamed is not None:
-                return JSONResponse(project_json(renamed, agent))
+                return JSONResponse(await placed("project", project_json(renamed, agent)))
         else:
             found = await run_in_threadpool(store.project, project_id, owner=owner)
             if found is not None:
                 p, files = found
                 review = await run_in_threadpool(project_reviews, project_id, agent)
                 artifacts = [as_json(a, agent) | review.get(a.id, {}) for a in files]
+                artifacts = await run_in_threadpool(with_places, "file", artifacts)
                 saved = await run_in_threadpool(store.project_section_orders, project_id)
                 sections = list(dict.fromkeys(a.section for a in files if a.section is not None))
                 return JSONResponse(
-                    project_json(p, agent)
+                    await placed("project", project_json(p, agent))
                     | {
                         "artifacts": artifacts,
                         "sections": [{"name": name, "order": saved.get(name)} for name in sections],
@@ -1224,7 +1296,7 @@ def create_app(
     app = Starlette(
         routes=[
             Route("/health", health),
-            Route("/api/v1/me", me),
+            Route("/api/v1/me", me, methods=["GET", "PATCH"]),
             Route("/api/v1/me/key", new_key, methods=["POST"]),
             Route("/api/v1/account/agents", account_agents),
             Route("/api/v1/artifacts", collection, methods=["GET", "POST"]),
@@ -1265,6 +1337,7 @@ def create_app(
     )
 
     app.state.erasures = erasures
+    app.state.own_folders = own_folders
     return app
 
 
