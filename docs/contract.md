@@ -191,8 +191,24 @@ Artifact JSON:
 ```
 
 `expires_at` is `null` for a file in a project and for a file kept in Google
-Drive. The service cannot delete a file in Google Drive yet: `DELETE` of it, or
-of a project that holds one, answers `409 retention_unresolved`.
+Drive.
+
+`DELETE` is for good, in Google Drive too. The link, the comments and the
+versions go at once. The file in Drive, its review document and the folder of a
+deleted project are queued in the same transaction and erased within seconds,
+past Google's trash, with the Google account the agent is linked to. If Google
+does not answer or the account no longer has access, the service tries again,
+ever more rarely, at least once a day. In a Shared Drive where the person may
+not erase, the object goes to its trash.
+
+- Only what the service itself put there is erased. A file that somebody moved
+  out of the service's folders stays, and so does a project folder that still
+  holds anything else.
+- `403 drive_account_required`: the agent is not linked to an account with
+  Google. `503 drive_read_only`: writes to Drive are paused. `409
+  storage_conflict`: a file is being uploaded or moved into the project.
+- An administrator's removal of an agent does not erase files in Drive: it
+  answers `409 retention_unresolved` while the agent has any.
 
 Errors are `{"error": "<code>", "message": "<text>"}` with codes
 `bad_request`, `unauthorized`, `not_found`, `too_large`, `unsupported_type`,
@@ -743,7 +759,8 @@ project routes still work without signing in.
   fingerprint. If either changed, the action refreshes the account with a
   notice and does not delete anything. The toast counts the files actually
   hidden. **Undo** restores the same links and metadata within one minute.
-  It does not undo earlier separate file deletions inside that project. Retained bytes count towards quotas until
+  It does not undo earlier separate file deletions inside that project. When the minute is over, the deletion is
+  for good; files in Google Drive are erased there as `DELETE` does. Retained bytes count towards quotas until
   cleanup. A permanent agent-API project deletion returns `409 deletion_pending`
   if it would remove a file that can still be restored.
 

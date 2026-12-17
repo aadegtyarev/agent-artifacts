@@ -14,6 +14,8 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Literal
 
+from .drive_erase import in_drive
+
 UNDO_SECONDS = 60
 Kind = Literal["file", "project"]
 
@@ -114,7 +116,9 @@ class Trash:
         fingerprint: str | None = None,
         device_token: str | None = None,
         google_subject: str | None = None,
+        erase_drive: bool = False,
     ) -> DeleteResult:
+        """``erase_drive``: files in Google Drive may go too, when the Undo time has passed."""
         with self._conn(write=True) as db:
             account_id = self._account_for(db, device_token, google_subject)
             if account_id is None:
@@ -123,21 +127,10 @@ class Trash:
             scope = self._scope(db, account_id, kind, target, now)
             if not scope:
                 return DeleteResult("missing")
-            # Drive-backed content must not enter hard-delete cleanup. An
-            # archive-aware close path is separate from this disk-only action.
-            if kind == "project":
-                retained = db.execute(
-                    "SELECT 1 FROM drive_refs d JOIN artifacts a ON a.id = d.artifact_id WHERE a.project=? "
-                    "UNION ALL SELECT 1 FROM drive_moves WHERE old_project=? OR new_project=? LIMIT 1",
-                    (target,) * 3,
-                ).fetchone()
-            else:
-                retained = db.execute(
-                    "SELECT 1 FROM drive_refs WHERE artifact_id = ?",
-                    (target,),
-                ).fetchone()
-            if retained:
-                return DeleteResult("retained")
+            if in_drive(db, **{"project" if kind == "project" else "artifact": target}):
+                subject = db.execute("SELECT google_subject FROM human_accounts WHERE id = ?", (account_id,)).fetchone()
+                if not erase_drive or subject[0] is None:
+                    return DeleteResult("retained")
             if kind == "project" and fingerprint != scope.fingerprint:
                 return DeleteResult("confirm" if fingerprint is None else "changed", scope)
             deletion_id = secrets.token_urlsafe(16)
@@ -230,7 +223,8 @@ def collect_expired(db: sqlite3.Connection, now: float) -> list[str]:
         "DELETE FROM projects WHERE id IN (SELECT project_id FROM account_deletions "
         "WHERE project_id IS NOT NULL AND deadline <= ?) AND NOT EXISTS ("
         "SELECT 1 FROM drive_refs d JOIN artifacts a ON a.id = d.artifact_id "
-        "WHERE a.project = projects.id)",
+        "WHERE a.project = projects.id) AND NOT EXISTS ("
+        "SELECT 1 FROM drive_moves m WHERE m.old_project = projects.id OR m.new_project = projects.id)",
         (now,),
     )
     db.executemany("DELETE FROM artifacts WHERE id = ?", [(id_,) for id_ in ids])

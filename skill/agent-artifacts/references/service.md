@@ -66,9 +66,12 @@ it.
 
 The service calculates a standalone file's `expires_at` from its last
 upload or replacement. Project files and files kept in Google Drive have none
-(`expires_at` is `null`). The service cannot delete a file in Google Drive yet:
-`delete` of it, and `project-delete` of a project that holds one, answer
-`409 retention_unresolved`. Say so when the person asks to remove such a file.
+(`expires_at` is `null`).
+
+`delete` and `project-delete` are for good: the link, the comments and the
+versions go, and a file kept in Google Drive is erased there too, past Google's
+trash. Nobody can bring it back. Delete only what the person named in so many
+words; when the request could mean hiding or replacing a file, ask first.
 
 ## Files of the account's other agents
 

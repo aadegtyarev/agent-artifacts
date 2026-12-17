@@ -59,6 +59,7 @@ from .comments import _workspace_author, comment_routes, one_line
 from .config import Config, normal_host
 from .credentials import hash_key
 from .drive_destination import DriveDestination, DriveDestinationError, DriveDestinationStore
+from .drive_erase import DriveErasures
 from .drive_grants import WorkspaceDriveGrants
 from .drive_layout import project_scope
 from .drive_moves import DriveMoves
@@ -102,6 +103,7 @@ from .workspace_drive import DriveGrantRequired, WorkspaceDrive
 PURGE_INTERVAL_SECONDS = 600
 _DRIVE_READ_BUDGET_SECONDS = 30.0
 _PROJECT_ACCESS_SECONDS = 60
+_ERASE_INTERVAL_SECONDS = 5
 
 
 class _ArtifactId(StringConvertor):
@@ -209,6 +211,24 @@ def create_app(
             )
         return subject
 
+    async def erasing_subject(request: Request, agent: str) -> str | None:
+        """Whose Google account erases the caller's files in Drive, if it may now."""
+        if delegated is None or config.drive_read_only:
+            return None
+        return await run_in_threadpool(store.accounts.google_subject_for_agent, agent, hash_key(bearer(request)))
+
+    def cannot_erase() -> Response:
+        if delegated is None:
+            return error(409, "retention_unresolved", "Files in Google Drive cannot be deleted here.")
+        if config.drive_read_only:
+            return error(503, "drive_read_only", "Google Drive writes are paused.")
+        return error(
+            403,
+            "drive_account_required",
+            "Link this agent to your Workspace account.",
+            account_url=config.public_url + "/account",
+        )
+
     def put_delegated(source, *, owner: str, credential_hash: str, agent: str, **fields):
         assert delegated is not None and destination is not None
         with delegated.open(linked_subject(agent, credential_hash)) as storage:
@@ -217,6 +237,7 @@ def create_app(
                 destination_store.pin(destination)
             return store.put_drive(storage, source, owner=owner, **fields)
 
+    erasures = DriveErasures(store, delegated.open) if delegated is not None else None
     renames = DriveRenames(store)
     project_renames = DriveProjectRenames(store)
     moves = DriveMoves(store)
@@ -465,10 +486,12 @@ def create_app(
         owner = await item_owner(store, agent, "artifact", artifact_id)
         if request.method == "DELETE":
             try:
-                if await run_in_threadpool(store.delete, artifact_id, owner=owner):
+                if await run_in_threadpool(
+                    store.delete, artifact_id, owner=owner, erase_as=await erasing_subject(request, agent)
+                ):
                     return Response(status_code=204)
             except DriveRetentionBlocked:
-                return error(409, "retention_unresolved", "Drive retention policy is unresolved")
+                return cannot_erase()
         elif request.method == "PATCH":
             data = await json_body(request, {"title", "project", "section", "order"})
             changes = {}
@@ -643,12 +666,16 @@ def create_app(
         owner = await item_owner(store, agent, "project", project_id)
         if request.method == "DELETE":
             try:
-                if await run_in_threadpool(store.delete_project, project_id, owner=owner):
+                if await run_in_threadpool(
+                    store.delete_project, project_id, owner=owner, erase_as=await erasing_subject(request, agent)
+                ):
                     return Response(status_code=204)
+            except DriveConflict:
+                return error(409, "storage_conflict", "A file of this project is being saved. Try again later.")
             except DeletionPending:
                 return error(409, "deletion_pending", "a file is still within its Undo window")
             except DriveRetentionBlocked:
-                return error(409, "retention_unresolved", "Drive retention policy is unresolved")
+                return cannot_erase()
         elif request.method == "PATCH":
             data = await json_body(request, {"title"}, {"title"})
             title = _title(data["title"])
@@ -1140,6 +1167,8 @@ def create_app(
         tasks = [asyncio.create_task(_purge_forever(store))]
         if config.review_docs and delegated is not None and not config.drive_read_only:
             tasks.append(asyncio.create_task(_finish_reviews_forever(store)))
+        if erasures is not None and not config.drive_read_only:
+            tasks.append(asyncio.create_task(_erase_forever(erasures)))
         try:
             yield
         finally:
@@ -1217,6 +1246,7 @@ def create_app(
         lifespan=lifespan,
     )
 
+    app.state.erasures = erasures
     return app
 
 
@@ -1527,6 +1557,15 @@ async def _finish_reviews_forever(store: Store) -> None:
         except Exception as exc:
             logging.getLogger(__name__).warning("review finish failed: %s", type(exc).__name__)
         await asyncio.sleep(1)
+
+
+async def _erase_forever(erasures: DriveErasures) -> None:
+    while True:
+        await asyncio.sleep(_ERASE_INTERVAL_SECONDS)
+        try:
+            await run_in_threadpool(erasures.run_due)
+        except Exception as exc:
+            logging.getLogger(__name__).warning("erasing in Drive failed: %s", type(exc).__name__)
 
 
 async def _purge_forever(store: Store) -> None:

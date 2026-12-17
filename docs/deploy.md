@@ -141,6 +141,11 @@ early. To sign everybody out at once, for instance when you roll back to a relea
 before 0.14.0, which does not ask, stop the service and delete
 `workspace-auth.sqlite`.
 
+Deleting a file or a project erases it in Google Drive too, past Google's trash.
+A backup of the database brings back the record of a deleted file, not the file.
+Set `AA_DRIVE_READ_ONLY=1` before you start the service on a restored database:
+its queue of objects to erase can be older than later decisions.
+
 ### Browser accounts (optional)
 
 Set `AA_ACCOUNTS=1` to enable account pages. With the supplied Compose file,

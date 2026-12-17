@@ -25,6 +25,7 @@ from . import accounts, kinds, trash
 from .credentials import NAME_RE as NAME_RE
 from .credentials import hash_key as hash_key
 from .credentials import new_key as _new_key
+from .drive_erase import EraseBlocked, collect_due, forget_files, forget_project
 from .drive_layout import SCHEMA as DRIVE_LAYOUT_SCHEMA
 from .drive_layout import DriveLayout, display_name, project_scope
 from .drive_storage import DriveError, DriveRevision, DriveStorage
@@ -443,6 +444,13 @@ def _drop_drive_lifetimes(db: sqlite3.Connection) -> None:
     )
 
 
+def _migrate_to_v28(db: sqlite3.Connection) -> None:
+    from .drive_erase import SCHEMA
+
+    for statement in _statements(SCHEMA):
+        db.execute(statement)
+
+
 # _MIGRATIONS[i] takes a database from version i (PRAGMA user_version) to
 # i + 1. Append only: each runs once, in one transaction with its version bump,
 # so a start cut short leaves a version the next start goes on from.
@@ -474,6 +482,7 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v25,
     _migrate_to_v26,
     _migrate_to_v27,
+    _migrate_to_v28,
 )
 
 
@@ -706,7 +715,7 @@ class DriveAttemptObservation:
 
 
 class DriveRetentionBlocked(sqlite3.IntegrityError):
-    """Drive-backed metadata is retained until deletion policy is decided."""
+    """Nobody whose Google account could delete the file in Drive was named."""
 
 
 class DriveArtifactError(Exception):
@@ -1427,6 +1436,8 @@ class Store:
                 (revision.revision_id, operation_id),
             ).rowcount
             if updated != 1:
+                if not db.execute("SELECT 1 FROM artifacts WHERE id = ?", (new_id,)).fetchone() and expected:
+                    return None  # deleted while its new version was on the way
                 raise RuntimeError("Drive write attempt missing")
         with self._conn(write=True) as db:
             now = self.clock()
@@ -1857,7 +1868,7 @@ class Store:
             )
             return self._project(db, project_id, owner)
 
-    def delete_project(self, project_id: str, *, owner: str) -> bool:
+    def delete_project(self, project_id: str, *, owner: str, erase_as: str | None = None) -> bool:
         """The project, its files and their comments: the rows in one
         transaction, then the files."""
         with self._conn(write=True) as db:
@@ -1869,7 +1880,12 @@ class Store:
                 (project_id, self.clock()),
             ).fetchone():
                 raise DeletionPending
-            if db.execute(
+            if erase_as is not None:
+                try:
+                    forget_project(db, project_id, erase_as, self.clock())
+                except EraseBlocked as reason:
+                    raise DriveConflict(str(reason)) from None
+            elif db.execute(
                 "SELECT 1 FROM drive_refs d JOIN artifacts a ON a.id = d.artifact_id WHERE a.project=? "
                 "UNION ALL SELECT 1 FROM drive_moves WHERE old_project=? OR new_project=? LIMIT 1",
                 (project_id,) * 3,
@@ -2538,14 +2554,19 @@ class Store:
             if have + numbers.count(n) > MAX_REPLIES:
                 raise TooManyReplies
 
-    def delete(self, artifact_id: str, *, owner: str) -> bool:
+    def delete(self, artifact_id: str, *, owner: str, erase_as: str | None = None) -> bool:
+        """For good. A file in Drive is queued to be erased there with the
+        grant of ``erase_as``, the Google subject of the owner's account."""
         with self._conn(write=True) as db:
             if db.execute(
                 "SELECT 1 FROM drive_refs d JOIN visible_artifacts a ON a.id = d.artifact_id "
                 "WHERE a.id = ? AND a.owner = ?",
                 (artifact_id, owner),
             ).fetchone():
-                raise DriveRetentionBlocked
+                if erase_as is None:
+                    raise DriveRetentionBlocked
+                forget_files(db, [artifact_id], erase_as, self.clock())
+                return True
             sql = (
                 "DELETE FROM artifacts WHERE id = ? AND owner = ? "
                 "AND id IN (SELECT id FROM visible_artifacts WHERE id = ?)"
@@ -2560,6 +2581,7 @@ class Store:
         how many."""
         with self._conn(write=True) as db:
             now = self.clock()
+            collect_due(db, now)
             ids = trash.collect_expired(db, now)
             # Rows whose file is gone (a database restored without its files)
             # would be a 404 that counts toward the quota for good; they go
