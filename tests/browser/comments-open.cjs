@@ -111,6 +111,18 @@ assert(['localhost', '127.0.0.1'].includes(new URL(fixture.base).hostname));
       await h.strip.locator('#strip-text').tap(); await h.spot(); await h.field.fill('Typed');
       await h.p.keyboard.press('Escape'); await h.state(false);
       await h.strip.locator('#strip-text').tap(); assert.equal(await h.field.inputValue(), 'Typed'); await h.count(4);
+      // So do an edit of a draft and a reply, also with Escape.
+      await h.button('Add').tap(); await h.strip.getByText(/^1 draft/).waitFor();
+      await h.strip.locator('#strip-text').tap(); await h.panel.locator('.it').filter({ hasText: 'Typed' }).tap();
+      await h.button('Edit').tap(); const edit = h.p.getByRole('textbox', { name: 'Edit the draft' });
+      await edit.fill('Typed better'); await h.p.keyboard.press('Escape'); await h.state(false);
+      await h.strip.locator('#strip-text').tap(); assert.equal(await edit.inputValue(), 'Typed better');
+      await h.button('Save').tap(); await edit.waitFor({ state: 'detached' });
+      await h.p.keyboard.press('Escape'); await h.state(false);
+      await h.strip.locator('#strip-text').tap(); await h.panel.locator('.it').filter({ hasText: 'Too small' }).tap();
+      const reply = h.p.getByRole('textbox', { name: 'Reply to the agent' });
+      await reply.fill('Half'); await h.p.keyboard.press('Escape'); await h.state(false);
+      await h.strip.locator('#strip-text').tap(); assert.equal(await reply.inputValue(), 'Half');
       await h.end();
     }
     console.log('phone, comments: closed the page works, open a tap places, one comment lets go, text is kept');
@@ -192,7 +204,28 @@ assert(['localhost', '127.0.0.1'].includes(new URL(fixture.base).hostname));
       await h.page.locator('#entry').click(); await h.p.keyboard.press('c'); await h.p.waitForTimeout(150); await h.state(false);
       await h.end();
     }
-    console.log('computer: C, pins, one comment, Escape, full screen, the file’s own focus');
+    // The page cannot close comments under someone who writes one.
+    {
+      const h = await open(fixture.page);
+      await h.p.waitForFunction(() => document.querySelector('#comments-toggle').dataset.need === '3');
+      await h.p.keyboard.press('c'); await h.spot(); await h.field.fill('Writing'); await h.field.focus();
+      for (const type of ['escape', 'toggle-comments']) await h.page.locator('h1').evaluate((e, type) => window.parent.postMessage({ type }, '*'), type);
+      await h.p.waitForTimeout(200); await h.state(true); assert(await h.field.isVisible());
+      await h.end();
+    }
+    // The narrowest panel with larger text.
+    for (const colorScheme of ['light', 'dark']) {
+      const h = await open(fixture.image, { width: 900, text: 'larger', colorScheme });
+      await h.p.waitForFunction(() => document.querySelector('#comments-toggle').dataset.need === '3');
+      await h.toggle.click(); await h.state(true);
+      for (let i = 0; i < 10; i++) await h.p.locator('#panel-handle').press('ArrowRight');
+      assert.equal(Math.round((await h.panel.boundingBox()).width), 300);
+      await fits(h.panel, h.panel); await h.shot(`desk-900-${colorScheme}`);
+      await h.pins.first().click(); await h.state(true, false); await fits(h.panel, h.panel);
+      await h.spot(); await h.spot(); await h.field.fill('Narrow'); await fits(h.panel, h.panel);
+      await h.end();
+    }
+    console.log('computer: C, pins, one comment, Escape, full screen, the file’s own focus, a narrow panel');
 
     // Content without pins: the general comment is the way in.
     for (const width of [390, 1280]) {

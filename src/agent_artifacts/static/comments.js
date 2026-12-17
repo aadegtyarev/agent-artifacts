@@ -1923,6 +1923,7 @@
     if (progress?.state === "pending") {
       if (previous?.id !== progress.id || previous.state !== "pending") {
         keepCompose();
+        S.low = false;
         if (S.view === "close" && (stagedHere || S.submissions.close?.id === progress.id)) {
           fields.finalNote.value = "";
           S.view = "list";
@@ -2273,7 +2274,8 @@
       // The empty field of a tap that missed: back to the list.
       dropCompose(true);
       go("list");
-    } else if (desk.matches || S.low || S.view === "compose") setPanel(false, true);
+      (body.querySelector(".handle button") || toggle).focus({ preventScroll: true });
+    } else if (desk.matches || S.low || S.view === "compose" || keeps()) setPanel(false, true);
     else if (S.edit) {
       S.edit = null;
       render();

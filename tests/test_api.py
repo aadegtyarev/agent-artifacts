@@ -762,7 +762,8 @@ def test_viewer_page_has_every_element_its_scripts_use(env):
         # The theme is applied in <head>, before the body is drawn.
         head = page.split("</head>", 1)[0]
         assert re.search(r'<script src="/static/theme\.js\?v=\w+"></script>', head)
-        assert re.search(r'role="menuitemcheckbox"[^>]*data-act="comment"', page)
+        assert re.search(r'role="menuitem" aria-expanded="false"[^>]*data-act="comments"', page)
+        assert 'data-act="comment"' not in page and "Add comment" not in page
         link = f"https://art.example.org/a/{art['id']}"
         assert f'id="share-link" type="text" readonly value="{link}"' in page
 

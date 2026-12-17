@@ -125,6 +125,7 @@ const panel = (over = {}) => {
   vm.createContext(context);
   vm.runInContext(part('  function foldButton()', '  function titled(') + part('  function fold()', '  function focusFoldTarget()')
     + part('  function keeps()', '  // --- The name') + part('  function keepCompose()', '  const coarsePointer')
+    + part('  function escape()', '  document.addEventListener("keydown"')
     + '\nthis.panelOpen = panelOpen; this.placing = placing;', context);
   return context;
 };
@@ -172,6 +173,29 @@ test('closing comments drops an empty new draft and keeps a typed one', () => {
   Object.assign(context.S, { view: 'compose', pos: 'm', compose: {} }); context.fields.compose.value = 'Typed';
   context.setPanel(false); assert.equal(context.S.compose.retained, true); assert.equal(context.S.view, 'compose');
   context.setPanel(true); assert.equal(context.S.pos, 'm'); assert.equal(context.S.view, 'compose');
+});
+
+test('Escape on a phone steps back and never loses typed text', () => {
+  const at = (state, over = {}) => {
+    const context = panel({ dialog: null, body: { querySelector: () => ({ focus() {} }) }, toggle: {}, ...over });
+    context.go = view => { context.S.view = view; };
+    Object.assign(context.S, state);
+    return context;
+  };
+  let context = at({ view: 'compose', compose: {}, sel: null });
+  context.escape(); assert.deepEqual([context.S.view, context.S.compose, context.S.pos], ['list', null, 'm'], 'an empty field goes, the list stays');
+  context.escape(); assert.equal(context.S.pos, 'strip');
+  context = at({ view: 'compose', compose: {}, sel: null }); context.fields.compose.value = 'Typed';
+  context.escape(); assert.deepEqual([context.S.pos, context.S.compose.retained], ['strip', true]);
+  const draft = { draftById: () => ({ text: 'Saved' }) };
+  context = at({ edit: 'd1' }, draft); context.fields.edit = { value: 'Saved' };
+  context.escape(); assert.deepEqual([context.S.edit, context.S.pos], [null, 'm'], 'an unchanged edit is let go');
+  context = at({ edit: 'd1' }, draft); context.fields.edit = { value: 'Changed' };
+  context.escape(); assert.deepEqual([context.S.edit, context.S.view, context.S.pos], ['d1', 'item', 'strip'], 'a changed one waits');
+  context = at({}); context.fields.reply.value = 'Half';
+  context.escape(); assert.deepEqual([context.S.sel, context.S.view, context.S.pos], ['c1', 'item', 'strip'], 'and so does a reply');
+  context = at({ view: 'list', pos: 'strip', low: true, sel: null });
+  context.escape(); assert.equal(context.panelOpen(), false);
 });
 
 test('closing comments in full screen says once which drafts are not sent', () => {

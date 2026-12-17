@@ -1478,9 +1478,9 @@ talk only through `postMessage`:
   activation from that tap;
 - with the keyboard focus in the page, the script reports `C`
   (`toggle-comments`) once the page itself has left the key alone, and, while placing,
-  Escape. The viewer takes the first only in the desktop layout, while the frame has the focus
-  and a user activation: a page that forges it can open or close comments,
-  and nothing else.
+  Escape. The viewer takes both only while the frame has the focus, and the
+  first only in the desktop layout and with a user activation: a page that
+  forges them can open or close comments, and nothing else; typed text stays.
 
 A pin is placed by its selector; if that matches nothing, by the first
 element whose visible text starts with the anchor's `text`; if neither, it is

@@ -299,7 +299,9 @@ const commentsPins = ({
       if (!same) onChange(true);
     } else if (m.type === "pin" && isKey(m.key)) {
       onPin(fromFrame(m.key));
-    } else if (m.type === "escape" && page.picking) {
+    } else if (m.type === "escape" && page.picking && document.activeElement === frame) {
+      // Escape gives no user activation to ask for; with the focus elsewhere,
+      // as in the field of a new comment, the page cannot close comments.
       onEscape();
     } else if (m.type === "toggle-comments" && desktop.matches && document.activeElement === frame
       && (!navigator.userActivation || navigator.userActivation.isActive)) {

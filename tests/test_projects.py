@@ -590,7 +590,7 @@ def _menu(page):
     return [(act, when or "all") for act, when in re.findall(r'data-act="([\w-]+)"(?: data-when="(\w+)")?', fan)]
 
 
-def test_the_viewer_menu_lists_panel_mode_and_fullscreen_separately(tmp_path):
+def test_the_viewer_menu_lists_comments_and_full_screen_first(tmp_path):
     config = Config(data_dir=tmp_path, public_url="https://art.example.org", raw_url="https://raw.example.net")
     store = Store(tmp_path, max_total_bytes=10**6, ttl_seconds=TTL)
     key = store.add_agent("alice")
@@ -603,7 +603,7 @@ def test_the_viewer_menu_lists_panel_mode_and_fullscreen_separately(tmp_path):
             "inside": client.get(f"/a/{inside}").text,
             "project": client.get(f"/p/{p}").text,
         }
-    head = [("comments", "all"), ("comment", "all"), ("enter", "normal"), ("exit", "full")]
+    head = [("comments", "all"), ("enter", "normal"), ("exit", "full")]
     tail = [("separate", "all"), ("share", "all"), ("settings", "all")]
     assert _menu(pages["plain"]) == [*head, *tail]
     assert _menu(pages["inside"]) == [*head, ("files", "all"), *tail]

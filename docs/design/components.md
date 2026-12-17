@@ -283,7 +283,7 @@ list at middle height; drag: the sheet follows the finger.
 | N in progress | sent to the agent and not answered, and no drafts |
 | N comments | none of the above |
 | N drafts · Tap a spot to add more. | on a phone right after **Add**, with **Done** (plain) at the right: comments are still open with the sheet out of the way. May wrap to two lines. Done closes comments, and the strip is back to its other parts |
-| Add a comment | a phone, no comments and a file that takes them |
+| Add a comment | a phone, no comments, outside the archive |
 | No comments yet | no comments otherwise: the panel, the archive, a review being finished |
 | › | at the end on a phone when there is no Finish review |
 
