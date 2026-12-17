@@ -1080,6 +1080,7 @@ def create_app(
         project = None
         if a.project:
             project = await run_in_threadpool(store.public_project, a.project)
+        goes_with_project = project is not None and project[0].archived_at is not None
         if project is not None and delegated is not None:
             # The header lists the project's files. Access to this one, or a
             # file from before Drive, is not access to their titles.
@@ -1116,7 +1117,12 @@ def create_app(
             ),
             access_url=access_url,
             accounts=config.accounts,
+            with_project=goes_with_project and project is not None,
+            restore=a.archived_at is not None and not goes_with_project and await restores(request, "file", a.id),
         )
+
+    async def restores(request: Request, kind: str, item: str) -> bool:
+        return account is not None and await account.restores(request, kind, item)
 
     async def project_view(request: Request) -> Response:
         # Public by its link, like a file: no owner asked. With files in Drive
@@ -1141,6 +1147,7 @@ def create_app(
             workspace_author=_workspace_author(request),
             access_url=access_url,
             accounts=config.accounts,
+            restore=p.archived_at is not None and await restores(request, "project", p.id),
         )
 
     def drive_failure(request: Request, exc: DriveError) -> Response:
@@ -1475,6 +1482,9 @@ def create_app(
                 project_permission=authorize_drive_project if delegated is not None else None,
             )
         )
+    account = None
+    if config.accounts:
+        account = AccountPages(store, config, main_auth, own_folders, move_in_account if movable else None)
     middleware.append(Middleware(_RawOrigin, host=urlsplit(config.raw_url).hostname, app_there=raw_origin))
     middleware.append(Middleware(_ArchiveReadOnly, store=store))  # last: who asks is checked before it
 
@@ -1514,11 +1524,7 @@ def create_app(
                 if config.review_docs and delegated is not None
                 else []
             ),
-            *(
-                _account_routes(store, config, main_auth, own_folders, move_in_account if movable else None)
-                if config.accounts
-                else []
-            ),
+            *(_account_routes(store, config, account) if account is not None else []),
         ],
         middleware=middleware,
         exception_handlers={ApiError: on_api_error},
@@ -1817,14 +1823,7 @@ def _host(scope) -> str:  # noqa: ANN001
     return ""
 
 
-def _account_routes(
-    store: Store,
-    config: Config,
-    workspace: WorkspaceAuth | None,
-    own_folders: OwnFolders | None,
-    move: Callable | None,
-) -> list:
-    account = AccountPages(store, config, workspace, own_folders, move)
+def _account_routes(store: Store, config: Config, account: AccountPages) -> list:
     return [*account.routes(), *AgentOAuth(store, account, config.extension_ids).routes()]
 
 

@@ -109,7 +109,8 @@ image", "“Send”", "on the page".
 | Project page header | "3 files · kept until deleted" |
 | Extension series | "Series · 3 frames" in the popup; "3 frames · 1.3 MB · kept in this browser until published" under "Series" in its tab |
 | Project row's dot (title, `aria-label`) | "Needs you" (the file needs you) |
-| Viewer header | "12.3 KB · expires Nov 24, 2026 at 10:00 UTC+03:00" (device time zone); "12.3 KB · kept until deleted" for a file in Google Drive |
+| Viewer header | "12.3 KB · expires Nov 24, 2026 at 10:00 UTC+03:00" (device time zone); "12.3 KB · kept until deleted" for a file in Google Drive; "12.3 KB · in the archive since Dec 17" |
+| Archive bar | "In the archive: read only" / "Its project is in the archive: read only" |
 | Invite deadline | "This invite works once, until Nov 24, 2026 at 10:00 UTC+03:00." (device time zone) |
 | Full-screen tip | "Hold — comment mode" / "Double-tap — exit full screen" (a gesture, a dash, what it does) |
 

@@ -136,17 +136,18 @@ test('unavailable seen storage keeps acknowledgements in the current page', () =
 });
 
 test('pending server count retains draft and Review drafts in the strip', () => {
-  for (const count of [1, 2]) for (const review of [0, 1]) {
+  for (const count of [1, 2]) for (const review of [0, 1]) for (const archived of [false, true]) {
     const stripText = { replaceChildren(...nodes) { this.textContent = nodes.join(''); } };
     const strip = { children: [stripText], append(node) { this.children.push(node); } };
-    const context = { S: { loaded: false, comments: [], view: 'list' }, sheet: { dataset: { count: String(count) } },
+    const context = { archived, S: { loaded: false, comments: [], view: 'list' }, sheet: { dataset: { count: String(count) } },
       finishPending: () => false, stripText, strip, desk: { matches: false }, reviewCount: () => review,
       groupCounts: () => ({}), button: text => text, el: (_, __, text) => text,
       toggle: { classList: { toggle() {} }, setAttribute() {} }, $: () => null, document: { querySelector: () => null } };
     vm.runInNewContext(part('  function renderStrip()', '  const views ='), context);
     context.renderStrip();
     assert.match(stripText.textContent, new RegExp(`${count} comment${count === 1 ? '' : 's'}`));
-    if (review) { assert.match(stripText.textContent, /1 draft/); assert.ok(strip.children.includes('Review drafts')); }
+    if (review) { assert.match(stripText.textContent, /1 draft/); }
+    assert.equal(strip.children.includes('Review drafts'), !!review && !archived); // in the archive the drafts wait
   }
 });
 
@@ -160,7 +161,7 @@ test('comment attention follows Need you rather than draft or total counts', () 
       control.removeAttribute = key => { delete control.attributes[key]; };
     }
     const stripText = { replaceChildren() {} };
-    const context = { S: { loaded: true, comments: [], view: 'list' }, sheet: { dataset: {} },
+    const context = { archived: false, S: { loaded: true, comments: [], view: 'list' }, sheet: { dataset: {} },
       finishPending: () => false, stripText, strip: { children: [stripText], append() {} }, desk: { matches: desktop },
       reviewCount: () => 3, groupCounts: () => ({ need, agent: 5 }), button: text => text,
       el: (_, __, text) => text, toggle, $: id => id === 'float-button' ? floating : null, document: { querySelector: () => menu } };
@@ -176,12 +177,13 @@ test('comment attention follows Need you rather than draft or total counts', () 
 
 test('discussion shows a confirmed result and, once drafts are known, its review step, with no whole-file draft', () => {
   for (const desktop of [false, true]) for (const review of [0, 1]) for (const hasResult of [false, true])
-  for (const draftsLoaded of [false, true]) {
+  for (const draftsLoaded of [false, true]) for (const archived of [false, true]) {
     const draft = { draft: true };
-    const context = { S: { loaded: false, mode: true, draftsLoaded }, sheet: { dataset: { count: '1' } },
+    let action;
+    const context = { archived, S: { loaded: false, mode: true, draftsLoaded }, sheet: { dataset: { count: '1' } },
       fields: { general: { value: '' } },
       reviewResultNote: () => hasResult ? 'Review closed. Read the summary' : null,
-      desk: { matches: desktop }, stored: true, titled: text => text, addComment: {}, reviewCount: () => review,
+      desk: { matches: desktop }, stored: true, titled: (text, extra) => { action = extra; return text; }, addComment: {}, reviewCount: () => review,
       items: () => review ? [draft] : [], groups: () => review ? [{ id: 'drafts', title: 'Drafts', items: [draft] }] : [],
       FOLDED: new Set(), row: () => 'draft row', status: () => '', finishBar: () => 'Finish review', finishPending: () => false,
       el: (_, __, text) => text === undefined ? { append(x) { this.child = x; } } : text,
@@ -195,7 +197,9 @@ test('discussion shows a confirmed result and, once drafts are known, its review
     assert.equal(content.includes('draft row'), !!review);
     assert.equal(content.includes('Review closed. Read the summary'), hasResult);
     // Without drafts the step holds the general comment alone, but not before the drafts are known.
-    assert.equal(footer.includes('Finish review'), !!review || draftsLoaded);
+    // In the archive there is nothing to add and nothing to send.
+    assert.equal(footer.includes('Finish review'), (!!review || draftsLoaded) && !archived);
+    assert.equal(action, archived ? null : context.addComment);
   }
 });
 
@@ -238,7 +242,7 @@ test('Workspace picking works without the anonymous name dialog', () => {
 
 test('without drafts the review step opens as the general comment, and a pinless file goes straight there', () => {
   const opened = [];
-  const context = { S: {}, fields: { general: { value: '' } }, reopening: false,
+  const context = { archived: true, S: {}, fields: { general: { value: '' } }, reopening: false,
     canFinishReview: () => false, openFinish: view => opened.push(view), reviewActions: (first, second) => [first, second],
     button: (text, _, cls) => ({ text, cls, dataset: {}, setAttribute() {} }),
     historyOpen: () => false, finishPending: () => false, desk: { matches: false }, pinType: '', page: { off: false },
@@ -249,6 +253,9 @@ test('without drafts the review step opens as the general comment, and a pinless
   assert.deepEqual([none.text, none.cls, none.dataset.reviewTrigger], ['General comment…', 'btn', 'finish']);
   const [, some] = context.finishBar(2);
   assert.deepEqual([some.text, some.cls], ['Review drafts · 2', 'btn pri']);
+  context.setMode(true);
+  assert.deepEqual(opened, [], 'nothing is added in the archive');
+  context.archived = false;
   context.setMode(true);
   assert.deepEqual(opened, ['finish']);
   assert.notEqual(context.S.mode, true);

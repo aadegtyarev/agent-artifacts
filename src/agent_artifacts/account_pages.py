@@ -582,7 +582,7 @@ class AccountPages:
         principal = await self.principal(request)
         if not principal:
             return _redirect("/")
-        values = await _form(request, {"kind", "target"}) or {}
+        values = await _form(request, {"kind", "target", "back"}) or {}
         kind, target = values.get("kind"), values.get("target", "")
         if kind not in ("file", "project") or not re.fullmatch(ID_RE, target):
             return pages.message(404, "File or project not found.")
@@ -599,7 +599,17 @@ class AccountPages:
             return pages.message(404, "File or project not found.")
         if away:
             return _redirect(f"/account?archived={kind}&item={target}#account-undo-archive")
+        if values.get("back") == "here":  # pressed on the item's own page
+            return _redirect(f"/{'p' if kind == 'project' else 'a'}/{target}")
         return _redirect(f"/account?restored={kind}&item={target}")
+
+    async def restores(self, request: Request, kind: str, item: str) -> bool:
+        """Whether this person can bring the file or the project back by itself: it is theirs and has its own mark."""
+        principal = await self.principal(request)
+        if principal is None:
+            return False
+        found = await run_in_threadpool(self.store.archive.found, principal.account_id, kind, item)
+        return found is not None and found[2] is not None
 
     def _put_away_now(self, principal: Principal, query: Mapping[str, str]) -> dict | None:
         """What the page says after that: the item as the service has it."""

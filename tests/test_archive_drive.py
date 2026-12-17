@@ -34,6 +34,22 @@ def test_in_google_drive_nothing_moves(home):  # noqa: F811
     assert {who: opens(client, who, *links) for who in seen} == seen
 
 
+def test_the_page_names_the_project_only_to_those_who_can_open_it(env):  # noqa: F811
+    client, store, _, keys, *_, disk = env
+    login(client, "author")
+    project = client.post("/api/v1/projects", headers=keys["author"], json={"title": "Plan"}).json()["id"]
+    client.post("/api/v1/artifacts", headers=keys["author"], files={"file": ("a.txt", DATA)}, data={"project": project})
+    # A file from before Drive opens for everyone signed in, its project's folder does not.
+    with store._conn(write=True) as db:
+        db.execute("UPDATE artifacts SET project = ?, expires_at = NULL WHERE id = ?", (project, disk["id"]))
+        db.execute("UPDATE projects SET archived_at = ? WHERE id = ?", (store.clock(), project))
+    for who, says in (("viewer", "Its project is in the archive: read only"), ("denied", "In the archive: read only")):
+        client.cookies.clear()
+        login(client, who)
+        page = client.get(f"/a/{disk['id']}").text
+        assert says in page and ("Its project" in page) == (who == "viewer"), who
+
+
 @pytest.mark.parametrize("sent", [0, 1])
 def test_what_is_being_moved_waits(home, sent):  # noqa: F811
     client, store, _, key, *_ = home

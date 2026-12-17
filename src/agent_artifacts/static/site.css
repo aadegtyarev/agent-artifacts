@@ -93,7 +93,7 @@ iframe { display: block; border: 0; width: 100%; height: 100%; background: #fff;
 :root[data-text-size="larger"] { --ts: 1.3; }
 /* A browser without zoom keeps every size as it is, the panel included. */
 @supports not (zoom: 1) { :root, :root[data-text-size] { --ts: 1; } }
-body > header, .sheet > *, .toast-box, .fan-item, .modal, .banner > *, .pj > * {
+body > header, .archive-bar, .sheet > *, .toast-box, .fan-item, .modal, .banner > *, .pj > * {
   zoom: var(--ts); }
 
 .stage { flex: 1; min-height: 0; display: flex; }
@@ -593,7 +593,7 @@ body.full .fan-item[data-when="normal"], body:not(.full) .fan-item[data-when="fu
 
 /* Full screen: no header; the floating ≡ in its place, translucent until
    its menu is open. Dragged anywhere, it snaps to the nearer side edge. */
-body.full > header { display: none !important; }
+body.full > :is(header, .archive-bar) { display: none !important; }
 .float-button { position: fixed; z-index: 45; width: 44px; min-width: 44px; height: 44px;
   padding: 0; color: var(--on-color); background: var(--glass); border: 0; border-radius: 12px;
   box-shadow: 0 2px 12px var(--shadow-2); -webkit-backdrop-filter: blur(12px);
@@ -911,16 +911,21 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 .thread-acts { display: flex; gap: 8px; margin: 4px 0 2px 37px; }
 .sbody > .dec { margin: 0 0 4px 37px; }
 .sfoot .pill + .foot2 { margin-top: 10px; }
+/* Under the header of what is in the archive. */
+.archive-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 44px; padding: 4px 12px; box-sizing: border-box; font-size: 14px;
+  background: var(--surface); border-bottom: 1px solid var(--line); }
+.archive-bar p { margin: 0; }
 /* The file was replaced: offered, not swapped under the finger. Just below
    the header; in full screen, near the top. */
 .banner { position: fixed; z-index: 30; top: calc(15px + 45px * var(--ts)); left: 50%;
   display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px); padding: 8px 8px 8px 14px;
   color: var(--on-color); background: var(--ink); border-radius: 14px; transform: translateX(-50%);
   box-shadow: 0 6px 20px var(--shadow-2); font-size: 14px; white-space: nowrap; }
-.banner .btn { position: relative; height: 32px; padding: 0 14px; color: var(--on-color); background: var(--blue-fill);
+:is(.banner, .archive-bar) .btn { position: relative; height: 32px; padding: 0 14px; color: var(--on-color); background: var(--blue-fill);
   border: 0; border-radius: 16px; font-weight: 600; }
-.banner .btn::before { content: ""; position: absolute; inset: -6px; }
-@media (max-width: 640px) { .banner { font-size: 15px; } }
+:is(.banner, .archive-bar) .btn::before { content: ""; position: absolute; inset: -6px; }
+@media (max-width: 640px) { .banner, .archive-bar { font-size: 15px; } }
 
 /* The viewer keeps one panel and one menu at desktop widths. */
 @media (min-width: 900px) {

@@ -166,6 +166,8 @@ def viewer_page(
     drive_url: str | None = None,
     access_url: str | None = None,
     accounts: bool = False,
+    with_project: bool = False,
+    restore: bool = False,
 ) -> HTMLResponse:
     """The page at /a/{id}: a one-line header and the content below.
 
@@ -177,7 +179,7 @@ def viewer_page(
         content_path += f"/versions/{version_id}"
     page = _page(
         "viewer.html",
-        VIEWER_CSP,
+        _with_restore(VIEWER_CSP, restore),
         title=a.title,
         viewer=True,
         accounts=accounts,
@@ -201,6 +203,9 @@ def viewer_page(
         expires=iso(a.expires_at, human=True),
         expires_iso=iso(a.expires_at),
         in_project=project and project[0],
+        archived=_archived(a, now),
+        with_project=with_project,
+        restore=restore,
         rows=project and file_rows(project[1], now),
     )
     # Cuts window.opener for pages a sandboxed artifact opens, so they cannot
@@ -264,13 +269,14 @@ def project_page(
     *,
     access_url: str | None = None,
     accounts: bool = False,
+    restore: bool = False,
 ) -> HTMLResponse:
     """The page at /p/{id}: the project's files in its order, a heading
     before each section; the counters come from its script."""
     count = f"{len(files)} file" + ("" if len(files) == 1 else "s")
     page = _page(
         "project.html",
-        PROJECT_CSP,
+        _with_restore(PROJECT_CSP, restore),
         title=p.title,
         project=p,
         accounts=accounts,
@@ -279,9 +285,22 @@ def project_page(
         count=count,
         url=url,
         access_url=access_url,
+        archived=_archived(p, now),
+        restore=restore,
     )
     page.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     return page
+
+
+def _with_restore(csp: str, restore: bool) -> str:
+    """The owner of something in the archive has one form on its page: Restore."""
+    return csp.replace("form-action 'none'", "form-action 'self'") if restore else csp
+
+
+def _archived(item: Artifact | Project, now: float) -> dict | None:
+    if item.archived_at is None:
+        return None
+    return {"iso": iso(item.archived_at), "text": day(item.archived_at, now)}
 
 
 def file_rows(files: list[Artifact], now: float) -> list[dict]:
@@ -526,6 +545,11 @@ def ago(ts: float, now: float) -> str:
         return f"{int(seconds // 60)} min ago"
     if seconds < 86400:
         return f"{int(seconds // 3600)} h ago"
+    return day(ts, now)
+
+
+def day(ts: float, now: float) -> str:
+    """The date (UTC), with the year when it is another one."""
     t, today = datetime.fromtimestamp(ts, UTC), datetime.fromtimestamp(now, UTC)
-    day = f"{t:%b} {t.day}"
-    return day if t.year == today.year else f"{day}, {t.year}"
+    date = f"{t:%b} {t.day}"
+    return date if t.year == today.year else f"{date}, {t.year}"
