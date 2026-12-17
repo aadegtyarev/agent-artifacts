@@ -55,6 +55,7 @@ CREATE INDEX drive_erasures_due ON drive_erasures(next_at);
 _UPLOAD_SECONDS = 3600
 _LOOKUPS = 3  # for a report whose creation Drive never confirmed
 _BATCH = 100
+_GONE_TRIES = 6  # about an hour of Google saying that a person's own folder does not exist
 _ALARM = 10  # tries, about a day: from here on the log says error
 _ERASE_FIELDS = _FIELDS.replace("canRename)", "canRename,canDelete,canTrash)")
 
@@ -264,8 +265,9 @@ def erase(drive: DriveStorage, item: Erasure) -> bool:
     try:
         drive_id = drive.validate_folder(write=False)
     except DriveAccessError as exc:
-        if drive.personal and exc.status == 404:
-            return True  # the person erased their own folder, and all in it with it
+        if drive.personal and exc.status == 404 and item.tries >= _GONE_TRIES:
+            log.warning("a deleted %s counts as erased: its owner's own folder is gone", item.kind)
+            return True
         raise
     object_id = item.object_id
     if object_id is None:

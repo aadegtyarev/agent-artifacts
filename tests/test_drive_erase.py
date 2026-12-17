@@ -274,12 +274,15 @@ def test_without_the_right_to_erase_the_file_goes_to_the_trash(space):
 
 
 def test_nothing_is_erased_when_a_persons_own_folder_is_gone(space):
-    client, store, folder, key, erasures, *_ = space
+    client, store, folder, key, erasures, now, _ = space
     item = upload(client, key, "a.txt", DATA).json()["id"]
     client.delete(f"/api/v1/artifacts/{item}", headers=key)
     with store._conn(write=True) as db:
         db.execute("UPDATE drive_erasures SET root_id = 'another-root'")
-    assert erasures.run_due() == 1 and folder.erased == folder.trashed == []
+    for _ in range(6):  # one "not found" proves little
+        assert erasures.run_due() == 0 and len(queue(store)) == 1
+        now[0] += 90_000
+    assert erasures.run_due() == 1 and folder.erased == folder.trashed == queue(store) == []
 
 
 def test_failures_do_not_count_as_looking_for_an_unconfirmed_document(space):
