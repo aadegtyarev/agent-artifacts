@@ -1,5 +1,7 @@
 """Deleting for good, Google Drive included; never contacts Google."""
 
+from io import BytesIO
+
 import pytest
 from test_drive_web import upload
 from test_workspace_drive import DATA, env, login  # noqa: F401 (env is a fixture)
@@ -106,46 +108,42 @@ def test_a_deletion_waits_for_google_and_is_never_lost(space, monkeypatch):
     assert erasures.run_due() == 2 and folder.erased == [file_id] and queue(store) == []
 
 
-def test_the_account_deletes_a_drive_file_after_the_undo_time(space):
+def in_account(client, kind, target, **more):
+    data = {"kind": kind, "target": target, **more}
+    return client.post("/account/delete", data=data, headers={"Origin": MAIN})
+
+
+def confirmed(client, kind, target):
+    """Delete in the account, after the question; the question and the answer."""
+    page = in_account(client, kind, target)
+    assert page.status_code == 200, page.text
+    confirm = page.text.partition('name="confirm" value="')[2].partition('"')[0]
+    return page, in_account(client, kind, target, confirm=confirm)
+
+
+def test_the_account_deletes_a_drive_file_at_once(space):
     client, store, folder, key, erasures, now, _ = space
     item = upload(client, key, "a.txt", DATA).json()["id"]
     file_id = drive_id(store, item)
-
-    def delete():
-        data = {"kind": "file", "target": item}
-        found = client.post("/account/delete", data=data, headers={"Origin": MAIN}, follow_redirects=False)
-        assert found.status_code == 303
-        return found.headers["location"].partition("account-undo-")[2]
-
-    deletion = delete()
-    assert client.get(f"/a/{item}").status_code == 404 and erasures.run_due() == 0 and folder.erased == []
-    back = client.post("/account/undo", data={"deletion": deletion}, headers={"Origin": MAIN})
-    assert back.status_code == 200 and client.get(f"/a/{item}/download").content == DATA
-    delete()
-    now[0] += 61
+    page, done = confirmed(client, "file", item)
+    assert "The file, its versions and comments are erased, in Google Drive too." in page.text
+    assert done.status_code == 200 and "File deleted" in done.text
+    assert client.get(f"/a/{item}").status_code == 404 and folder.erased == []
     assert erasures.run_due() == 1 and folder.erased == [file_id]
-    with store._conn() as db:
-        assert not db.execute("SELECT 1 FROM account_deletions").fetchone()
 
 
 def test_the_account_deletes_a_project_with_files_on_disk_and_in_drive(space):
     client, store, folder, key, erasures, now, _ = space
     project = client.post("/api/v1/projects", headers=key, json={"title": "Mixed"}).json()["id"]
     item = upload(client, key, "a.txt", DATA, project=project).json()["id"]
+    old = store.put(BytesIO(b"old"), owner="agent-author", name="old.txt", kind="txt", size=3, project=project)
     file_id, home = drive_id(store, item), store.drive_layout.project_folder(project)
-    asked = client.post("/account/delete", data={"kind": "project", "target": project}, headers={"Origin": MAIN})
-    assert asked.status_code == 409  # the exact contents are confirmed first
-    scope = asked.text.partition(f'value="{project}"')[2].partition('name="scope" value="')[2].partition('"')[0]
-    data = {"kind": "project", "target": project, "scope": scope}
-    assert client.post("/account/delete", data=data, headers={"Origin": MAIN}).status_code == 200
-    now[0] += 61
-    store.purge_expired()  # takes nothing before its side in Drive is queued
-    with store._conn() as db:
-        assert db.execute("SELECT 1 FROM projects WHERE id = ?", (project,)).fetchone()
-    assert erasures.run_due() == 2 and folder.erased == [file_id] and folder.trashed == [home]
-    store.purge_expired()
+    page, done = confirmed(client, "project", project)
+    assert "with its 2 files for good?" in page.text and "Project deleted" in done.text
+    assert not store.storage.exists(old.id)
     with store._conn() as db:
         assert not db.execute("SELECT 1 FROM projects WHERE id = ?", (project,)).fetchone()
+    assert erasures.run_due() == 2 and folder.erased == [file_id] and folder.trashed == [home]
 
 
 def test_a_review_document_goes_with_its_file(space):
@@ -244,10 +242,10 @@ def test_a_project_is_not_deleted_under_a_file_on_its_way_into_it(space, sent):
     item, _ = (upload(client, key, f"{p}.txt", DATA, project=p).json()["id"] for p in projects)
     move(store, item, projects, [store.drive_layout.project_folder(p) for p in projects], sent=sent)
     target = projects[1]
-    in_account = client.post("/account/delete", data={"kind": "project", "target": target}, headers={"Origin": MAIN})
+    asked = in_account(client, "project", target)
     by_agent = client.delete(f"/api/v1/projects/{target}", headers=key)
     if sent:
-        assert in_account.status_code == 409 and "is being moved" in in_account.text
+        assert asked.status_code == 409 and "It is being saved or moved." in asked.text
         assert by_agent.status_code == 409 and client.get(f"/p/{target}").status_code == 200
     else:  # Drive was never asked to move it
         assert by_agent.status_code == 204 and client.get(f"/a/{item}").status_code == 200
@@ -323,15 +321,11 @@ def test_an_emptied_project_goes_with_its_folder_or_says_why_not(space):
     item = upload(client, key, "a.txt", DATA, project=project).json()["id"]
     home = store.drive_layout.project_folder(project)
     assert client.delete(f"/api/v1/artifacts/{item}", headers=key).status_code == 204 and erasures.run_due() == 1
-    asked = client.post("/account/delete", data={"kind": "project", "target": project}, headers={"Origin": MAIN})
-    scope = asked.text.partition(f'value="{project}"')[2].partition('name="scope" value="')[2].partition('"')[0]
-    # Nobody to clean up in Drive: say so, do not hide the project for ever.
+    # Nobody to clean up in Drive: say so, do not delete the project here alone.
     assert store.trash.delete("project", project, google_subject="author").status == "retained"
-    data = {"kind": "project", "target": project, "scope": scope}
-    assert client.post("/account/delete", data=data, headers={"Origin": MAIN}).status_code == 200
-    now[0] += 61
+    page, done = confirmed(client, "project", project)
+    assert "its empty folder in Google Drive goes to the trash" in page.text and done.status_code == 200
     assert erasures.run_due() == 1 and folder.trashed == [home]
-    store.purge_expired()
     with store._conn() as db:
         assert not db.execute("SELECT 1 FROM projects WHERE id = ?", (project,)).fetchone()
 

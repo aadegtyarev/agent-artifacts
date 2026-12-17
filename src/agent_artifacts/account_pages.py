@@ -16,7 +16,8 @@ from starlette.routing import Route
 
 from . import pages
 from .accounts import CLAIM_TTL, DEVICE_TTL, AccountFull, AgentNameUnavailable, ClaimPreview, ClaimUnavailable, Device
-from .api import error
+from .api import error, iso
+from .archive import ArchiveError
 from .config import Config
 from .credentials import browser_agent_name
 from .drive_project_moves import Moved
@@ -24,13 +25,14 @@ from .drive_storage import DriveAccessError, DriveError
 from .google_oidc import GoogleIdentity
 from .own_folder import OWN, SHARED, OwnFolders, PlaceError, drive_link
 from .store import ID_RE, NAME_RE, DriveConflict, Store, hash_key
-from .trash import project_delete_scope
+from .trash import delete_scope
 from .workspace_auth import WorkspaceAuth, same_origin
 from .workspace_drive import DriveGrantRequired
 
 DEVICE_COOKIE = "__Host-aa-account-device"
 _HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "same-origin"}
 _FORM_LIMIT = 4096
+_DELETED = {"file": "File deleted", "project": "Project deleted"}
 _FOLDER_DONE = {
     "created": "Folder created. Choose where new files go.",
     "added": "Folder added. Choose where new files go.",
@@ -118,7 +120,8 @@ class AccountPages:
             Route("/account/agents/revoke", self.revoke_key, methods=["POST"]),
             Route("/account/extensions/disconnect", self.disconnect_extension, methods=["POST"]),
             Route("/account/delete", self.delete, methods=["POST"]),
-            Route("/account/undo", self.undo, methods=["POST"]),
+            Route("/account/archive", self.archive, methods=["POST"]),
+            Route("/account/restore", self.restore, methods=["POST"]),
             Route("/api/v1/me/account-claim", self.issue_claim, methods=["POST"]),
         ]
         if self.own_folders is not None:
@@ -301,16 +304,14 @@ class AccountPages:
         principal = await self.principal(request)
         if not principal:
             return _redirect("/auth/login?return=/account" if self.google_enabled else "/")
-        notice = (
-            "Restored."
-            if request.query_params.get("restored") == "1"
-            else "Agent linked."
-            if request.query_params.get("linked") == "1"
-            else None
+        query = request.query_params
+        notice = "Agent linked." if query.get("linked") == "1" else None
+        toast = "Extension disconnected." if query.get("disconnected") == "1" else _DELETED.get(query.get("deleted"))
+        moved = await run_in_threadpool(self._moved, principal, query)
+        put_away = await run_in_threadpool(self._put_away_now, principal, query)
+        return await self._render_account(
+            request, principal, notice=notice, toast=toast, moved=moved, put_away=put_away
         )
-        toast = "Extension disconnected." if request.query_params.get("disconnected") == "1" else None
-        moved = await run_in_threadpool(self._moved, principal, request.query_params)
-        return await self._render_account(request, principal, notice=notice, toast=toast, moved=moved)
 
     async def _render_account(
         self,
@@ -331,18 +332,24 @@ class AccountPages:
         folder_link: str | None = None,
         folder_note: str | None = None,
         moved: dict | None = None,
+        put_away: dict | None = None,
     ) -> Response:
         def collect():
             now = self.store.clock()
             agents = self.accounts.linked_agents(principal.account_id)
-            projects, standalone, grouped, archived = [], [], defaultdict(list), defaultdict(list)
+            projects, standalone, grouped = [], [], defaultdict(list)
+            archived, put_projects = [], []
             for agent in agents:
                 for a in self.store.list(agent.name):
                     (grouped[a.project] if a.project else standalone).append(a)
-                for a in self.store.list(agent.name, archived=True):
-                    archived[a.project].append(a)
+                archived.extend(self.store.list(agent.name, archived=True))
                 projects.extend(self.store.projects(agent.name))
-            for project in projects:
+                put_projects.extend(self.store.projects(agent.name, archived=True))
+            # The newest first; a project's own files keep its order.
+            archived.sort(key=lambda a: a.archived_at, reverse=True)
+            put_projects.sort(key=lambda p: p.archived_at, reverse=True)
+            every = [*projects, *put_projects]
+            for project in every:
                 found = self.store.project(project.id, owner=project.owner)
                 if found is not None:
                     grouped[project.id] = found[1]
@@ -360,22 +367,36 @@ class AccountPages:
                     {"id": d.id, "current": d.current, "since": d.created_at}
                     for d in self.workspace.devices(request, principal.google.subject)
                 ]
-            pending = self.store.trash.pending(principal.account_id)
-            deletions = [(d, int((d.deadline - now) * 1000)) for d in pending if d.can_undo and d.deadline > now]
+            inside = defaultdict(list)  # deleted with their project, those in the archive too
+            for a in archived:
+                inside[a.project].append(a.id)
+            for p in every:
+                inside[p.id].extend(a.id for a in grouped[p.id])
+            lone = [*standalone, *archived]
+            files = [*lone, *(a for p in every for a in grouped[p.id])]
+            rows = {p.id: pages.file_rows(grouped[p.id], now) for p in every}
             return {
                 "agents": agents,
                 "extensions": self.accounts.account_keys(principal.account_id),
-                "projects": [(p, pages.file_rows(grouped[p.id], now)) for p in projects],
-                "project_scopes": {
-                    p.id: project_delete_scope(p.title, (a.id for a in [*grouped[p.id], *archived[p.id]])).fingerprint
-                    for p in projects
-                },
+                "projects": [(p, rows[p.id]) for p in projects],
                 "standalone": pages.file_rows(standalone, now),
+                "archived_projects": [(p, rows[p.id]) for p in put_projects],
+                "archived_files": pages.file_rows(archived, now),
+                "since": {
+                    i.id: {
+                        "text": pages.ago(i.archived_at, now),
+                        "iso": iso(i.archived_at) if now - i.archived_at >= 86400 else None,
+                    }
+                    for i in (*put_projects, *archived)
+                },
+                "project_titles": {p.id: p.title for p in every},
+                "delete_scopes": {p.id: delete_scope(p.title, inside[p.id]) for p in every}
+                | {a.id: delete_scope(a.title, [a.id]) for a in files},
+                "in_drive": self.store.trash.kept_in_drive(principal.account_id),
                 "devices": devices,
                 "has_recovery": has_recovery,
-                "deletions": deletions,
                 "suggested_name": self.accounts.suggested_agent_name(),
-                **self._places(principal, projects, [*standalone, *(a for p in projects for a in grouped[p.id])]),
+                **self._places(principal, every, files),
             }
 
         context = await run_in_threadpool(collect)
@@ -401,6 +422,7 @@ class AccountPages:
             folder_link=folder_link,
             folder_note=folder_note,
             moved=moved,
+            put_away=put_away,
             folder_done=_FOLDER_DONE.get(request.query_params.get("folder", "")) if request.method == "GET" else None,
             signed_in=True,
             copy=True,
@@ -415,13 +437,14 @@ class AccountPages:
         if self.own_folders is None:
             return {"places": None, "own_access": {}, "goes_to": {}}
         places, access, goes_to = self.own_folders.places(principal.account_id), {}, {}
+        read_only = {i.id for i in (*projects, *files) if i.archived_at is not None}
         if places.own is not None:
             for kind, items in (("project", projects), ("file", files)):
                 for item, (root, object_id) in self.store.drive_layout.roots(kind, [i.id for i in items]).items():
                     if root == places.own:
                         access[item] = drive_link(kind, object_id)
                     # The oldest files are right in the shared folder and stay there.
-                    if self.move_item is not None and (kind == "project" or root is not None):
+                    if self.move_item is not None and item not in read_only and (kind == "project" or root is not None):
                         goes_to[item] = SHARED if root == places.own else OWN
         return {
             "places": places,
@@ -546,26 +569,69 @@ class AccountPages:
             "google_subject": principal.google.subject if principal.google else None,
         }
 
-    async def delete(self, request: Request) -> Response:
+    async def archive(self, request: Request) -> Response:
+        return await self._put_away(request, True)
+
+    async def restore(self, request: Request) -> Response:
+        return await self._put_away(request, False)
+
+    async def _put_away(self, request: Request, away: bool) -> Response:
+        """A file or a project into the archive or out of it, at once."""
         if not self._same_origin(request):
             return self._forbidden()
         principal = await self.principal(request)
         if not principal:
             return _redirect("/")
-        values = await _form(request, {"kind", "target", "scope"}) or {}
+        values = await _form(request, {"kind", "target"}) or {}
         kind, target = values.get("kind"), values.get("target", "")
-        scope = values.get("scope")
+        if kind not in ("file", "project") or not re.fullmatch(ID_RE, target):
+            return pages.message(404, "File or project not found.")
+        archive = self.store.archive
+        found = await run_in_threadpool(archive.found, principal.account_id, kind, target)
+        if found is None:
+            return pages.message(404, "File or project not found.")
+        owner, title, _ = found
+        try:
+            done = await run_in_threadpool(archive.put if away else archive.restore, kind, target, owner=owner)
+        except ArchiveError as exc:
+            return await self._render_account(request, principal, status=409, notice=f"{title}: {exc.message}")
+        if not done:
+            return pages.message(404, "File or project not found.")
+        if away:
+            return _redirect(f"/account?archived={kind}&item={target}#account-undo-archive")
+        return _redirect(f"/account?restored={kind}&item={target}")
+
+    def _put_away_now(self, principal: Principal, query: Mapping[str, str]) -> dict | None:
+        """What the page says after that: the item as the service has it."""
+        away = "archived" in query
+        kind, item = query.get("archived" if away else "restored"), query.get("item", "")
+        if kind not in ("file", "project") or not re.fullmatch(ID_RE, item):
+            return None
+        found = self.store.archive.found(principal.account_id, kind, item)
+        if found is None or (found[2] is not None) != away:
+            return None
+        return {"kind": kind, "item": item, "title": found[1], "away": away}
+
+    async def delete(self, request: Request) -> Response:
+        """For good, after one question. With scripts the account asks it in a dialog, without them this page does."""
+        if not self._same_origin(request):
+            return self._forbidden()
+        principal = await self.principal(request)
+        if not principal:
+            return _redirect("/")
+        values = await _form(request, {"kind", "target", "confirm"}) or {}
+        kind, target, confirm = values.get("kind"), values.get("target", ""), values.get("confirm")
         if (
             kind not in ("file", "project")
             or not re.fullmatch(ID_RE, target)
-            or (scope is not None and (kind != "project" or not re.fullmatch(r"[a-f0-9]{64}", scope)))
+            or (confirm is not None and not re.fullmatch(r"[a-f0-9]{64}", confirm))
         ):
             return pages.message(404, "File or project not found.")
         result = await run_in_threadpool(
             self.store.trash.delete,
             kind,
             target,
-            fingerprint=scope,
+            confirm=confirm,
             erase_drive=self.erase_drive,
             **self._binding(request, principal),
         )
@@ -577,32 +643,15 @@ class AccountPages:
             )
         if result.status == "busy":
             return await self._render_account(
-                request, principal, status=409, notice="It is being moved. Try again in a few minutes."
+                request, principal, status=409, notice="It is being saved or moved. Try again in a few minutes."
             )
         if result.status in ("confirm", "changed"):
-            return await self._render_account(
-                request, principal, status=409, notice="The project changed. Check its files before deleting it."
-            )
-        return _redirect(f"/account#account-undo-{result.deletion_id}")
-
-    async def undo(self, request: Request) -> Response:
-        if not self._same_origin(request):
-            return self._forbidden()
-        principal = await self.principal(request)
-        if not principal:
-            return _redirect("/")
-        values = await _form(request, {"deletion"}) or {}
-        deletion = values.get("deletion", "")
-        if not re.fullmatch(ID_RE, deletion):
-            return pages.message(404, "That deletion can no longer be undone.")
-        result = await run_in_threadpool(self.store.trash.undo, deletion, **self._binding(request, principal))
-        if result == "restored":
-            return _redirect("/account?restored=1")
-        if result == "project_hidden":
-            return await self._render_account(request, principal, status=409, notice="Restore the project first.")
-        return await self._render_account(
-            request, principal, status=404, notice="That deletion can no longer be undone."
-        )
+            changed = result.status == "changed"
+            return pages.account_page(
+                "account-delete.html", 409 if changed else 200, title="Delete for good?", kind=kind, target=target,
+                scope=result.scope, in_drive=result.in_drive, changed=changed,
+            )  # fmt: skip
+        return _redirect(f"/account?deleted={kind}")
 
     async def issue_key(self, request: Request) -> Response:
         if not self._same_origin(request):

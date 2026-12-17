@@ -85,7 +85,6 @@ from .store import (
     ID_RE,
     TOKEN_RE,
     Artifact,
-    DeletionPending,
     DriveArtifactError,
     DriveConflict,
     DriveRetentionBlocked,
@@ -928,8 +927,6 @@ def create_app(
                     return Response(status_code=204)
             except DriveConflict:
                 return error(409, "storage_conflict", "A file of this project is being saved. Try again later.")
-            except DeletionPending:
-                return error(409, "deletion_pending", "a file is still within its Undo window")
             except DriveRetentionBlocked:
                 return cannot_erase()
         elif request.method == "PATCH":

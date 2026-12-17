@@ -791,6 +791,15 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 .account-details > summary .pchev { transform: rotate(-90deg); transition: transform 0.15s; }
 .account-details[open] > summary .pchev { transform: none; }
 .account-details > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+/* The archive, at the bottom of the lists. Restore is a button of the row, and
+   on a phone an entry of its menu, so that the date fits. */
+.account-archive { margin-top: 24px; }
+.account-archive > ul, .account-archive > .account-project:first-of-type { margin-top: 8px; }
+.account-restore-menu { display: none; }
+@media (max-width: 640px) {
+  .account-restore { display: none; }
+  .account-restore-menu { display: block; }
+}
 /* Where files are saved: the default place, the folders, adding one's own. */
 #account-place .seg { margin-top: 6px; }
 #account-place .opt { flex: 1 1 auto; padding: 0 4px; font-size: 14px; white-space: nowrap; }
