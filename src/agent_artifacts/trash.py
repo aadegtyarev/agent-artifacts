@@ -14,7 +14,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Literal
 
-from .drive_erase import in_drive, move_in_progress
+from .drive_erase import in_drive, move_in_progress, moving
 
 UNDO_SECONDS = 60
 Kind = Literal["file", "project"]
@@ -131,8 +131,10 @@ class Trash:
                 subject = db.execute("SELECT google_subject FROM human_accounts WHERE id = ?", (account_id,)).fetchone()
                 if not erase_drive or subject[0] is None:
                     return DeleteResult("retained")
-            if kind == "project" and move_in_progress(db, target):
-                # Hidden, the project could not take the file, nor could it go.
+            if moving(db, **{"project" if kind == "project" else "artifact": target}) or (
+                kind == "project" and move_in_progress(db, target)
+            ):
+                # Hidden, it could not finish its move; nor could the project take the file.
                 return DeleteResult("busy")
             if kind == "project" and fingerprint != scope.fingerprint:
                 return DeleteResult("confirm" if fingerprint is None else "changed", scope)

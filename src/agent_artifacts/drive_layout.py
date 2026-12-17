@@ -105,6 +105,27 @@ def _available_name(preferred: str, stable: str, occupied: Callable[[str], bool]
     raise DriveAccessError("no available Drive display name")
 
 
+def folder_name_taken(db: sqlite3.Connection, root_id: str, key: str, *, besides: str | None = None) -> bool:
+    """Is this name of a folder under the root in use or kept for a rename or a move that is under way?"""
+    return key == _key(UNFILED_NAME) or bool(
+        db.execute(
+            "SELECT 1 FROM drive_folders WHERE root_id = ?1 AND name_key = ?2 AND folder_id IS NOT ?3 "
+            "UNION ALL SELECT 1 FROM drive_project_renames WHERE root_id = ?1 AND new_name_key = ?2 "
+            "UNION ALL SELECT 1 FROM drive_project_moves WHERE new_root = ?1 AND name_key = ?2 LIMIT 1",
+            (root_id, key, besides),
+        ).fetchone()
+    )
+
+
+def require_settled(db: sqlite3.Connection, *projects: str | None) -> None:
+    """Nothing is written into a project while its folder is on the way to another root."""
+    from .store import DriveConflict
+
+    for project in projects:
+        if db.execute("SELECT 1 FROM drive_project_moves WHERE project_id = ?", (project,)).fetchone():
+            raise DriveConflict("the project is being moved to another folder")
+
+
 def require_own_root(db: sqlite3.Connection, root_id: str) -> None:
     """In the transaction that records something under a person's own folder: is it still one? The
     person may have changed it since the root was read."""
@@ -148,18 +169,11 @@ class DriveLayout:
                         ).fetchone()[0]
                     )  # preflight checked the live, owned project
 
-                    def occupied(key: str) -> bool:
-                        return bool(
-                            (scope != UNFILED and key == _key(UNFILED_NAME))
-                            or db.execute(
-                                "SELECT 1 FROM drive_folders WHERE root_id=? AND name_key=?", (root_id, key)
-                            ).fetchone()
-                            or db.execute(
-                                "SELECT 1 FROM drive_project_renames WHERE root_id=? AND new_name_key=?", (root_id, key)
-                            ).fetchone()
-                        )
-
-                    label = _available_name(_label(title), scope.removeprefix("p-"), occupied)
+                    label = (
+                        title
+                        if scope == UNFILED
+                        else _available_name(_label(title), scope[2:], lambda key: folder_name_taken(db, root_id, key))
+                    )
                     db.execute(
                         "INSERT INTO drive_folders (scope, root_id, folder_id, name, name_key, ready) "
                         "VALUES (?, ?, ?, ?, ?, 0)",

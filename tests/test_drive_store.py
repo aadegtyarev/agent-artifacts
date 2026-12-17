@@ -258,6 +258,7 @@ def test_version_backfill_migrates_existing_drive_reference_and_is_stable(setup)
     with store._conn(write=True) as db:
         db.execute("DROP TABLE account_places")
         db.execute("ALTER TABLE projects DROP COLUMN drive_root")
+        db.execute("DROP TABLE drive_project_moves")
         db.execute("DROP TABLE drive_erasures")
         db.execute("DROP TABLE project_section_order")
         db.execute("ALTER TABLE artifacts DROP COLUMN sort_order")

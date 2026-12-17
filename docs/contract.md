@@ -92,7 +92,7 @@ owner's own key.
 | `PUT /api/v1/artifacts/{id}` | replace the file, same fields; starts its lifetime again, if it has one; the type may change | `200` + artifact JSON |
 | `GET /api/v1/artifacts/{id}/content` | the exact current file with its original name and `X-Artifact-Revision` | `200` + original bytes |
 | `PUT /api/v1/artifacts/{id}/content` | replace with the same multipart fields and a quoted `If-Match` revision from the download | `200` + artifact JSON, `412 revision_conflict` if the revision changed |
-| `PATCH /api/v1/artifacts/{id}` | any of `{"title", "project", "section", "order"}`, without uploading again | `200` + artifact JSON |
+| `PATCH /api/v1/artifacts/{id}` | any of `{"title", "project", "section", "order", "place"}`, without uploading again | `200` + artifact JSON |
 | `DELETE /api/v1/artifacts/{id}` | delete now | `204` |
 | `GET /api/v1/artifacts` | the live artifacts of the calling agent and its peers, those in projects too | `200` + list |
 | `GET /api/v1/me` | the calling agent's name, space and role, and the limits its uploads are held to now | `200` + user JSON, see [Admin calls](#admin-calls), with `limits` |
@@ -209,7 +209,8 @@ not erase, everything goes to its trash.
   holds anything else outside the trash.
 - `403 drive_account_required`: the agent is not linked to an account with
   Google. `503 drive_read_only`: writes to Drive are paused. `409
-  storage_conflict`: a file is being uploaded or moved into the project.
+  storage_conflict`: a file is being uploaded or moved into the project, or what
+  you delete is being [moved](#moves-between-the-places) itself.
 - An administrator's removal of an agent does not erase files in Drive: it
   answers `409 retention_unresolved` while the agent has any.
 
@@ -252,7 +253,7 @@ their total size.
 | `POST /api/v1/projects` | `{"title"}`, optional `"place"` | `201` + project JSON |
 | `GET /api/v1/projects` | the projects of the calling agent and its peers | `200` + list of project JSON |
 | `GET /api/v1/projects/{id}` | one project with its files | `200` + project JSON with `"artifacts"`: a list of artifact JSON |
-| `PATCH /api/v1/projects/{id}` | `{"title"}` | `200` + project JSON |
+| `PATCH /api/v1/projects/{id}` | `{"title"}` or `{"place"}` | `200` + project JSON |
 | `PUT /api/v1/projects/{id}/sections/order` | `{"section", "order"}`: sets a section's order, `null` clears it | `200` + `{"section", "order"}`, `404` when the project has no such section, `400` for an `order` that is not a signed 32-bit integer |
 | `DELETE /api/v1/projects/{id}` | delete the project and every file in it | `204` |
 | `GET /api/v1/projects/{id}/summary[?since=T]` | what is new for the agent on any file, in one request | `200` + `{"now", "files": [{"id", "title", "waiting", "accepted"}]}` |
@@ -372,11 +373,44 @@ Drive, as for the shared folder, and it asks Google each time.
 | --- | --- |
 | `default_place` is `ask` and there is no `place` | `409 place_required` |
 | `own`, as a place or as the default, or `ask`, and no own folder | `409 no_own_folder` |
-| `place` contradicts the project of a new file | `409 place_mismatch` |
+| `place` contradicts the project of a file | `409 place_mismatch` |
 | any other `place`, one for a replacement, or no files in Google Drive | `400 bad_request` |
 
 `place_required` and `no_own_folder` carry `account_url`, the account page where
 the person sets this.
+
+#### Moves between the places
+
+`PATCH /api/v1/projects/{id}` with `{"place"}` moves a project with all its files;
+`PATCH /api/v1/artifacts/{id}` with `{"place"}` a file outside a project. Links,
+versions and comments stay as they are; in Google Drive the folder or the file
+changes its parent folder and keeps its ID. A file moved into a project goes to the
+project's place. Taken out of a project with `{"project": null}` it stays in the
+place it is in, unless the request has a `place` too. A `place` that it is in
+already changes nothing. An agent moves something between the places only when the
+person asks: a move to `shared` lets more people open it.
+
+- Access given in Google Drive to the file or the project's folder itself goes
+  with it. After a move that ends in an own folder the answer has
+  `shared_directly`: `true` when people can still open it, or a file in it, whom
+  the own folder does not let in; `null` when Google did not say.
+- While a project moves, usually for a second or two, its files cannot be
+  uploaded or changed and the project cannot be deleted: `409 storage_conflict`. A
+  file of it can be deleted and is erased when the project has arrived. The same
+  answer refuses a move while something of the project is being saved or erased.
+- In an own folder each project can be shared with other people. A file put into
+  another project is open to those who can open that project, also when both are
+  in the own folder: there, unlike in the shared folder, the service does not
+  compare who can open the two. The answer has `shared_directly` then too.
+- `503 storage_unavailable`: the answer of Google was lost. The service looks
+  after five minutes where the project or the file is, and finishes the move or
+  drops it; until then it answers `409 storage_conflict`. Read `place` then. When
+  it cannot look for a day, or the item is no longer in Google Drive, it drops the
+  move; asking for a project's move again then finds the folder where it is.
+- `409 project_not_movable`: the project has files that are not in its folder in
+  Google Drive. `409 not_in_drive`: the file is on the server's disk. `409
+  move_unavailable`: the shared folder is in a Shared Drive, from where nothing can
+  be moved yet.
 
 ### Admin calls
 

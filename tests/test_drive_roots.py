@@ -91,18 +91,6 @@ def test_a_name_is_taken_only_within_one_root(own):
     assert names == ["Plan", "Plan"]
 
 
-def test_a_file_does_not_move_between_roots_yet(own):
-    client, store, folder, key = own
-    shared = client.post("/api/v1/projects", headers=key, json={"title": "Shared"}).json()["id"]
-    mine = personal_project(client, store, key)
-    there = upload(client, key, "a.txt", DATA, project=shared).json()["id"]
-    here = upload(client, key, "b.txt", DATA, project=mine).json()["id"]
-    for item, target in ((there, mine), (here, shared)):
-        before = dict(folder.entries[drive_id(store, item)])
-        moved = client.patch(f"/api/v1/artifacts/{item}", headers=key, json={"project": target})
-        assert moved.status_code == 409 and folder.entries[drive_id(store, item)] == before
-
-
 def test_deleting_erases_from_an_own_folder(own, monkeypatch):
     client, store, folder, key = own
     monkeypatch.setattr("agent_artifacts.web._ERASE_INTERVAL_SECONDS", 3600)
@@ -142,6 +130,9 @@ def test_migration_keeps_folders_names_and_renames(tmp_path):
         ALTER TABLE f RENAME TO drive_folders;
         ALTER TABLE projects DROP COLUMN drive_root;
         DROP TABLE account_places;
+        DROP TABLE drive_project_moves;
+        ALTER TABLE drive_moves DROP COLUMN new_root_id;
+        ALTER TABLE drive_moves DROP COLUMN created_at;
         PRAGMA user_version = 28;
     """
     with closing(sqlite3.connect(tmp_path / "meta.sqlite")) as db:

@@ -9,7 +9,7 @@ import sqlite3
 from contextlib import closing, suppress
 from pathlib import Path
 
-_SCHEMA_VERSIONS = (14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)
+_SCHEMA_VERSIONS = (14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31)
 _LIST_VERSION = {
     "renames": 15,
     "project_renames": 16,
@@ -17,6 +17,7 @@ _LIST_VERSION = {
     "moves": 19,
     "erasures": 28,
     "own_folders": 30,
+    "project_moves": 31,
 }
 _MAX_ROWS = 100_000
 
@@ -59,6 +60,9 @@ _LISTS = {
     "moves": (
         "SELECT artifact_id,operation_id,file_id,revision_id,doc_id,old_folder,new_folder,blob_sent,doc_sent "
         "FROM drive_moves ORDER BY artifact_id"
+    ),
+    "project_moves": (
+        "SELECT project_id,operation_id,folder_id,old_root,new_root,sent FROM drive_project_moves ORDER BY project_id"
     ),
     "erasures": "SELECT sequence,kind,object_id,root_id,tries FROM drive_erasures ORDER BY sequence",
 }
