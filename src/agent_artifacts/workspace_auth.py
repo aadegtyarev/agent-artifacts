@@ -6,6 +6,7 @@ it by a trusted origin/host check, never by passing a request's Host as an origi
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -297,6 +298,7 @@ class WorkspaceAuth:
         self.accounts = accounts and not raw
         self.drive_grants = drive_grants
         self.check_access = check_access
+        self._checks: dict[str, asyncio.Future[bool | None]] = {}  # by session token, while one runs
         self.callback_uri = origin + CALLBACK_PATH
         if self.callback_uri not in oidc.callbacks:
             raise ValueError("origin is not a configured OIDC callback origin")
@@ -470,6 +472,14 @@ class WorkspaceAuth:
         if self.check_access is None:
             return None
         token = request.cookies[SESSION_COOKIE]
+        # Requests that come together wait for one answer: none of them is served on an access in doubt.
+        running = self._checks.get(token)
+        if running is None:
+            running = self._checks[token] = asyncio.ensure_future(self._check_session(token, identity))
+            running.add_done_callback(lambda _: self._checks.pop(token, None))
+        return await asyncio.shield(running)
+
+    async def _check_session(self, token: str, identity: GoogleIdentity) -> bool | None:
         if not await run_in_threadpool(self.store.claim_check, token, self.origin):
             return None
         allowed = await run_in_threadpool(self.check_access, identity.subject)

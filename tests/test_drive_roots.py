@@ -46,7 +46,7 @@ def test_a_project_in_an_own_folder_keeps_its_files_there(own):
     made = upload(client, key, "pay.txt", DATA, project=project)
     assert made.status_code == 201
     item = made.json()["id"]
-    home = store.drive_layout.project_folder(project)
+    home = store.drive_layout.project_access(project)[0]
     assert folder.entries[home]["parents"] == [OWN] and folder.entries[drive_id(store, item)]["parents"] == [home]
     assert store.drive_layout.root_of_file(item) == OWN
     assert upload(client, key, "pay.txt", b"second", item).status_code == 200
@@ -67,7 +67,7 @@ def test_only_people_google_lets_in_see_a_personal_project(own):
     for path in (f"/a/{item}", f"/a/{item}/download", f"/p/{project}"):
         refused = client.get(path)
         assert refused.status_code == 403 and "Pay of Ann" not in refused.text and "Salary review" not in refused.text
-    folder.shared.add(store.drive_layout.project_folder(project))  # the project alone, not the folder around it
+    folder.shared.add(store.drive_layout.project_access(project)[0])  # the project alone, not the folder around it
     assert client.get(f"/a/{item}/download").content == DATA
     assert "Pay of Ann" in client.get(f"/p/{project}").text
 
@@ -76,7 +76,7 @@ def test_titles_change_in_an_own_folder(own):
     client, store, folder, key = own
     project = personal_project(client, store, key)
     item = upload(client, key, "pay.txt", DATA, project=project).json()["id"]
-    home = store.drive_layout.project_folder(project)
+    home = store.drive_layout.project_access(project)[0]
     assert client.patch(f"/api/v1/artifacts/{item}", headers=key, json={"title": "Pay"}).status_code == 200
     assert client.patch(f"/api/v1/projects/{project}", headers=key, json={"title": "Pay 2027"}).status_code == 200
     assert folder.entries[drive_id(store, item)]["name"] == "Pay.txt" and folder.entries[home]["name"] == "Pay 2027"
@@ -88,7 +88,7 @@ def test_a_name_is_taken_only_within_one_root(own):
     mine = personal_project(client, store, key, "Plan")
     for project in (shared, mine):
         assert upload(client, key, "a.txt", DATA, project=project).status_code == 201
-    names = [folder.entries[store.drive_layout.project_folder(p)]["name"] for p in (shared, mine)]
+    names = [folder.entries[store.drive_layout.project_access(p)[0]]["name"] for p in (shared, mine)]
     assert names == ["Plan", "Plan"]
 
 
@@ -98,7 +98,7 @@ def test_deleting_erases_from_an_own_folder(own, monkeypatch):
     project = personal_project(client, store, key)
     item = upload(client, key, "a.txt", DATA, project=project).json()["id"]
     shared = upload(client, key, "b.txt", DATA).json()["id"]
-    files, home = [drive_id(store, i) for i in (item, shared)], store.drive_layout.project_folder(project)
+    files, home = [drive_id(store, i) for i in (item, shared)], store.drive_layout.project_access(project)[0]
     assert client.delete(f"/api/v1/projects/{project}", headers=key).status_code == 204
     assert client.delete(f"/api/v1/artifacts/{shared}", headers=key).status_code == 204
     assert client.app.state.erasures.run_due() == 3
@@ -109,7 +109,7 @@ def test_a_folder_that_left_the_own_root_is_not_used(own):
     client, store, folder, key = own
     project = personal_project(client, store, key)
     item = upload(client, key, "a.txt", DATA, project=project).json()["id"]
-    folder.entries[store.drive_layout.project_folder(project)]["parents"] = [ROOT]
+    folder.entries[store.drive_layout.project_access(project)[0]]["parents"] = [ROOT]
     assert client.get(f"/a/{item}/download").status_code == 403
     assert upload(client, key, "a.txt", b"new", item).status_code == 403
 
@@ -187,7 +187,7 @@ def test_a_person_let_into_one_project_can_read_all_of_it_and_write_nothing(own)
     project = personal_project(client, store, key)
     made = upload(client, key, "a.html", b"<p>one</p>", project=project).json()
     shared = upload(client, key, "b.html", b"<p>two</p>").json()["id"]
-    item, home = made["id"], store.drive_layout.project_folder(project)
+    item, home = made["id"], store.drive_layout.project_access(project)[0]
     client.cookies.clear()
     login(client, "viewer")
     session = {"X-Workspace-Session": page_marker(client, f"/a/{shared}")}
@@ -202,7 +202,7 @@ def test_a_write_needs_the_folder_around_the_project(own):
     client, store, folder, key = own
     project = personal_project(client, store, key)
     item = upload(client, key, "a.txt", DATA, project=project).json()["id"]
-    del folder.entries[store.drive_layout.project_folder(project)]["parents"]
+    del folder.entries[store.drive_layout.project_access(project)[0]]["parents"]
     assert client.get(f"/a/{item}/download").content == DATA
     assert upload(client, key, "a.txt", b"new", item).status_code == 403
     assert client.patch(f"/api/v1/artifacts/{item}", headers=key, json={"title": "B"}).status_code == 403

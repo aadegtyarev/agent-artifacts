@@ -154,8 +154,9 @@ the same configured My Drive root. A file put into a project of the
 person's own folder each project can be shared with other people: in both cases
 the people who can open the file change, so do it only when they asked for it.
 Files with captured review evidence or a review Doc stay in projects.
-For an unresolved move, retry the identical `set` so discussion and Doc
-history remain with the original artifact.
+For an unresolved move, retry the identical `set`, or wait: after five minutes the
+service finishes or drops it itself. Discussion and Doc history remain with the
+original artifact.
 
 ## Browser extension
 

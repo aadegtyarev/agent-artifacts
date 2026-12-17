@@ -16,6 +16,7 @@ from contextlib import AbstractContextManager
 from dataclasses import astuple, dataclass, replace
 from typing import TYPE_CHECKING
 
+from .drive_erase import UPLOAD_SECONDS
 from .drive_layout import (
     _available_name,
     _key,
@@ -57,18 +58,20 @@ CREATE TABLE drive_project_moves (
 );
 ALTER TABLE drive_moves ADD COLUMN new_root_id TEXT;
 ALTER TABLE drive_moves ADD COLUMN created_at REAL NOT NULL DEFAULT 0;
-UPDATE drive_moves SET new_root_id = root_id;
+UPDATE drive_moves SET new_root_id = root_id, created_at = strftime('%s', 'now');
 """
 _COLUMNS = "project_id, operation_id, folder_id, old_root, new_root, name, name_key, created_at, sent"
 SETTLE_AFTER = 300.0  # since the request was sent: longer than it and those after it can last
 GIVE_UP_AFTER = 86400.0
 
 # What must end before the folder goes: a writer checks where the folder is before and after it writes.
+# An upload that failed leaves its row for good, so only those that may still run count.
 _BUSY = """
 SELECT 1 FROM drive_moves WHERE :project IN (old_project, new_project)
 UNION ALL SELECT 1 FROM drive_project_renames WHERE project_id = :project
 UNION ALL SELECT 1 FROM drive_erasures WHERE folder_id = :folder
-UNION ALL SELECT 1 FROM drive_names n JOIN drive_attempts t USING (artifact_id) WHERE n.folder_id = :folder
+UNION ALL SELECT 1 FROM drive_names n JOIN drive_attempts t USING (artifact_id)
+    WHERE n.folder_id = :folder AND t.created_at > :uploading
 UNION ALL SELECT 1 FROM drive_names n JOIN drive_renames r USING (artifact_id) WHERE n.folder_id = :folder
 UNION ALL SELECT 1 FROM drive_names n JOIN review_operations o USING (artifact_id)
     WHERE n.folder_id = :folder AND o.confirmed_at IS NULL
@@ -124,6 +127,10 @@ class DriveProjectMoves:
         row = db.execute(f"SELECT {_COLUMNS} FROM drive_project_moves WHERE project_id = ?", (project_id,)).fetchone()  # noqa: S608 (constant SQL; values are parameters)
         return ProjectMove(*row) if row else None
 
+    def _busy(self, db: sqlite3.Connection, project_id: str, folder: str) -> bool:
+        since = self.store.clock() - UPLOAD_SECONDS
+        return bool(db.execute(_BUSY, {"project": project_id, "folder": folder, "uploading": since}).fetchone())
+
     def _prepare(self, project_id: str, owner: str, own_root: str | None) -> ProjectMove | Project | None:
         """Record the move, or make it at once while the project has no folder in Drive."""
         target = own_root or self._shared
@@ -151,7 +158,7 @@ class DriveProjectMoves:
             if found is None:
                 db.execute("UPDATE projects SET drive_root = ? WHERE id = ?", (own_root, project_id))
                 return project
-            if not found[2] or db.execute(_BUSY, {"project": project_id, "folder": folder}).fetchone():
+            if not found[2] or self._busy(db, project_id, folder):
                 raise DriveConflict("something of the project is being written to Drive")
             name = _available_name(_label(project.title), project_id, lambda key: folder_name_taken(db, target, key))
             move = ProjectMove(

@@ -204,6 +204,35 @@ assert(['localhost', '127.0.0.1'].includes(new URL(fixture.base).hostname));
       await h.page.locator('#entry').click(); await h.p.keyboard.press('c'); await h.p.waitForTimeout(150); await h.state(false);
       await h.end();
     }
+    // A typed reply stays with its comment, wherever the person goes meanwhile.
+    for (const width of [1280, 390]) {
+      const h = await open(fixture.image, { width });
+      const reply = h.p.getByRole('textbox', { name: 'Reply to the agent' });
+      const all = width < 900 ? h.panel.locator('.handle .lbl') : h.button('‹ All');
+      if (width < 900) await h.strip.locator('#strip-text').tap(); else await h.toggle.click();
+      await h.state(true);
+      await h.press(h.panel.locator('.it').filter({ hasText: 'Too small' })); await reply.fill('Half a reply');
+      await h.press(all); await h.state(true);
+      await h.spot(); await h.toast.getByText('Send or clear the reply first').waitFor();
+      assert.equal(await reply.inputValue(), 'Half a reply'); assert(!(await h.field.isVisible()));
+      await reply.fill(''); await h.press(all); await h.state(true);
+      await h.spot(); await h.field.waitFor();
+      await h.end();
+    }
+    // While a review is on its way no new comment starts.
+    {
+      const h = await open(fixture.empty);
+      await h.toggle.click(); await h.state(true); await h.spot(); await h.field.fill('Sent'); await h.button('Add').click();
+      await h.panel.locator('.it').filter({ hasText: 'Sent' }).waitFor();
+      let go; const gate = new Promise(resolve => { go = resolve; });
+      await h.p.route('**/review', async route => { await gate; await route.fulfill({ status: 503, body: '{}' }); });
+      await h.button(/^Review drafts/).click(); await h.state(true);
+      const name = h.p.locator('#name-form input');
+      await h.panel.getByRole('button', { name: /^(Send|Publish) comment/ }).click();
+      if (await name.isVisible()) { await name.fill('Anna'); await h.p.keyboard.press('Enter'); }
+      await h.state(true, false); await h.spot(true); await h.p.waitForTimeout(200); assert(!(await h.field.isVisible()));
+      go(); await h.state(true, true); await h.end();
+    }
     // The page cannot close comments under someone who writes one.
     {
       const h = await open(fixture.page);
@@ -225,7 +254,7 @@ assert(['localhost', '127.0.0.1'].includes(new URL(fixture.base).hostname));
       await h.spot(); await h.spot(); await h.field.fill('Narrow'); await fits(h.panel, h.panel);
       await h.end();
     }
-    console.log('computer: C, pins, one comment, Escape, full screen, the file’s own focus, a narrow panel');
+    console.log('computer: C, pins, one comment, Escape, full screen, the file’s own focus, a kept reply, sending, a narrow panel');
 
     // Content without pins: the general comment is the way in.
     for (const width of [390, 1280]) {

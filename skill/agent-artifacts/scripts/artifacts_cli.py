@@ -595,6 +595,20 @@ def _is_archived(answer: object) -> bool:
     return isinstance(answer, dict) and answer.get("archived") is True
 
 
+class _PutAway:
+    """The archive for a single wait: news only when it happens during it. Said at once about what is there
+    already, it would end every restarted wait at once; such a wait goes on until the return."""
+
+    def __init__(self) -> None:
+        self.before: bool | None = None
+
+    def event(self, answer: object) -> dict | None:
+        before, self.before = self.before, _is_archived(answer)
+        if before is None and self.before:
+            _hint("It is in the archive. The wait goes on and reports what waits there after the return.")
+        return {"event": "archived"} if before is False and self.before else None
+
+
 def _closing_event(artifact: str, closure: str, *, project: str | None = None) -> dict:
     event = {"event": "review_closed", "artifact": artifact, "closure": closure}
     if project is not None:
@@ -611,8 +625,9 @@ def _notes_event(artifact: str, submission: str, *, project: str | None = None) 
 
 def wait(c: Client, artifact_id: str, every: float, timeout: float) -> dict:
     """News on one file: comments waiting for the agent, comments resolved
-    since the first poll, the file gone, or the time up."""
+    since the first poll, the file put away or gone, or the time up."""
     before = None  # the comments resolved at the first poll do not count
+    put_away = _PutAway()
 
     def check(data: object) -> dict | None:
         nonlocal before
@@ -629,7 +644,7 @@ def wait(c: Client, artifact_id: str, every: float, timeout: float) -> dict:
         accepted = [x for x in comments if x.get("resolved") and x.get("n") not in before]
         if accepted:
             return {"event": "accepted", "comments": accepted}
-        return {"event": "archived"} if _is_archived(data) else None
+        return put_away.event(data)
 
     path = f"/api/v1/artifacts/{artifact_id}/comments?watch=1"
     return _watch(c, lambda: path, every, timeout, check)
@@ -639,10 +654,11 @@ def wait_project(c: Client, project_id: str, every: float, timeout: float, *, ma
     """The same for every file of a project, files added later too, in one
     request per poll: the files with comments waiting for the agent, or
     with comments resolved since the first poll (by the server's clock), the
-    project gone, or the time up. None if ``maybe_file`` and the first
+    project put away or gone, or the time up. None if ``maybe_file`` and the first
     answer is a 404: no such project, so the id may be a file's."""
     since = None
     seen = False
+    put_away = _PutAway()
 
     def check(summary: object) -> dict | None:
         nonlocal since, seen
@@ -670,7 +686,7 @@ def wait_project(c: Client, project_id: str, every: float, timeout: float, *, ma
             ]
             if news:
                 return {"event": event, "project": project_id, "files": news}
-        return {"event": "archived"} if _is_archived(summary) else None
+        return put_away.event(summary)
 
     def path() -> str:
         query = "" if since is None else f"?since={since!r}"

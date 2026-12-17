@@ -3,7 +3,9 @@
 import json
 import sqlite3
 import stat
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from urllib.parse import parse_qs, urlsplit
 
@@ -265,6 +267,43 @@ def test_the_session_ends_when_google_withdraws_the_access(env):
     assert client.post("/account/claim", headers={"Origin": MAIN}).status_code == 401
 
 
+def test_requests_that_come_during_the_daily_check_wait_for_its_answer(env, monkeypatch):
+    client, store, _, _, _, _, can_refresh, _, _ = env
+    login(client, "author")
+    can_refresh.remove("author")
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1)
+    real, asked, answer = requests.post, threading.Event(), threading.Event()
+
+    def slow(*args, **kwargs):
+        asked.set()
+        assert answer.wait(10)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(requests, "post", slow)
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(client.get, "/account", follow_redirects=False)
+        assert asked.wait(10)
+        second = pool.submit(client.post, "/account/agents/key", headers={"Origin": MAIN}, data={"name": "late"})
+        time.sleep(0.2)
+        assert not second.done()
+        answer.set()
+        assert first.result(10).status_code == 303 and second.result(10).status_code == 401
+    assert all(agent.name != "late" for agent in store.agent_infos())
+
+
+def test_a_grant_that_google_refused_does_not_end_later_sessions(env):
+    client, store, _, _, _, calls, can_refresh, without_token, _ = env
+    login(client, "author")
+    can_refresh.remove("author")
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1)
+    assert client.get("/account", follow_redirects=False).status_code == 303
+    without_token.add("author")  # signs in again and does not give Drive
+    login(client, "author")
+    session_times(store, checked_ago=SESSION_CHECK_EVERY + 1)
+    assert client.get("/account", follow_redirects=False).status_code == 200
+    assert session_times(store)[0] == pytest.approx(SESSION_TTL, abs=60) and calls["refreshes"] == ["author"]
+
+
 def test_no_answer_from_google_keeps_the_session_as_it_is_and_asks_again_soon(env, monkeypatch):
     client, store, *_ = env
     login(client, "author")
@@ -404,7 +443,7 @@ def test_a_project_shows_its_names_only_to_people_who_can_open_its_folder(env):
     assert "salaries" in client.get(f"/a/{disk['id']}").text
     before = len(calls["operations"])
     assert client.get(counters).status_code == 200 and len(calls["operations"]) == before  # asked a moment ago
-    folder.entries[store.drive_layout.project_folder(project)]["capabilities"] = {"canListChildren": False}
+    folder.entries[store.drive_layout.project_access(project)[0]]["capabilities"] = {"canListChildren": False}
     assert client.get(page).status_code == 403 and client.get(counters).status_code == 403
 
 

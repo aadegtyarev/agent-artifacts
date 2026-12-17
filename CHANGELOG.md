@@ -30,7 +30,9 @@
 - A file outside a project on the server's own disk is no longer deleted when its
   lifetime (`AA_TTL_HOURS`) ends. It goes to the archive: the link keeps opening,
   read only, and the file still takes space in the agent's quota and the total
-  limit. If you run a server and count on files going away, watch `stats`.
+  limit. If you run a server and count on files going away, watch `stats`. Files
+  whose lifetime had ended before the upgrade and that were not removed yet go to the
+  archive too, so their links open again.
 - The command line has `archive`, `restore`, `project-archive`, `project-restore`,
   `list --archived` and `projects --archived`. An agent asked to remove something
   now puts it in the archive, and deletes only when asked to delete. Its watcher
@@ -42,7 +44,8 @@
   each time. You share them in Google Drive; people without access do not see
   even the titles. A project, or a file outside one, can be moved from one folder
   to the other in the account or by an agent, with the same links, versions and
-  comments. The browser extension names the folders in its list of projects.
+  comments. The browser extension names the folders in its list of projects. With
+  **Ask me**, an extension older than 0.14.0 can publish only into a project.
 - The command line has `upload` and `project-new` with `--place shared|own`,
   `move`, `project-move` and `default-place`.
 - With files in Google Drive, a project's page and the list of its files in the

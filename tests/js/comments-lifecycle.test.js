@@ -113,7 +113,7 @@ const panel = (over = {}) => {
   const calls = { focused: 0, rendered: 0, toasts: [], hidden: 0, dropped: [] };
   let click;
   const context = { button: (_, fn) => { click = fn; return { append() {}, setAttribute() {} }; }, icon() {}, calls,
-    press: () => click(), undoAction: null, archived: false, reviewCount: () => 0, finishPending: () => false,
+    press: () => click(), undoAction: null, archived: false, sending: false, reviewCount: () => 0, finishPending: () => false,
     S: { edit: null, sel: 'c1', view: 'item', pos: 'm', low: false, compose: null },
     fields: { reply: { value: '' }, compose: { value: '' } }, draftById: () => null,
     sheet: { contains: () => false }, DEFAULT_POS: { list: 'm', item: 'm', compose: 'm' }, canPin: () => true,
@@ -152,7 +152,8 @@ test('a tap places a comment while comments are open, except over one comment', 
   assert.deepEqual(at('list', 'strip', true), [true, true], 'after a saved draft only the strip is left');
   context.canPin = () => false; assert.deepEqual(at('list', 'm'), [true, false]);
   context.canPin = () => true; context.archived = true; assert.deepEqual(at('list', 'm'), [true, false]);
-  context.archived = false; context.finishPending = () => true; assert.deepEqual(at('list', 'm'), [true, false]);
+  context.archived = false; context.sending = true; assert.deepEqual(at('list', 'm'), [true, false]);
+  context.sending = false; context.finishPending = () => true; assert.deepEqual(at('list', 'm'), [true, false]);
 });
 
 test('a tap on the file lets go of one comment, not of a list, a typed reply or closed comments', () => {

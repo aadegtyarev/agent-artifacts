@@ -138,7 +138,9 @@ from a reopened review. Stop only when the user explicitly asks to stop,
 the work session is intentionally exited, or the watched artifact or project
 is gone. On `archived` stop the work on it, tell the person if something was
 unfinished, and leave the watcher running: it reports what waits there once the
-person brings the file or project back. Treat a timeout or temporary interruption as a cue to recover the
+person brings the file or project back. `wait --once` ends with `archived` only when
+the file is put away during the wait; started again, it says on stderr that the file
+is in the archive and goes on until the return. Treat a timeout or temporary interruption as a cue to recover the
 watcher. A request to stop monitoring one artifact affects only that artifact
 when the project watcher still serves other work.
 

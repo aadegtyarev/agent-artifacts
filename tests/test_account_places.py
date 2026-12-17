@@ -92,7 +92,7 @@ def test_share_leads_to_the_access_of_an_own_item_for_its_owner_only(home, place
     empty = client.get(f"/p/{project}").text
     item = upload(client, key, "a.html", b"<p>a</p>", project=project).json()["id"]
     alone = upload(client, key, "b.html", b"<p>b</p>", place=place).json()["id"]
-    of_project = LINK + store.drive_layout.project_folder(project)
+    of_project = LINK + store.drive_layout.project_access(project)[0]
     of_file = f"https://drive.google.com/file/d/{store.get_drive(item)[1].file_id}/view"
     note, access = "This is in your folder", 'id="share-access"'
     mine = place == "own"
@@ -104,7 +104,7 @@ def test_share_leads_to_the_access_of_an_own_item_for_its_owner_only(home, place
     for path, link in ((f"/p/{project}", of_project), (f"/a/{item}", of_file)):
         page = client.get(path).text
         assert (note in page and f'{access} class="btn row" href="{link}"' in page) == mine
-    folder.shared |= {store.drive_layout.project_folder(project), store.get_drive(alone)[1].file_id}
+    folder.shared |= {store.drive_layout.project_access(project)[0], store.get_drive(alone)[1].file_id}
     client.cookies.clear()
     login(client, "viewer")
     for path in (f"/p/{project}", f"/a/{item}", f"/a/{alone}"):  # a colleague the owner let in

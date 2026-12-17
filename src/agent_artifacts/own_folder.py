@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 
-from .drive_erase import give_up_folders
+from .drive_erase import EraseBlocked, give_up_folders
 from .drive_storage import (
     _API,
     _FIELDS,
@@ -250,6 +250,7 @@ class OwnFolders:
         return bool(
             db.execute(
                 "SELECT 1 FROM projects WHERE drive_root = ?1 UNION ALL SELECT 1 FROM drive_names n "
+                "JOIN drive_refs r ON r.artifact_id = n.artifact_id "
                 "JOIN drive_folders f ON f.folder_id = n.folder_id WHERE f.root_id = ?1 "
                 "UNION ALL SELECT 1 FROM drive_moves WHERE new_root_id = ?1 "
                 "UNION ALL SELECT 1 FROM drive_project_moves WHERE new_root = ?1 LIMIT 1",
@@ -265,7 +266,12 @@ class OwnFolders:
         if self._holds(db, root):
             raise PlaceError("own_folder_in_use", "Move or delete what is in your folder first.")
         (subject,) = db.execute("SELECT google_subject FROM human_accounts WHERE id = ?", (account_id,)).fetchone()
-        give_up_folders(db, root, subject, self._clock())
+        try:
+            give_up_folders(db, root, subject, self._clock())
+        except EraseBlocked:
+            raise PlaceError(
+                "own_folder_in_use", "A file is being saved in your folder, or was not long ago. Try again in an hour."
+            ) from None
         db.execute("DELETE FROM account_places WHERE account_id = ?", (account_id,))
 
     # Checking

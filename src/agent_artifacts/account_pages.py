@@ -527,6 +527,8 @@ class AccountPages:
             return _redirect("/auth/drive-access?return=/account")
         except PlaceError as exc:
             status, notice = 409, str(exc)
+            if exc.code == "no_own_folder":  # its own text speaks to an agent
+                notice = "You have no folder of your own here now. Add it under Where files are saved."
         except DriveConflict:
             status, notice = 409, "Something of it is being saved or moved. Try again in a few minutes."
         except DriveAccessError:

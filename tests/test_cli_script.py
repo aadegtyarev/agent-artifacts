@@ -433,7 +433,9 @@ def test_the_watch_says_once_that_it_is_in_the_archive_and_goes_on(server, monke
             store.resolve_comment(aid, 2, True, owner="alice")
             store.archive.put(kind, target, owner="alice")
         if len(polls) == 3:
-            assert json.loads(cli(home, "wait", target, "--once", env=env)[1]) == {"event": "archived"}
+            # A wait that starts now waits for the return, however often it is restarted.
+            code, out, err = cli(home, "wait", target, "--once", "--timeout", "0.1", env=env)
+            assert json.loads(out) == {"event": "timeout"} and "in the archive" in err
             store.archive.restore(kind, target, owner="alice")
         if len(polls) == 4:
             store.delete(aid, owner="alice") if kind == "artifact" else store.delete_project(project, owner="alice")
@@ -445,6 +447,24 @@ def test_the_watch_says_once_that_it_is_in_the_archive_and_goes_on(server, monke
     assert rows[2] == {"event": "archived"}
     again = rows[3]["files"] if kind == "project" else rows[3]["comments"]
     assert again == ([{"id": aid, "waiting": 1}] if kind == "project" else [{"n": 1}])
+
+
+@pytest.mark.parametrize("kind", ["artifact", "project"])
+def test_a_single_wait_reports_the_archive_only_when_it_happens(server, monkeypatch, kind):
+    url, store, home = server
+    key = store.add_agent("alice")
+    page = home / "a.html"
+    page.write_text("<p>hi</p>")
+    project = store.add_project("alice", "Plan").id
+    env = {"AGENT_ARTIFACTS_URL": url, "AGENT_ARTIFACTS_KEY": key}
+    aid = json.loads(cli(home, "upload", str(page), "--project", project, env=env)[1])["id"]
+    target = project if kind == "project" else aid
+    mod = _load_cli(monkeypatch, url, key, lambda _: store.archive.put(kind, target, owner="alice"))
+    one = mod.Client(url, key)
+    if kind == "project":
+        assert mod.wait_project(one, target, 5, 60, maybe_file=False) == {"event": "archived"}
+    else:
+        assert mod.wait(one, target, 5, 60) == {"event": "archived"}
 
 
 def test_subscription_reports_new_file_events_without_restarting(server, monkeypatch, capsys):

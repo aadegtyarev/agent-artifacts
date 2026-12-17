@@ -60,7 +60,7 @@ def test_what_is_being_moved_waits(home, sent):  # noqa: F811
         ]
         for p in projects
     )
-    move(store, item, projects, [store.drive_layout.project_folder(p) for p in projects], sent=sent)
+    move(store, item, projects, [store.drive_layout.project_access(p)[0] for p in projects], sent=sent)
     for kind, target in (("artifacts", item), ("projects", projects[0]), ("projects", projects[1])):
         answer = client.patch(f"/api/v1/{kind}/{target}", headers=key, json={"archived": True})
         assert answer.status_code == (409 if sent else 200)

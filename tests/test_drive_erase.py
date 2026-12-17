@@ -7,8 +7,10 @@ from test_drive_web import upload
 from test_workspace_drive import DATA, env, login  # noqa: F401 (env is a fixture)
 from test_workspace_web import MAIN
 
+from agent_artifacts.cli import main
 from agent_artifacts.drive_erase import DriveErasures
-from agent_artifacts.drive_storage import DriveTransientError
+from agent_artifacts.drive_storage import DriveAccessError, DriveCapacityError, DriveTransientError
+from agent_artifacts.store import DriveRetentionBlocked
 from agent_artifacts.workspace_drive import DriveGrantRequired
 
 REPORT = "application/vnd.google-apps.document"
@@ -57,7 +59,7 @@ def test_a_project_goes_with_its_files_and_its_empty_folder(space):
     client, store, folder, key, erasures, _, _ = space
     project = client.post("/api/v1/projects", headers=key, json={"title": "Old"}).json()["id"]
     items = [upload(client, key, f"{n}.txt", DATA, project=project).json()["id"] for n in "ab"]
-    files, home = [drive_id(store, i) for i in items], store.drive_layout.project_folder(project)
+    files, home = [drive_id(store, i) for i in items], store.drive_layout.project_access(project)[0]
     assert client.delete(f"/api/v1/projects/{project}", headers=key).status_code == 204
     assert client.get(f"/p/{project}").status_code == 404
     assert erasures.run_due() == 3 and folder.erased == files and folder.trashed == [home] and queue(store) == []
@@ -67,7 +69,7 @@ def test_a_folder_with_something_else_in_it_stays(space):
     client, store, folder, key, erasures, _, _ = space
     project = client.post("/api/v1/projects", headers=key, json={"title": "Shared notes"}).json()["id"]
     item = upload(client, key, "a.txt", DATA, project=project).json()["id"]
-    file_id, home = drive_id(store, item), store.drive_layout.project_folder(project)
+    file_id, home = drive_id(store, item), store.drive_layout.project_access(project)[0]
     folder.entries["by-hand"] = {"id": "by-hand", "mimeType": "text/plain", "parents": [home]}
     assert client.delete(f"/api/v1/projects/{project}", headers=key).status_code == 204
     assert erasures.run_due() == 2 and folder.erased == [file_id] and folder.trashed == []
@@ -137,7 +139,7 @@ def test_the_account_deletes_a_project_with_files_on_disk_and_in_drive(space):
     project = client.post("/api/v1/projects", headers=key, json={"title": "Mixed"}).json()["id"]
     item = upload(client, key, "a.txt", DATA, project=project).json()["id"]
     old = store.put(BytesIO(b"old"), owner="agent-author", name="old.txt", kind="txt", size=3, project=project)
-    file_id, home = drive_id(store, item), store.drive_layout.project_folder(project)
+    file_id, home = drive_id(store, item), store.drive_layout.project_access(project)[0]
     page, done = confirmed(client, "project", project)
     assert "with its 2 files for good?" in page.text and "Project deleted" in done.text
     assert not store.storage.exists(old.id)
@@ -171,7 +173,7 @@ def test_a_project_waits_for_an_upload_into_it(space):
     client, store, folder, key, erasures, now, _ = space
     project = client.post("/api/v1/projects", headers=key, json={"title": "Busy"}).json()["id"]
     item = upload(client, key, "a.txt", DATA, project=project).json()["id"]
-    home = store.drive_layout.project_folder(project)
+    home = store.drive_layout.project_access(project)[0]
     with store._conn(write=True) as db:
         db.execute("INSERT INTO drive_names VALUES ('new', ?, 'b.txt', 'b.txt', 'b.txt')", (home,))
         db.execute("INSERT INTO drive_attempts VALUES ('op', 'new', 'new-file', NULL, NULL, ?)", (now[0],))
@@ -197,7 +199,7 @@ def test_a_file_goes_with_its_comments_drafts_and_unfinished_move(space):
     client, store, folder, key, erasures, now, _ = space
     projects = [client.post("/api/v1/projects", headers=key, json={"title": t}).json()["id"] for t in ("A", "B")]
     item, other = (upload(client, key, f"{p}.txt", DATA, project=p).json()["id"] for p in projects)
-    homes = [store.drive_layout.project_folder(p) for p in projects]
+    homes = [store.drive_layout.project_access(p)[0] for p in projects]
     assert store.add_draft(item, "k" * 64, author="Anna", text="a draft", anchor=None)
     made = client.post(f"/api/v1/artifacts/{item}/comments", headers=key, json={"text": "a comment"})
     assert made.status_code == 201
@@ -240,7 +242,7 @@ def test_a_project_is_not_deleted_under_a_file_on_its_way_into_it(space, sent):
     client, store, folder, key, erasures, now, _ = space
     projects = [client.post("/api/v1/projects", headers=key, json={"title": t}).json()["id"] for t in ("A", "B")]
     item, _ = (upload(client, key, f"{p}.txt", DATA, project=p).json()["id"] for p in projects)
-    move(store, item, projects, [store.drive_layout.project_folder(p) for p in projects], sent=sent)
+    move(store, item, projects, [store.drive_layout.project_access(p)[0] for p in projects], sent=sent)
     target = projects[1]
     asked = in_account(client, "project", target)
     by_agent = client.delete(f"/api/v1/projects/{target}", headers=key)
@@ -260,6 +262,32 @@ def test_a_broken_object_does_not_keep_the_others(space, monkeypatch):
         client.delete(f"/api/v1/artifacts/{item}", headers=key)
     assert erasures.run_due() >= 1 and folder.erased == [files[1]]
     assert all(row[1] == files[0] for row in queue(store))
+
+
+@pytest.mark.parametrize(("failure", "asked"), [("capacity", 2), ("transient", 2), ("access", 5)])
+def test_one_pass_does_not_go_on_asking_a_google_that_does_not_answer(space, monkeypatch, caplog, failure, asked):
+    client, store, folder, key, erasures, now, _ = space
+    items = [upload(client, key, f"{n}.txt", DATA).json()["id"] for n in range(5)]
+    for item in items:
+        client.delete(f"/api/v1/artifacts/{item}", headers=key)
+    error = {"capacity": DriveCapacityError, "transient": DriveTransientError, "access": DriveAccessError}[failure]
+    calls = []
+
+    def refuse(drive, item):
+        calls.append(item.object_id)
+        raise error("no")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("agent_artifacts.drive_erase.erase", refuse)
+        assert erasures.run_due() == 0 and len(calls) == asked
+        assert [row[3] for row in queue(store)] == [1] * 5  # the others wait as long
+        for _ in range(12):
+            now[0] += 86_400
+            erasures.run_due()
+    if asked == 2:
+        assert any(r.levelname == "ERROR" and "erasing 3 objects" in r.message for r in caplog.records)
+    now[0] += 86_400
+    assert erasures.run_due() == 5 and len(folder.erased) == 5
 
 
 def test_without_the_right_to_erase_the_file_goes_to_the_trash(space):
@@ -319,15 +347,25 @@ def test_an_emptied_project_goes_with_its_folder_or_says_why_not(space):
     client, store, folder, key, erasures, now, _ = space
     project = client.post("/api/v1/projects", headers=key, json={"title": "Emptied"}).json()["id"]
     item = upload(client, key, "a.txt", DATA, project=project).json()["id"]
-    home = store.drive_layout.project_folder(project)
+    home = store.drive_layout.project_access(project)[0]
     assert client.delete(f"/api/v1/artifacts/{item}", headers=key).status_code == 204 and erasures.run_due() == 1
     # Nobody to clean up in Drive: say so, do not delete the project here alone.
+    with pytest.raises(DriveRetentionBlocked):
+        store.delete_project(project, owner="agent-author")
     assert store.trash.delete("project", project, google_subject="author").status == "retained"
     page, done = confirmed(client, "project", project)
     assert "its empty folder in Google Drive goes to the trash" in page.text and done.status_code == 200
     assert erasures.run_due() == 1 and folder.trashed == [home]
     with store._conn() as db:
         assert not db.execute("SELECT 1 FROM projects WHERE id = ?", (project,)).fetchone()
+
+
+def test_the_command_line_says_why_an_agent_with_files_in_drive_stays(space, tmp_path, monkeypatch, capsys):
+    client, store, folder, key, *_ = space
+    upload(client, key, "a.txt", DATA)
+    monkeypatch.setenv("AA_DATA_DIR", str(tmp_path))
+    assert main(["agent", "remove", "agent-author"]) == 1
+    assert "has files in Google Drive" in capsys.readouterr().err and store.agent_info("agent-author")
 
 
 def test_an_unexpected_failure_for_one_person_does_not_stop_the_next(space):

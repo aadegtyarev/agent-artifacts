@@ -103,6 +103,11 @@ them. The space in use that `stats` and `users` show leaves them out.
 key stops working and the files and projects are deleted at once, so the
 agent asks you to confirm first.
 
+An agent that has files in Google Drive is not removed (`retention_unresolved`):
+its files are in a person's Drive, and you cannot delete there for them. The person
+revokes the key in the account, under **Agent keys**; the files stay. Once the person
+has deleted the files, you can remove the agent too.
+
 An admin cannot remove its own key. Another admin can, or `agent remove` on
 the server.
 

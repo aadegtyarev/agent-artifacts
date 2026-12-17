@@ -273,13 +273,13 @@ class DriveMoves:
                 )
 
     def settle_due(self, open_drive, beside) -> None:  # noqa: ANN001 (as DriveProjectMoves has them)
-        """Finish the moves between two roots whose outcome was not seen, or drop those Google did not make."""
+        """Finish the moves whose outcome was not seen, or drop those Google did not make."""
         with self.store._conn() as db:
             rows = db.execute(
                 f"SELECT {','.join('m.' + c for c in _COLUMNS.split(','))},a.owner,h.google_subject "  # noqa: S608 (constant SQL; values are parameters)
                 "FROM drive_moves m JOIN artifacts a ON a.id=m.artifact_id "
                 "LEFT JOIN account_agents g ON g.agent=a.owner LEFT JOIN human_accounts h ON h.id=g.account_id "
-                "WHERE m.root_id<>m.new_root_id AND m.created_at<=?",
+                "WHERE m.created_at<=?",
                 (self.store.clock() - SETTLE_AFTER,),
             ).fetchall()
         for *fields, owner, subject in rows:

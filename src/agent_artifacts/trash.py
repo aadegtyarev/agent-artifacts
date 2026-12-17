@@ -14,7 +14,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Literal
 
-from .drive_erase import EraseBlocked, forget_files, forget_project, in_drive, move_in_progress, moving
+from .drive_erase import EraseBlocked, forget_files, forget_project, in_drive, moving
 
 Kind = Literal["file", "project"]
 
@@ -143,7 +143,7 @@ class Trash:
                 ).fetchone()
                 if drive and (not erase_drive or subject is None):
                     return DeleteResult("retained")
-                if moving(db, **which) or (kind == "project" and move_in_progress(db, target)):
+                if moving(db, **which):
                     return DeleteResult("busy")  # said before the question, not after it
                 if confirm != scope.fingerprint:
                     return DeleteResult("confirm" if confirm is None else "changed", scope, drive)

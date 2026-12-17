@@ -50,7 +50,7 @@ def test_the_page_tells_who_still_has_access(moves, told, monkeypatch):  # noqa:
     client, store, folder, key, root = moves
     item = project(client, key)
     upload(client, key, "a.txt", DATA, project=item)
-    home_id = store.drive_layout.project_folder(item)
+    home_id = store.drive_layout.project_access(item)[0]
     folder.direct[home_id] = ["guest"]
     if not told:
         monkeypatch.setattr("agent_artifacts.drive_project_moves.shared_directly", lambda *a, **k: None)
@@ -106,4 +106,4 @@ def test_without_an_own_folder_there_is_nothing_to_move(home):  # noqa: F811
     item = project(client, key)
     assert "/account/move" not in client.get("/account").text
     refused = send(client, kind="project", target=item, place="own")
-    assert refused.status_code == 409 and "has no folder of its own" in refused.text
+    assert refused.status_code == 409 and "You have no folder of your own here now." in refused.text

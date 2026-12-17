@@ -41,8 +41,8 @@ flowchart LR
   [User guide](docs/user-guide.md#what-to-ask-for),
   [contract](docs/contract.md#comments).
 - Invites: a one-time link gives a colleague their own key and setup steps.
-- Space per person. When it runs out, the agent deletes only files it
-  clearly superseded in the same project, and asks otherwise.
+- Space per person. When it runs out, the agent says what could go and deletes
+  only what you agree to.
 
 ## Markdown rendering
 

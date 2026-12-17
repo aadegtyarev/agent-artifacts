@@ -1357,10 +1357,7 @@
   function openItem(key) {
     if (protectRetainedCompose()) return;
     // An edit with typed changes is not dropped by moving to another item.
-    if (S.sel !== key && fields.reply.value.trim()) {
-      toast("Send or clear the reply first");
-      return;
-    }
+    if (S.sel !== key && replyFirst()) return;
     if (S.edit && S.sel !== key) {
       const d = draftById(S.edit);
       if (d && fields.edit.value !== d.text) {
@@ -1385,6 +1382,21 @@
     if (keep) body.scrollTop = 0;
     else toChatEnd();
     revealSoon(key);
+    return true;
+  }
+
+  // A typed reply stays with its comment: nothing else opens and no new
+  // comment starts before it is sent or cleared. Where its field is not in
+  // view, its comment opens.
+  function replyFirst() {
+    const key = `c${replyFor}`;
+    if (!fields.reply.value.trim() || !itemOf(key)) return false;
+    if (S.view !== "item") {
+      S.sel = key;
+      openItem(key);
+      fields.reply.focus({ preventScroll: true });
+    }
+    toast("Send or clear the reply first");
     return true;
   }
 
@@ -1502,8 +1514,13 @@
 
   const panelOpen = () => desk.matches ? !panelIsFolded() : S.pos !== "strip" || S.low;
   // A tap on the content places a comment: whenever comments are open,
-  // except over one comment, where it closes that one (see blank).
-  const placing = () => panelOpen() && S.view !== "item" && !archived && !finishPending() && canPin();
+  // except over one comment, where it closes that one (see blank), and
+  // while a review is being sent, whose answer brings the list.
+  const placing = () => panelOpen() && S.view !== "item" && !archived && !sending && !finishPending() && canPin();
+  function paintPlacing() {
+    document.body.classList.toggle("commenting", placing());
+    syncPicking();
+  }
 
   function setPanel(open, focusStrip = false, quiet = false) {
     if (historyOpen()) { if (desk.matches) foldPanel(!open); return; }
@@ -1615,6 +1632,7 @@
       if (S.view !== "compose" || S.pos === "strip") go("compose", "m");
       else drawPins();
     } else {
+      if (replyFirst()) return;
       S.compose = { anchor, version: pinVersion };
       S.sel = null;
       go("compose", "m");
@@ -2064,6 +2082,7 @@
     sending = true;
     area.readOnly = true;
     paintSubmission(closing);
+    paintPlacing();
     try {
       if (!(await flushDeletes())) {
         // A draft meant to go would be published: nothing goes, the text stays.
@@ -2139,6 +2158,7 @@
     } finally {
       sending = false;
       area.readOnly = false;
+      paintPlacing();
       if (finishButton?.isConnected) paintSubmission(S.view === "close");
     }
   }
@@ -2480,7 +2500,8 @@
       }
       nextRaw = `/a/${artifact}/versions/${nextVersion}/raw`;
     }
-    if ((!content && !img) || !sheetThere || sheetThere.dataset.kind !== sheet.dataset.kind) {
+    if ((!content && !img) || !sheetThere || sheetThere.dataset.kind !== sheet.dataset.kind ||
+        sheetThere.hasAttribute("data-archived") !== archived) {
       const editing = S.edit && draftById(S.edit);
       if ((S.compose && fields.compose.value) || fields.reply.value || fields.general?.value ||
           fields.finalNote?.value || (editing && fields.edit.value !== editing.text)) {

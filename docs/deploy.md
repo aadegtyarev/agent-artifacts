@@ -135,9 +135,9 @@ OAuth client invalidates existing sessions and pending logins for the new policy
 With files in Drive a session lasts up to 30 days without a visit, and once a day
 of use the service asks `oauth2.googleapis.com` whether the account still has
 access ([contract](contract.md#company-sign-in-optional)). It asks with the
-person's grant in `workspace-drive-grants-v1` on the data volume: back it up with
-the session database, because without a grant a session is neither kept nor ended
-early. To sign everybody out at once, for instance when you roll back to a release
+person's grant in `workspace-drive-grants-v1` on the data volume, because without a
+grant a session is neither kept nor ended early. How to back it up:
+[Back up](#back-up). To sign everybody out at once, for instance when you roll back to a release
 before 0.14.0, which does not ask, stop the service and delete
 `workspace-auth.sqlite`.
 
@@ -153,7 +153,11 @@ A backup of the database brings back the record of a deleted file, not the file.
 Set `AA_DRIVE_READ_ONLY=1` before you start the service on a restored database:
 its queue of objects to erase can be older than later decisions. While writes are
 paused, what people deleted in the account just before stays hidden and goes when
-writes resume.
+writes resume. Look at the queue before that: run the
+[recovery inventory](plans/workspace-drive-release.md#read-only-recovery-inventory)
+on a copy of the database, and read `erasures` in its output. It names each object by
+its ID in Google Drive. To keep one, stop the service and remove its row (`DELETE FROM
+drive_erasures WHERE sequence = N`). Then set `AA_DRIVE_READ_ONLY=0` and start.
 
 ### Browser accounts (optional)
 
@@ -177,7 +181,7 @@ and cleanup rules for deletions an older version left pending. Agents already li
 keep their access to each other's files. To end an agent's access, revoke its
 key under **Agent keys** before you disable accounts, or enable them again for
 it: without the account pages only `agent remove` ends it, and that deletes the
-agent's files and projects too. Disconnect browser extensions under
+agent's files and projects too, and refuses while it has files in Google Drive. Disconnect browser extensions under
 **Extensions** first as well: their keys keep working with accounts off, and no
 command removes them.
 
@@ -259,7 +263,7 @@ Keys without invites, for your own agents or scripts:
 ```bash
 docker compose exec app agent-artifacts agent add ci-bot
 docker compose exec app agent-artifacts agent list
-docker compose exec app agent-artifacts agent remove ci-bot   # also deletes its files
+docker compose exec app agent-artifacts agent remove ci-bot   # also deletes its files; refused while it has any in Google Drive
 ```
 
 ## Settings
@@ -334,6 +338,11 @@ docker compose cp app:/data/backup.sqlite ./meta-$(date +%F).sqlite
 docker compose cp app:/data/files ./files-$(date +%F)
 ```
 
+With a Google sign-in, also copy `workspace-auth.sqlite` (sessions) and, with files
+in Google Drive, the folder `workspace-drive-grants-v1`. The grants open people's
+Drive: keep that copy protected and apart from the others. Without either, people
+sign in again and give Drive access once more; nothing else is lost.
+
 In that order, after a restore, a file uploaded between the two copies has
 no row and is removed as a leftover once it is an hour old; a file deleted
 between them is a lost file, below. A snapshot of the whole volume, or a copy
@@ -381,6 +390,10 @@ with it afterwards. A newer database is left untouched and logged. The
 to version N" and names the older releases that still serve it, if any. To go
 back to one of those, start the older image on the same database. For any
 other, restore the backup first; what was written since is lost.
+
+From 0.14.0 on, a file on the server's disk is not deleted when its lifetime ends but
+goes to the archive. That holds for files whose lifetime ended shortly before the
+upgrade and that were not removed yet: their links open again. Delete what must not.
 
 To roll back across the migration to version 2 (comments without
 `for_agent` and `read_at`) without losing what was written since, add the
