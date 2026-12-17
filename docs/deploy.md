@@ -181,7 +181,7 @@ agent's files and projects too. Disconnect browser extensions under
 **Extensions** first as well: their keys keep working with accounts off, and no
 command removes them.
 
-Up to 0.13 the account's **Delete** could be undone for a minute. Do not run a
+Up to and including 0.13.1 the account's **Delete** could be undone for a minute. Do not run a
 build that does not understand those pending deletion markers against a database
 that still has any: it would expose those files again. Back up `meta.sqlite` and `files/`
 together and use a build that still honors these markers for a rollback.

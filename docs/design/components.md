@@ -584,8 +584,9 @@ archive is empty. Under it "Read only. Links still open for the people who have
 access.", then the same rows: projects first, then files, the newest first, with
 "Archived Dec 10" before the count or the size, and "from Landing redesign" for a
 file of a project. **Restore** is a button of the row, on a phone a row of the
-menu. The menu keeps **Share…** and **Delete…**. A file inside an archived
-project has no **Restore**: it returns with the project.
+menu. The menu keeps **Share…** and **Delete…**. A file of an archived
+project has no **Restore**, the one put away before it too: the project returns
+first.
 Without scripts the actions are buttons, under the name when the row gets too
 narrow.
 Use the `.join` column for other account forms, the compact `.btn` from the
