@@ -16,7 +16,8 @@
 - **Archive** in the account puts a file or a project away: it leaves the lists
   and becomes read only, while its links, versions, comments and place in Google
   Drive stay. **Archive · N** at the end of the page lists what is there, with
-  **Restore**. In the API it is `PATCH` with `{"archived": true}` or `false`.
+  **Restore**, which the owner also has on the page of the file or the project.
+  In the API it is `PATCH` with `{"archived": true}` or `false`.
 - **Delete…** in the account now asks first and then deletes for good at once.
   The minute to undo is gone, and with it the error `409 deletion_pending`: to
   put something away and be able to bring it back, use the archive.

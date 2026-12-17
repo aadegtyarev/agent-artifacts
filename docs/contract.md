@@ -434,6 +434,10 @@ there is no time limit. Only deletion ends it.
   the project. Deletion works. So do the record of a finished review, which is a
   document beside the file, and taking back a review not sent yet. An upload that
   began before may still end.
+- The page of a file or a project in the archive says so under its header, and
+  its owner, signed in to the account, has **Restore** there. Comments can be
+  read; the page offers nothing that writes. A page opened before shows its
+  forms until it is loaded again, and what it sends is refused.
 - A file returns to its project and section. While the project is in the archive
   itself, a file of it cannot be put away or brought back on its own: `409
   project_archived`.

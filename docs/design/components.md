@@ -14,7 +14,7 @@ size. Hidden in full screen.
 | Part | Viewer | Project page |
 | --- | --- | --- |
 | Title (h1, 14 bold, one line, ellipsis) | file title | project title |
-| Second line (12, muted; deadline wraps as needed) | "12.3 KB · expires Nov 24, 2026 at 10:00 UTC+03:00", or "12.3 KB · kept until deleted" for a file in Google Drive; in a project: the project title button | "3 files · kept until deleted" |
+| Second line (12, muted; deadline wraps as needed) | "12.3 KB · expires Nov 24, 2026 at 10:00 UTC+03:00", or "12.3 KB · kept until deleted" for a file in Google Drive, or "12.3 KB · in the archive since Dec 17"; in a project: the project title button | "3 files · kept until deleted", or "3 files · in the archive since Dec 17" |
 | Buttons, right, gap 12 | Comments (desktop only), Full screen, ≡ | Full screen, ≡ |
 
 **Square button** (`.actions .sq`): 32 × 32, radius 9, `--surface` fill, no border,
@@ -29,6 +29,15 @@ icon 19. Pressed: scale 0.95. Focus: 2 px `--blue` outline.
 **Project title button** (`.pmeta`, file in a project): 12/600 in `--blue`,
 then the 10 px chevron; the title is cut, the chevron stays. Its touch area
 reaches up over the file title (44 px). Tap: the [file list](#file-list-drop-down).
+
+**Archive bar** (`.archive-bar`), under the header of a file or a project in the
+archive: "In the archive: read only" on `--surface`, min h 44, 14 px, with
+**Restore** (the [banner](#banner)'s blue pill) at the right for its owner, who
+stays on the page. A file whose project is in the archive says "Its project is in
+the archive: read only" and has no button. Full screen hides it with the header.
+In such a viewer comments are there to read: no **Add comment**, no key C, no long
+press, no reply field, no actions under a comment or a draft, no review step.
+Drafts stay listed and wait.
 
 ## Menu (≡)
 
