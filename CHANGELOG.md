@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-17
+
 - Comments on a file are now open or closed, with no separate mode for adding
   them. Closed, the file has no pins and works as its author made it; open, the
   pins show and a tap on a spot writes a comment, so **Add comment** and **Stop
@@ -50,6 +52,13 @@
   package by hand: the extension is in the Chrome Web Store. Set
   `AA_EXTENSION_URL` to `https://aadegtyarev.github.io/agent-artifacts/`, where
   people choose their browser.
+- The database moves to version 32, and no older release serves it. Back it up
+  before the [upgrade](docs/deploy.md#upgrade). To go back, restore that backup;
+  what was written since is lost, and what was deleted in Google Drive stays
+  deleted. With a Google sign-in also delete `workspace-auth.sqlite`: the older
+  release does not check its long sessions.
+- Update the installed skill and, to see the folders in its list of projects, the
+  browser extension.
 
 ## [0.13.2] - 2026-12-17
 
