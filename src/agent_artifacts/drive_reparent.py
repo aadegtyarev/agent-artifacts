@@ -13,6 +13,7 @@ from .store import DriveConflict
 _MOVE_MARK = "agentArtifactsMove"
 _FOLDER_FIELDS = _FIELDS + ",ownedByMe,inheritedPermissionsDisabled"
 ITEM_FIELDS = _FIELDS.replace("canRename)", "canRename,canMoveItemWithinDrive)")
+_PAGES = 100  # of a project's files in Drive, 25 each
 _PERMISSION_FIELDS = "nextPageToken,permissions(id,type,role,expirationTime,allowFileDiscovery,deleted,view)"
 
 
@@ -117,19 +118,19 @@ def _people(data: dict) -> frozenset[str] | None:
     return frozenset(ids) if isinstance(ids, list) and all(isinstance(i, str) for i in ids) else None
 
 
-def shared_directly(root: DriveStorage, item: str, *, inside: bool = False) -> bool | None:
-    """Can anybody open this, or with ``inside`` something in it, who cannot open the root it is
-    under? None when Google did not say."""
+def shared_directly(root: DriveStorage, *items: str, inside: bool = False) -> bool | None:
+    """Can anybody open one of these, or with ``inside`` something in the last, who cannot open the root
+    they are under? None when Google did not say."""
     try:
         known = _people(metadata(root, root.folder_id, "permissionIds")[0])
-        found = [metadata(root, item, "permissionIds")[0]]
+        found = [metadata(root, item, "permissionIds")[0] for item in items]
         token = ""
-        while inside:
+        for _ in range(_PAGES if inside else 0):
             response = root._request(
                 "GET",
                 _API,
                 params={
-                    "q": f"'{_reference(item)}' in parents and trashed = false",
+                    "q": f"'{_reference(items[-1])}' in parents and trashed = false",
                     "fields": "nextPageToken,files(permissionIds)",
                     "pageSize": 25,  # each with everybody who can open it
                 }
@@ -141,7 +142,10 @@ def shared_directly(root: DriveStorage, item: str, *, inside: bool = False) -> b
                 response.close()
             found += page.get("files") or []
             token = page.get("nextPageToken")
-            inside = bool(token)
+            if not token:
+                break
+        if token:
+            return None
     except DriveError:
         return None
     people = [_people(data) for data in found]

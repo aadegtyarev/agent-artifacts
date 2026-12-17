@@ -60,7 +60,8 @@ ALTER TABLE drive_moves ADD COLUMN created_at REAL NOT NULL DEFAULT 0;
 UPDATE drive_moves SET new_root_id = root_id;
 """
 _COLUMNS = "project_id, operation_id, folder_id, old_root, new_root, name, name_key, created_at, sent"
-SETTLE_AFTER = 300.0  # longer than all the requests of one move can last
+SETTLE_AFTER = 300.0  # since the request was sent: longer than it and those after it can last
+GIVE_UP_AFTER = 86400.0
 
 # What must end before the folder goes: a writer checks where the folder is before and after it writes.
 _BUSY = """
@@ -73,6 +74,12 @@ UNION ALL SELECT 1 FROM drive_names n JOIN review_operations o USING (artifact_i
     WHERE n.folder_id = :folder AND o.confirmed_at IS NULL
 LIMIT 1
 """
+
+
+def hopeless(exc: Exception, created_at: float, now: float) -> bool:
+    """Whether to stop looking where something is: it is gone, or nobody could look for a day. An
+    unfinished move must not keep it from being saved or deleted."""
+    return getattr(exc, "status", None) == 404 or now - created_at > GIVE_UP_AFTER
 
 
 class ProjectNotMovable(Exception):
@@ -156,24 +163,30 @@ class DriveProjectMoves:
             )
             return move
 
-    def _claim(self, move: ProjectMove) -> None:
+    def _claim(self, move: ProjectMove) -> ProjectMove:
+        """The move as it is sent now; its time starts again."""
+        now = self.store.clock()
         with self.store._conn(write=True) as db:
             if not db.execute(
-                "UPDATE drive_project_moves SET sent = 1 WHERE operation_id = ? AND sent = 0", (move.operation_id,)
+                "UPDATE drive_project_moves SET sent = 1, created_at = ? WHERE operation_id = ? AND sent = 0",
+                (now, move.operation_id),
             ).rowcount:
                 raise DriveConflict("the move has been sent or dropped already")
+        return replace(move, sent=1, created_at=now)
 
-    def _drop(self, move: ProjectMove, *, sent: bool) -> None:
+    def _drop(self, move: ProjectMove) -> None:
+        """Only as it was seen: not when it has been sent since."""
         with self.store._conn(write=True) as db:
             db.execute(
-                "DELETE FROM drive_project_moves WHERE operation_id = ? AND sent <= ?", (move.operation_id, int(sent))
+                "DELETE FROM drive_project_moves WHERE operation_id = ? AND sent = ? AND created_at = ?",
+                (move.operation_id, move.sent, move.created_at),
             )
 
     def _commit(self, move: ProjectMove) -> Project:
         own_root = None if move.new_root == self._shared else move.new_root
         with self.store._conn(write=True) as db:
             active = self._active(db, move.project_id)
-            if active is None or replace(active, sent=move.sent) != move:
+            if active is None or active.operation_id != move.operation_id:
                 raise DriveConflict("the move was settled already")
             db.execute(
                 "UPDATE drive_folders SET root_id = ?, name = ?, name_key = ? WHERE folder_id = ?",
@@ -206,7 +219,7 @@ class DriveProjectMoves:
             raise DriveAccessError("the linked Drive grant cannot move this folder")
         if new.validate_folder() is not None:
             raise DriveAccessError("moving to a Shared Drive is not enabled")
-        self._claim(move)
+        move = self._claim(move)
         try:
             response = old._request(
                 "PATCH",
@@ -220,7 +233,7 @@ class DriveProjectMoves:
                 json={} if found.get("name") == move.name else {"name": move.name},
             )
         except (DriveAccessError, DriveCapacityError, DriveProtocolError):
-            self._drop(move, sent=True)  # Google refused, so nothing has moved
+            self._drop(move)  # Google refused, so nothing has moved
             raise
         response.close()
 
@@ -243,7 +256,7 @@ class DriveProjectMoves:
                     return Moved(project)
                 return Moved(project, True, shared_directly(new, move.folder_id, inside=True))
         finally:
-            self._drop(move, sent=False)
+            self._drop(move)  # if it has not been sent
 
     def settle_due(self) -> None:
         """Finish or drop the moves whose outcome was not seen."""
@@ -260,13 +273,16 @@ class DriveProjectMoves:
             try:
                 with self._open(subject, root=move.old_root) as old:
                     there, _ = self._look(old, self._beside(old, move.new_root), move)
+                if there:
+                    self._commit(move)
             except DriveConflict:
                 there = False  # somebody put it elsewhere by hand
             except DriveError as exc:
-                log.warning("a project's move is still unknown: %s", type(exc).__name__)
-                continue
-            if there:
-                self._commit(move)
-            else:
-                self._drop(move, sent=True)
+                in_trash = isinstance(exc, DriveAccessError) and exc.status is None  # refused by our own check
+                if not in_trash and not hopeless(exc, move.created_at, self.store.clock()):
+                    log.warning("a project's move is still unknown: %s", type(exc).__name__)
+                    continue
+                there = False  # asking to move it again finds it where it is
+            if not there:
+                self._drop(move)
             log.info("a project's move was %s", "finished" if there else "dropped")

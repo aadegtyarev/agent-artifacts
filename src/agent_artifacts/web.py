@@ -350,7 +350,8 @@ def create_app(
             raise PlaceError(
                 "project_not_movable", "Some files of this project are not in its Google Drive folder: they would stay."
             ) from None
-        allowed_projects.clear()  # other people can open its folder now
+        finally:
+            allowed_projects.clear()  # other people can open its folder now
         return moved
 
     def move_delegated(artifact_id: str, owner: str, credential_hash: str, changes: dict, agent: str) -> Moved | None:

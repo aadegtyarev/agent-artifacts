@@ -395,11 +395,18 @@ person asks: a move to `shared` lets more people open it.
   `shared_directly`: `true` when people can still open it, or a file in it, whom
   the own folder does not let in; `null` when Google did not say.
 - While a project moves, usually for a second or two, its files cannot be
-  uploaded, changed or deleted: `409 storage_conflict`. The same answer refuses a
-  move while something of the project is being saved or erased.
+  uploaded or changed and the project cannot be deleted: `409 storage_conflict`. A
+  file of it can be deleted and is erased when the project has arrived. The same
+  answer refuses a move while something of the project is being saved or erased.
+- In an own folder each project can be shared with other people. A file put into
+  another project is open to those who can open that project, also when both are
+  in the own folder: there, unlike in the shared folder, the service does not
+  compare who can open the two. The answer has `shared_directly` then too.
 - `503 storage_unavailable`: the answer of Google was lost. The service looks
   after five minutes where the project or the file is, and finishes the move or
-  drops it; until then it answers `409 storage_conflict`. Read `place` then.
+  drops it; until then it answers `409 storage_conflict`. Read `place` then. When
+  it cannot look for a day, or the item is no longer in Google Drive, it drops the
+  move; asking for a project's move again then finds the folder where it is.
 - `409 project_not_movable`: the project has files that are not in its folder in
   Google Drive. `409 not_in_drive`: the file is on the server's disk. `409
   move_unavailable`: the shared folder is in a Shared Drive, from where nothing can

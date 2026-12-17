@@ -7,6 +7,8 @@ from test_drive_web import upload
 from test_own_folder import home  # noqa: F401 (a fixture)
 from test_workspace_drive import DATA, ROOT, env, login  # noqa: F401 (env is a fixture)
 
+from agent_artifacts.drive_project_moves import DriveProjectMoves
+from agent_artifacts.drive_storage import DriveTransientError
 from agent_artifacts.own_folder import PlaceError
 
 
@@ -33,10 +35,10 @@ def drive_id(store, item):
     return store.get_drive(item)[1].file_id
 
 
-def later(store, client):
+def later(store, client, after=301):
     """The service looks again at moves whose outcome it has not seen."""
     real = store.clock
-    store.clock = lambda: time.time() + 301
+    store.clock = lambda: time.time() + after
     for job in client.app.state.settle_moves:
         job()
     store.clock = real
@@ -237,6 +239,78 @@ def test_a_lost_answer_is_settled_by_looking(moves, kind, made):
     assert place == ("own" if made else "shared")
     assert upload(client, key, "a.txt", b"second", file).status_code == 200
     assert put(client, key, kind, target, "own").json()["place"] == "own"
+
+
+@pytest.mark.parametrize("lost", ["erased", "trashed", "no access"])
+@pytest.mark.parametrize("kind", ["project", "file"])
+def test_an_unfinished_move_does_not_hold_anything_for_good(moves, kind, lost, monkeypatch):
+    client, store, folder, key, root = moves
+    item = project(client, key)
+    file = upload(client, key, "a.txt", DATA, **({"project": item} if kind == "project" else {})).json()["id"]
+    target = item if kind == "project" else file
+    moving = store.drive_layout.project_folder(item) if kind == "project" else drive_id(store, file)
+    folder.on_move = lambda: "made"
+    assert put(client, key, kind, target, "own").status_code == 503
+    folder.on_move = None
+    with monkeypatch.context() as patch:
+        if lost == "erased":
+            del folder.entries[moving]
+        elif lost == "trashed":
+            folder.entries[moving]["trashed"] = True
+        else:
+            patch.setattr("agent_artifacts.drive_project_moves.metadata", refuse)
+            patch.setattr("agent_artifacts.drive_moves.metadata", refuse)
+        later(store, client)
+        waits = lost == "no access" or (kind, lost) == ("file", "trashed")
+        deleted = store.trash.delete(kind, target, google_subject="author", erase_drive=True)
+        assert (deleted.status == "busy") is waits
+        if not waits:
+            return
+        later(store, client, after=86_500)
+    if kind == "project":  # asked again, it finds the folder where it is
+        assert put(client, key, kind, target, "own").json()["place"] == "own"
+    assert store.trash.delete(kind, target, google_subject="author", erase_drive=True).status != "busy"
+
+
+def refuse(*_):
+    raise DriveTransientError("no answer")
+
+
+def test_the_time_of_a_move_starts_when_it_is_sent(moves, monkeypatch):
+    client, store, folder, key, root = moves
+    item = project(client, key)
+    upload(client, key, "a.txt", DATA, project=item)
+    real, slow = store.clock, time.time() + 400  # all that came before the request took so long
+    job = client.app.state.settle_moves[0]
+    claim = DriveProjectMoves._claim
+
+    def late(self, move):
+        store.clock = lambda: slow
+        return claim(self, move)
+
+    def meanwhile():
+        job()
+        return "made"
+
+    monkeypatch.setattr(DriveProjectMoves, "_claim", late)
+    folder.on_move = meanwhile
+    assert put(client, key, "project", item, "own").status_code == 503
+    folder.on_move = None
+    assert upload(client, key, "b.txt", DATA, project=item).status_code == 409  # still open
+    store.clock = lambda: slow + 301
+    job()
+    store.clock = real
+    assert upload(client, key, "b.txt", DATA, project=item).json()["place"] == "own"
+
+
+def test_a_file_put_into_a_shared_project_of_the_own_folder_is_told_about(moves):
+    client, store, folder, key, root = moves
+    closed, shared = (project(client, key, title, "own") for title in ("Closed", "Shared"))
+    file = upload(client, key, "a.txt", DATA, project=closed).json()["id"]
+    upload(client, key, "b.txt", DATA, project=shared)
+    folder.direct[store.drive_layout.project_folder(shared)] = ["guest"]
+    moved = client.patch(f"/api/v1/artifacts/{file}", headers=key, json={"project": shared})
+    assert moved.status_code == 200 and moved.json()["shared_directly"] is True
 
 
 def test_the_same_request_again_finishes_a_moved_file(moves):

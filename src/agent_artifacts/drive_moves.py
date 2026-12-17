@@ -17,7 +17,7 @@ from .drive_layout import (
     require_own_root,
     require_settled,
 )
-from .drive_project_moves import SETTLE_AFTER, Moved
+from .drive_project_moves import SETTLE_AFTER, Moved, hopeless
 from .drive_rename import DriveRenames
 from .drive_reparent import MoveFolder, MovingObject, metadata, shared_directly, verify_reparent
 from .drive_storage import DriveError, DriveStorage
@@ -139,7 +139,7 @@ class DriveMoves:
 
     def _validate(self, db, move: Move, owner: str) -> tuple[Move, Artifact, tuple]:
         active = self._active(db, move.artifact_id)
-        if active is None or astuple(active)[:-2] != astuple(move)[:-2]:
+        if active is None or astuple(active)[:-3] != astuple(move)[:-3]:  # not when and what was sent
             raise DriveConflict("move ticket changed")
         a, blob, doc = self._source(db, move.artifact_id, owner, move.new_project, pending=True)
         place = self._placement(db, a, json.loads(move.request), self.store.clock())
@@ -263,7 +263,7 @@ class DriveMoves:
             moved = self._execute(drive, new, move, owner)
             if not new.personal:
                 return Moved(moved)
-            return Moved(moved, True, shared_directly(new, move.file_id))
+            return Moved(moved, True, shared_directly(new, move.file_id, *filter(None, [move.doc_id])))
         finally:
             # Even a rejected request may have modified one object. Delete
             # only a ticket no caller ever claimed for a remote call.
@@ -293,7 +293,10 @@ class DriveMoves:
                     else:
                         self._drop(move)
             except (DriveConflict, DriveError) as exc:
-                log.warning("a file's move is still unknown: %s", type(exc).__name__)
+                given_up = hopeless(exc, move.created_at, self.store.clock())
+                if given_up:
+                    self._drop(move)
+                log.warning("a file's move is %s: %s", "given up" if given_up else "still unknown", type(exc).__name__)
 
     @staticmethod
     def _parent(drive: DriveStorage, object_id: str) -> str | None:
@@ -302,7 +305,9 @@ class DriveMoves:
 
     def _drop(self, move: Move) -> None:
         with self.store._conn(write=True) as db:
-            db.execute("DELETE FROM drive_moves WHERE operation_id=?", (move.operation_id,))
+            db.execute(
+                "DELETE FROM drive_moves WHERE operation_id=? AND created_at=?", (move.operation_id, move.created_at)
+            )
 
     def _send_doc_again(self, move: Move) -> None:
         with self.store._conn(write=True) as db:
@@ -327,11 +332,11 @@ class DriveMoves:
                     if active.doc_sent if report else active.blob_sent:
                         raise DriveConflict("object move already dispatched")
                     sql = (
-                        "UPDATE drive_moves SET doc_sent=1 WHERE operation_id=?"
+                        "UPDATE drive_moves SET doc_sent=1,created_at=? WHERE operation_id=?"
                         if report
-                        else "UPDATE drive_moves SET blob_sent=1 WHERE operation_id=?"
+                        else "UPDATE drive_moves SET blob_sent=1,created_at=? WHERE operation_id=?"
                     )
-                    db.execute(sql, (move.operation_id,))
+                    db.execute(sql, (self.store.clock(), move.operation_id))
 
             verify_reparent(
                 obj, operation=move.operation_id, old=old, new=new, sent=sent, claim=claim, check_only=check_only
