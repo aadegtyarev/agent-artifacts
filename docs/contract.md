@@ -1489,6 +1489,10 @@ guessed; the only listing is the agent's own `GET /api/v1/artifacts`, plus
 those of the agents linked to the same account (see **Peer agents**).
 A project id is made the same way, and only those agents list it.
 
+**Addresses.** An address with a control character, encoded or not, is `404`
+before any other check, so no route can be reached by a spelling that the access
+checks do not know.
+
 **Agent keys.** Created by `agent-artifacts agent add <name>`, which prints the
 key once. Only its SHA-256 is stored. `agent remove <name>` revokes it and
 deletes that agent's artifacts and projects. An agent can replace its own key with
