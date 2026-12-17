@@ -110,6 +110,6 @@
     <div class="buttons"><button type="button" id="name-skip" class="btn">No name</button><button type="submit" class="btn pri">Done</button></div>
   </form>
 </div>{% endif %}
-{{ menu.dialogs(url, download, workspace_author) }}
+{{ menu.dialogs(url, download, workspace_author, access_url) }}
 <div id="toast" class="toast" role="status" aria-live="polite"><div class="toast-box"><span id="toast-text"></span><button type="button" id="toast-undo" class="btn" hidden>Undo</button><a id="toast-session-link" class="btn" rel="noopener" hidden></a></div></div>
 {% endblock %}

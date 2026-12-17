@@ -18,14 +18,23 @@ from .accounts import CLAIM_TTL, DEVICE_TTL, AccountFull, AgentNameUnavailable, 
 from .api import error
 from .config import Config
 from .credentials import browser_agent_name
+from .drive_storage import DriveError
 from .google_oidc import GoogleIdentity
+from .own_folder import OwnFolders, PlaceError, drive_link
 from .store import ID_RE, NAME_RE, Store, hash_key
 from .trash import project_delete_scope
 from .workspace_auth import WorkspaceAuth, same_origin
+from .workspace_drive import DriveGrantRequired
 
 DEVICE_COOKIE = "__Host-aa-account-device"
 _HEADERS = {"Cache-Control": "no-store", "Referrer-Policy": "same-origin"}
 _FORM_LIMIT = 1024
+_FOLDER_DONE = {
+    "created": "Folder created. Choose where new files go.",
+    "added": "Folder added. Choose where new files go.",
+    "shared": "Folder added. People you share it with in Google Drive can open what is saved there.",
+    "removed": "Your folder is no longer used here. It stays in Google Drive.",
+}
 
 
 @dataclass(frozen=True)
@@ -79,8 +88,15 @@ def _client_bucket(request: Request) -> str:
 
 
 class AccountPages:
-    def __init__(self, store: Store, config: Config, workspace: WorkspaceAuth | None = None) -> None:
+    def __init__(
+        self,
+        store: Store,
+        config: Config,
+        workspace: WorkspaceAuth | None = None,
+        own_folders: OwnFolders | None = None,
+    ) -> None:
         self.store, self.accounts = store, store.accounts
+        self.own_folders = own_folders if workspace is not None else None
         self.origin = config.public_url.rstrip("/")
         self.workspace = workspace
         self.google_enabled = workspace is not None
@@ -99,6 +115,8 @@ class AccountPages:
             Route("/account/undo", self.undo, methods=["POST"]),
             Route("/api/v1/me/account-claim", self.issue_claim, methods=["POST"]),
         ]
+        if self.own_folders is not None:
+            routes.append(Route("/account/places", self.places, methods=["POST"]))
         if not self.google_enabled:
             routes.extend(
                 [
@@ -301,6 +319,8 @@ class AccountPages:
         setup: str | None = None,
         name_value: str | None = None,
         name_note: str | None = None,
+        folder_link: str | None = None,
+        folder_note: str | None = None,
     ) -> Response:
         def collect():
             now = self.store.clock()
@@ -342,6 +362,7 @@ class AccountPages:
                 "has_recovery": has_recovery,
                 "deletions": deletions,
                 "suggested_name": self.accounts.suggested_agent_name(),
+                **self._places(principal, projects, [*standalone, *(a for p in projects for a in grouped[p.id])]),
             }
 
         context = await run_in_threadpool(collect)
@@ -364,6 +385,9 @@ class AccountPages:
             setup=setup,
             name_value=name_value,
             name_note=name_note,
+            folder_link=folder_link,
+            folder_note=folder_note,
+            folder_done=_FOLDER_DONE.get(request.query_params.get("folder", "")) if request.method == "GET" else None,
             signed_in=True,
             copy=True,
             origin=self.origin,
@@ -371,6 +395,63 @@ class AccountPages:
             account_setup=True,
             **context,
         )
+
+    def _places(self, principal: Principal, projects: list, files: list) -> dict:
+        """The two folders, and where the person sets access to each of these in their own one."""
+        if self.own_folders is None:
+            return {"places": None, "own_access": {}}
+        places, access = self.own_folders.places(principal.account_id), {}
+        if places.own is not None:
+            for kind, items in (("project", projects), ("file", files)):
+                for item, (root, object_id) in self.store.drive_layout.roots(kind, [i.id for i in items]).items():
+                    if root == places.own:
+                        access[item] = drive_link(kind, object_id)
+        return {
+            "places": places,
+            "own_access": access,
+            "shared_folder_url": self.own_folders.shared_url,
+            "own_folder_in_use": self.own_folders.in_use(principal.account_id),
+        }
+
+    async def places(self, request: Request) -> Response:
+        """Where new files go; add, change or stop using the person's own folder."""
+        if not self._same_origin(request):
+            return self._forbidden()
+        principal = await self.principal(request)
+        if not principal:
+            return _redirect("/")
+        assert self.own_folders is not None and principal.google is not None
+        values = await _form(request, {"default", "action", "link"}) or {}
+        account, subject = principal.account_id, principal.google.subject
+        action, link = values.get("action"), values.get("link", "")
+        as_json = request.headers.get("accept") == "application/json"
+        done = "/account#account-places"
+        try:
+            if "default" in values:
+                places = await run_in_threadpool(self.own_folders.set_default, account, values["default"])
+                if as_json:
+                    return JSONResponse({"default": places.default}, headers=_HEADERS)
+            elif action == "create":
+                await run_in_threadpool(self.own_folders.create, account, subject)
+                done = "/account?folder=created#account-places"
+            elif action == "use":
+                shared = await run_in_threadpool(self.own_folders.use, account, subject, link)
+                done = f"/account?folder={'shared' if shared else 'added'}#account-places"
+            elif action == "forget":
+                await run_in_threadpool(self.own_folders.forget, account)
+                done = "/account?folder=removed#account-places"
+            else:
+                raise PlaceError("bad_request", "Choose what to do with the folder.")
+        except PlaceError as exc:
+            if as_json:
+                return error(409, exc.code, str(exc))
+            return await self._render_account(request, principal, status=409, folder_link=link, folder_note=str(exc))
+        except DriveGrantRequired:
+            return _redirect("/auth/drive-access?return=/account")
+        except DriveError:
+            note = "Google Drive did not answer. Try again."
+            return await self._render_account(request, principal, status=503, folder_link=link, folder_note=note)
+        return _redirect(done)
 
     @staticmethod
     def _binding(request: Request, principal: Principal) -> dict[str, str | None]:

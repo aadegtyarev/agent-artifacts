@@ -75,7 +75,7 @@ from .drive_storage import (
     DriveUploadLimitError,
 )
 from .google_oidc import GoogleOIDC
-from .own_folder import OWN, SHARED, OwnFolders, PlaceError, Places
+from .own_folder import OWN, SHARED, OwnFolders, PlaceError, Places, drive_link
 from .review_report_routes import report_routes
 from .review_submissions import pending_closures, pending_notes
 from .storage import DiskStorage
@@ -218,11 +218,19 @@ def create_app(
             roots = store.drive_layout.roots(kind, [body["id"] for body in bodies])
             for body in bodies:
                 if body["id"] in roots:
-                    body["place"] = SHARED if roots[body["id"]] in (None, destination.folder_id) else OWN
+                    body["place"] = SHARED if roots[body["id"]][0] in (None, destination.folder_id) else OWN
         return bodies
 
     async def placed(kind: str, body: dict) -> dict:
         return (await run_in_threadpool(with_places, kind, [body]))[0]
+
+    def own_access(kind: str, item_id: str, subject: str) -> str | None:
+        """Where this person sets who may open a file or project of their own folder, empty
+        while nothing of it is in Drive; none for anything else."""
+        root, object_id = store.drive_layout.roots(kind, [item_id]).get(item_id, (None, None))
+        if own_folders is None or root is None or not own_folders.belongs(root, subject):
+            return None
+        return drive_link(kind, object_id)
 
     def root_for_new(agent: str, place: str | None) -> str | None:
         if own_folders is None:
@@ -910,6 +918,9 @@ def create_app(
                 project = None
         review_state = None
         identity = getattr(request.state, "workspace_identity", None)
+        access_url = None
+        if revision is not None and identity is not None:
+            access_url = await run_in_threadpool(own_access, "file", a.id, identity.subject)
         if version_id is not None and config.review_docs and identity is not None:
             review_state = await run_in_threadpool(
                 store.browser_review_state, a.id, identity.subject, read_only=config.drive_read_only
@@ -932,6 +943,7 @@ def create_app(
                 if revision is not None
                 else None
             ),
+            access_url=access_url,
             accounts=config.accounts,
         )
 
@@ -942,19 +954,21 @@ def create_app(
         if found is None:
             return pages.not_found()
         p, files = found
+        access_url = None
         if delegated is not None:
+            subject = request.state.workspace_identity.subject
             try:
-                await run_in_threadpool(
-                    authorize_drive_project, p.id, request.state.workspace_identity.subject, fresh=True
-                )
+                await run_in_threadpool(authorize_drive_project, p.id, subject, fresh=True)
             except DriveError as exc:
                 return drive_failure(request, exc, "project")
+            access_url = await run_in_threadpool(own_access, "project", p.id, subject)
         return pages.project_page(
             p,
             files,
             f"{config.public_url}/p/{p.id}",
             store.clock(),
             workspace_author=_workspace_author(request),
+            access_url=access_url,
             accounts=config.accounts,
         )
 
@@ -966,6 +980,10 @@ def create_app(
                 headers={"Cache-Control": "no-store"},
             )
         if delegated is not None and isinstance(exc, DriveAccessError):
+            item = request.path_params["id"]
+            root = store.drive_layout.root_of_project(item) if what == "project" else file_root(item)
+            if root is not None and destination is not None and root != destination.folder_id:
+                return pages.own_folder_refused(request.url.path)
             return pages.message(
                 403,
                 f"Google Drive could not open this {what} with your account. Ask your administrator to check access.",
@@ -1329,7 +1347,7 @@ def create_app(
                 if config.review_docs and delegated is not None
                 else []
             ),
-            *(_account_routes(store, config, main_auth) if config.accounts else []),
+            *(_account_routes(store, config, main_auth, own_folders) if config.accounts else []),
         ],
         middleware=middleware,
         exception_handlers={ApiError: on_api_error},
@@ -1613,8 +1631,10 @@ def _host(scope) -> str:  # noqa: ANN001
     return ""
 
 
-def _account_routes(store: Store, config: Config, workspace: WorkspaceAuth | None) -> list:
-    account = AccountPages(store, config, workspace)
+def _account_routes(
+    store: Store, config: Config, workspace: WorkspaceAuth | None, own_folders: OwnFolders | None
+) -> list:
+    account = AccountPages(store, config, workspace, own_folders)
     return [*account.routes(), *AgentOAuth(store, account, config.extension_ids).routes()]
 
 

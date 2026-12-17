@@ -118,6 +118,33 @@ again.
 Anyone with a link can open it, without logging in. Don't share anything
 secret this way: passwords, tokens, private data, internal addresses.
 
+## Where your files are saved
+
+This is for a service that keeps files in Google Drive and has you sign in with
+Google. Files go to the shared folder that your company set up: whoever can open
+that folder can open them. For files that are not for everybody you may add a
+folder of your own.
+
+1. In your account, under **Where files are saved**, open **Add my folder**.
+2. Press **Create a folder in my Drive**, or paste a link to a folder in My
+   Drive that belongs to you and press **Use**.
+3. Choose where new files go: **Shared**, **My folder** or **Ask me**. With
+   **Ask me** your agent asks you before it saves a new project or a file outside
+   a project, and can remember your answer.
+
+You can always say it for one file: "save this one in my folder". A project is in
+one of the two folders with all its files.
+
+**Who can open them.** Google Drive decides, as for the shared folder. At first
+only you can open what is in a folder the service created. To let somebody in,
+share the project's folder or the file with them in Google Drive: **Share…** in
+the account and in the menu of the page leads there. Somebody without access sees
+neither the file nor its title. The people who run the server can see the titles
+and comments: those are in its database.
+
+**Change my folder** works while no files of the service are in it. The folder
+and what you keep in it yourself stay in your Google Drive.
+
 ## Publish a screenshot from the browser
 
 A browser extension for Chrome and Firefox publishes a picture of the open tab

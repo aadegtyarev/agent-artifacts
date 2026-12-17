@@ -381,17 +381,24 @@ class DriveStorage:
     ) -> dict:
         data = self._metadata(file_id, control=control)
         caps, parents = data.get("capabilities"), data.get("parents")
+        # Its owner may share one file of an own folder and not the folder around it.
+        alone = self.personal and reader and not edit and parents is None
         if (
             data.get("id") != file_id
             or data.get("driveId") != drive_id
             or data.get("trashed") is not False
-            or not isinstance(parents, list)
-            or len(parents) != 1
-            or not isinstance(parents[0], str)
-            or not re.fullmatch(r"[A-Za-z0-9_-]{1,1024}", parents[0])
             or not isinstance(data.get("mimeType"), str)
             or data["mimeType"].startswith("application/vnd.google-apps.")
             or (edit and (not isinstance(caps, dict) or caps.get("canEdit") is not True))
+        ):
+            raise DriveAccessError("file is not an accessible blob in the configured folder")
+        if alone:
+            return data
+        if (
+            not isinstance(parents, list)
+            or len(parents) != 1
+            or not isinstance(parents[0], str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,1024}", parents[0])
         ):
             raise DriveAccessError("file is not an accessible blob in the configured folder")
         parent = parents[0]

@@ -164,6 +164,7 @@ def viewer_page(
     versions: tuple[DriveVersion, ...] = (),
     latest_version: str | None = None,
     drive_url: str | None = None,
+    access_url: str | None = None,
     accounts: bool = False,
 ) -> HTMLResponse:
     """The page at /a/{id}: a one-line header and the content below.
@@ -184,6 +185,7 @@ def viewer_page(
         workspace_marker=workspace_marker,
         separate=separate,
         drive_url=drive_url,
+        access_url=access_url,
         review_state=review_state,
         a=a,
         url=url,
@@ -260,6 +262,7 @@ def project_page(
     now: float,
     workspace_author: str | None = None,
     *,
+    access_url: str | None = None,
     accounts: bool = False,
 ) -> HTMLResponse:
     """The page at /p/{id}: the project's files in its order, a heading
@@ -275,6 +278,7 @@ def project_page(
         rows=file_rows(files, now),
         count=count,
         url=url,
+        access_url=access_url,
     )
     page.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     return page
@@ -383,6 +387,11 @@ def key_page(name: str, key: str, public_url: str, *, account_back: bool = False
 
 def message(status: int, text: str, *, csp: str = MESSAGE_CSP) -> HTMLResponse:
     return _page("message.html", csp, status, title=text)
+
+
+def own_folder_refused(path: str) -> HTMLResponse:
+    """For a link into somebody's own folder in Google Drive that this person may not open."""
+    return _page("own-folder-refused.html", JOIN_CSP, 403, title="You do not have access", path=path)
 
 
 def not_found() -> HTMLResponse:

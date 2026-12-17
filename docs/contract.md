@@ -357,6 +357,10 @@ Drive, as for the shared folder, and it asks Google each time.
   also takes an agent's record of the person's answer. Only the person adds,
   changes or removes the folder, in the account, the latter two while nothing of
   the service is in it.
+- Who may open something in an own folder is what its owner set in Google Drive,
+  for the folder, for a project's folder in it or for one file. Anybody else gets
+  `403` and a page that says whom to ask, without a title. The titles of a
+  project's other files are for people who can open the project's folder.
 - With `ask`, a new project or a new file outside a project is refused without a
   `place`, for the agent to ask the person first.
 - A person who stops using their folder keeps it in Google Drive, with the
