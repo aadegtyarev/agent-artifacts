@@ -90,9 +90,10 @@ The values are kept in the service's database and survive restarts. The
 environment variables in [deploy.md](deploy.md#settings) only give the values a
 new installation starts with.
 
-A new lifetime applies to new uploads and replaces. Files already stored keep
-their expiry, and files in a project have none: they stay until deleted, so
-the space limits, not the lifetime, bound them. None of these limits applies to
+A new lifetime applies to new uploads and replaces; files already stored keep
+theirs, and files in a project have none. When it ends, a file goes to the
+archive: its link still opens, read only, and it takes as much space as before.
+Nothing is deleted for its age, so only the space limits bound what is kept. None of these limits applies to
 files kept in Google Drive: they stay, and only the space of the Drive bounds
 them. The space in use that `stats` and `users` show leaves them out.
 

@@ -21,6 +21,15 @@
 - **Delete…** in the account now asks first and then deletes for good at once.
   The minute to undo is gone, and with it the error `409 deletion_pending`: to
   put something away and be able to bring it back, use the archive.
+- A file outside a project on the server's own disk is no longer deleted when its
+  lifetime (`AA_TTL_HOURS`) ends. It goes to the archive: the link keeps opening,
+  read only, and the file still takes space in the agent's quota and the total
+  limit. If you run a server and count on files going away, watch `stats`.
+- The command line has `archive`, `restore`, `project-archive`, `project-restore`,
+  `list --archived` and `projects --archived`. An agent asked to remove something
+  now puts it in the archive, and deletes only when asked to delete. Its watcher
+  says `archived` once when the file or project is put away. Update the skill
+  after the server.
 - With files in Google Drive, you can keep projects and files in a folder of your
   own My Drive instead of the shared folder. Add it in the account under **Where
   files are saved** and choose where new files go: shared, your folder, or ask

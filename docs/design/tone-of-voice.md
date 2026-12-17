@@ -109,7 +109,7 @@ image", "“Send”", "on the page".
 | Project page header | "3 files · kept until deleted" |
 | Extension series | "Series · 3 frames" in the popup; "3 frames · 1.3 MB · kept in this browser until published" under "Series" in its tab |
 | Project row's dot (title, `aria-label`) | "Needs you" (the file needs you) |
-| Viewer header | "12.3 KB · expires Nov 24, 2026 at 10:00 UTC+03:00" (device time zone); "12.3 KB · kept until deleted" for a file in Google Drive; "12.3 KB · in the archive since Dec 17" |
+| Viewer header | "12.3 KB · goes to the archive Nov 24, 2026 at 10:00 UTC+03:00" (device time zone); "12.3 KB · kept until deleted" for a file in Google Drive; "12.3 KB · in the archive since Dec 17" |
 | Archive bar | "In the archive: read only" / "Its project is in the archive: read only" |
 | Invite deadline | "This invite works once, until Nov 24, 2026 at 10:00 UTC+03:00." (device time zone) |
 | Full-screen tip | "Hold — comment mode" / "Double-tap — exit full screen" (a gesture, a dash, what it does) |
@@ -202,7 +202,7 @@ What happened, then what to do; a full stop after each sentence.
 | Series over the file limit | Over the 25.0 MB limit for one file: remove frames to publish. (the size line); The series is 26.1 MB, over the 25.0 MB limit for one file. Remove frames and try again. (the file once built); The series is over the server's limit for one file. Remove frames and try again. (413; for a screenshot only the first sentence) |
 | Undo over 100 frames | A series holds at most 100 frames: 1 frame not brought back. |
 | Series frame not taken | A series holds at most 100 frames. / Could not capture this page. Open a normal web page and try again. |
-| Expired link (page) | This link has expired or never existed. |
+| Deleted link (page) | This link was deleted or never existed. |
 | Used invite (page) | This invite was used, has expired or never existed. Ask for a new one. |
 | Name taken (page) | This name is already taken. Ask for a new invite. |
 

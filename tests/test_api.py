@@ -455,17 +455,6 @@ def test_limits_and_type_checks(env):
     assert (r.status_code, r.json()["error"]) == (507, "storage_full")
 
 
-def test_expired_artifacts_are_gone_and_purged(env):
-    client, store, keys = env
-    art = upload(client, keys["alice"], "a.txt", b"x").json()
-    with store._conn() as db:
-        db.execute("UPDATE artifacts SET expires_at = 0")
-    assert client.get(f"/a/{art['id']}").status_code == 404
-    assert client.get(f"/a/{art['id']}/download").status_code == 404
-    assert store.purge_expired() == 1
-    assert not (store._db.parent / "files" / art["id"]).exists()
-
-
 def test_removing_an_agent_deletes_its_files(env):
     client, store, keys = env
     art = upload(client, keys["alice"], "a.txt", b"x").json()
@@ -559,7 +548,7 @@ def test_crash_leftovers_are_purged(env):
     stray.mkdir()
     for path in (leftover, stray):
         os.utime(path, (0, 0))
-    store.purge_expired()
+    store.clean_up()
     assert not leftover.exists() and stray.is_dir()
 
 
@@ -832,7 +821,7 @@ def test_purge_skips_a_file_that_vanishes_meanwhile(env, monkeypatch):
     gone = store._db.parent / "files" / ".x.tmp"
     real_iterdir = Path.iterdir
     monkeypatch.setattr(Path, "iterdir", lambda self: [*real_iterdir(self), gone])
-    assert store.purge_expired() == 0
+    assert store.clean_up() == 0
 
 
 def test_admin_api(env):

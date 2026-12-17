@@ -106,6 +106,7 @@ from .workspace_drive import DriveGrantRequired, WorkspaceDrive
 PURGE_INTERVAL_SECONDS = 600
 _DRIVE_READ_BUDGET_SECONDS = 30.0
 _PROJECT_ACCESS_SECONDS = 60
+_ARCHIVE_INTERVAL_SECONDS = 1  # Archive.EARLY_SECONDS has room for it
 _ERASE_INTERVAL_SECONDS = 5
 _SETTLE_INTERVAL_SECONDS = 60
 
@@ -1019,13 +1020,17 @@ def create_app(
             return error(404, "not_found", "no such project")
         now, files = found
         review = await run_in_threadpool(project_reviews, request.path_params["id"], agent)
+        archived = await run_in_threadpool(store.archive.holds, "project", request.path_params["id"])
         return JSONResponse(
             {
                 "now": now,
+                # Nothing there can be taken or answered until it is back.
                 "files": [
-                    {"id": i, "title": t, "waiting": w, "accepted": a} | review.get(i, {}) for i, t, w, a in files
+                    {"id": i, "title": t, "waiting": 0 if archived else w, "accepted": a} | review.get(i, {})
+                    for i, t, w, a in files
                 ],
-            },
+            }
+            | ({"archived": True} if archived else {}),
             headers={"Cache-Control": "no-store"},
         )
 
@@ -1443,7 +1448,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: Starlette) -> AsyncIterator[None]:
-        tasks = [asyncio.create_task(_purge_forever(store))]
+        await _archive_expired(store)  # before the first request: their lifetime may have ended while it was down
+        tasks = [asyncio.create_task(_purge_forever(store)), asyncio.create_task(_archive_expired_forever(store))]
         if config.review_docs and delegated is not None and not config.drive_read_only:
             tasks.append(asyncio.create_task(_finish_reviews_forever(store)))
         if erasures is not None and not config.drive_read_only:
@@ -1935,11 +1941,24 @@ async def _settle_moves_forever(jobs: tuple[Callable[[], None], ...]) -> None:
                 logging.getLogger(__name__).warning("settling moves in Drive failed: %s", type(exc).__name__)
 
 
+async def _archive_expired(store: Store) -> None:
+    try:
+        await run_in_threadpool(store.archive.put_expired)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("archiving expired files failed: %s", type(exc).__name__)
+
+
+async def _archive_expired_forever(store: Store) -> None:
+    while True:
+        await asyncio.sleep(_ARCHIVE_INTERVAL_SECONDS)
+        await _archive_expired(store)
+
+
 async def _purge_forever(store: Store) -> None:
     while True:
         # One failed pass must not stop the cleanup for good.
         try:
-            await run_in_threadpool(store.purge_expired)
+            await run_in_threadpool(store.clean_up)
         except Exception as e:
             # Only the type: a path in the message would carry a link's id.
             logging.getLogger(__name__).warning("purge failed: %s", type(e).__name__)

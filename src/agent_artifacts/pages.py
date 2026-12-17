@@ -415,7 +415,7 @@ def drive_refused(path: str) -> HTMLResponse:
 
 
 def not_found() -> HTMLResponse:
-    return message(404, "This link has expired or never existed.")
+    return message(404, "This link was deleted or never existed.")
 
 
 # How much of a file a page reads at a time: pages go out in pieces, so a
