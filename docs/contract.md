@@ -16,7 +16,9 @@ skill and its `artifacts_cli.py` command.
 3. The agent uploads a screenshot, a Markdown note, a PDF or a zip of results.
    The person views the first three in the browser and downloads the zip.
 4. The person forwards the link to a colleague, who opens it without any login.
-5. Two days later the file is gone. The link shows "expired or not found".
+5. Two days later the file goes to the [archive](#archive) by itself: out of the
+   agent's list and read only. The link still opens, and the agent or the person
+   can bring the file back or delete it.
 6. The agent uploads a mockup. The person and colleagues click spots on it and
    leave comments there, then finish the review and send it to the agent.
    The agent takes the comments, reads the spot each one points at, fixes the
@@ -37,7 +39,6 @@ skill and its `artifacts_cli.py` command.
 - Accounts, logins or passwords for viewers. Knowing the link is the access.
 - Multi-file sites. An HTML artifact is one self-contained file.
 - Browsing the contents of an archive. Archives are download-only.
-- Keeping files outside a project beyond their lifetime, except in Google Drive.
 - Versions or a history of replaced files. A replace overwrites; an agent
   that wants to keep the old one uploads a new file instead.
 - Projects shared between accounts, nested sections, and
@@ -70,7 +71,7 @@ The values a running service applies now are in `limits` of
 
 | Setting | Default |
 | --- | --- |
-| Lifetime of an artifact | 48 h from the last upload or replace; none in a [project](#projects) or in Google Drive |
+| Lifetime of an artifact | 48 h from the last upload or replace, then the [archive](#archive); none in a [project](#projects) or in Google Drive |
 | Size of one file | 25 MB |
 | Size of a Markdown or text file (fixed) | 2 MB |
 | Size of one agent's live files | 500 MB, then its uploads get `507` `quota_exceeded`; an admin can set it per agent; files in Google Drive do not count |
@@ -309,8 +310,9 @@ File details, in the artifact JSON of every file, in a project or not:
 - `section` groups files inside a project. Moving a file to another project
   keeps its section unless a new one is given; taking it out of a project
   clears it.
-- An expired file is gone: it cannot be patched or replaced, and it never
-  joins a project. Membership itself never expires.
+- A file whose lifetime has ended is in the [archive](#archive): it has to come
+  back from there before it can be replaced or join a project. Membership itself
+  never expires.
 
 **Setting the details.** On upload, the multipart fields `title`, `project`
 and `section` set them; on replace, fields that are given change and the
@@ -446,6 +448,8 @@ there is no time limit. Only deletion ends it.
 - On the server's disk a file in the archive has no lifetime and counts towards
   the quota and the total limit. Brought back outside a project, it starts a new
   lifetime.
+- A file whose lifetime ends goes to the archive by itself, up to two seconds
+  early, so its link never stops. `archived_at` is then the end of its lifetime.
 - The age of the drafts on it stands still, so they wait for the return.
 - `409 storage_conflict`: Google Drive was asked to move it and the outcome is
   not known yet.
@@ -1619,15 +1623,15 @@ behind a TLS reverse proxy.
 ## Storage and cleanup
 
 Files under `<data>/files/<id>`, metadata, projects, comments and key hashes
-in `<data>/meta.sqlite`. A background task deletes expired artifacts every 10
-minutes, and expired ids already answer `404` before that. The same task
-deletes drafts not changed for 7 days (not those in the archive), and the rows of files that are
+in `<data>/meta.sqlite`. A background task looks every second for files whose
+lifetime has ended and puts them in the [archive](#archive). Another, every 10
+minutes, deletes drafts not changed for 7 days (not those in the archive), and the rows of files that are
 missing from `files/` (a database restored without them), with their
 comments; more than 5 missing at once is taken for a missing folder, and
 then none is removed and an error is logged. A file in a project has no expiry
-(`NULL` in the database, which every live-file query treats as live). Files
-in projects never expire, so over time the total limit, not the lifetime,
-decides how much is kept; an admin watches `stats` and raises the limits if
+(`NULL` in the database, which every live-file query treats as live). Nothing
+is deleted for its age, so over time the quotas and the total limit decide how
+much is kept; an admin watches `stats` and raises the limits if
 needed. Files in Google Drive have no expiry either, but the total limit and
 `stats` leave their size out.
 
@@ -1710,8 +1714,8 @@ teaches:
   the old one should stay, for example to compare variants;
 - for a job with several files, a project: one project per job, a title and
   a section for every file, and the project's `url` as the link to give;
-- that a file outside a project expires, unless it is kept in Google Drive,
-  and a project file stays until deleted;
+- that a file outside a project goes to the archive when its lifetime ends,
+  unless it is kept in Google Drive, and a project file stays until deleted;
 - HTML must be one self-contained file: inline CSS and JS, images as `data:`
   URIs, no CDN or web fonts, internal navigation by `#anchor`, no
   `localStorage`;
