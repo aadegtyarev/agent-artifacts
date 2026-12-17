@@ -762,7 +762,8 @@ def test_viewer_page_has_every_element_its_scripts_use(env):
         # The theme is applied in <head>, before the body is drawn.
         head = page.split("</head>", 1)[0]
         assert re.search(r'<script src="/static/theme\.js\?v=\w+"></script>', head)
-        assert re.search(r'role="menuitemcheckbox"[^>]*data-act="comment"', page)
+        assert re.search(r'role="menuitem" aria-expanded="false"[^>]*data-act="comments"', page)
+        assert 'data-act="comment"' not in page and "Add comment" not in page
         link = f"https://art.example.org/a/{art['id']}"
         assert f'id="share-link" type="text" readonly value="{link}"' in page
 
@@ -1126,10 +1127,10 @@ def test_the_frame_takes_the_pin_look_only_when_strictly_true():
     assert 'layer.style.setProperty("--dot", dotColour(m.dot))' in pins
 
 
-def test_a_tap_on_an_empty_spot_lets_go_only_outside_comment_mode():
+def test_a_tap_on_an_empty_spot_lets_go_only_when_it_places_nothing():
     # The frame reports a plain tap away from what the page acts on, never in
-    # pin mode; the viewer takes it only from its frame, outside pin mode,
-    # and lets go only when something is selected and comment mode is off.
+    # pin mode; the viewer takes it only from its frame, outside pin mode, and
+    # lets go only of an open comment, where a tap places nothing.
     static = Path(__file__).parent.parent / "src" / "agent_artifacts" / "static"
     pins = (static / "pins.js").read_text()
     assert "if (picking || !tapped || e.defaultPrevented" in pins
@@ -1149,7 +1150,7 @@ def test_a_tap_on_an_empty_spot_lets_go_only_outside_comment_mode():
     comments = (static / "comments.js").read_text()
     blank = comments[comments.index("function blank() {") :]
     blank = blank[: blank.index("\n  }\n")]
-    assert "if (S.mode || !S.sel || keeps()) return;" in blank and "toast" not in blank
+    assert "if (!panelOpen() || placing() || !S.sel || keeps()) return;" in blank and "toast" not in blank
     keeps = comments[comments.index("function keeps() {") :]
     assert "fields.reply.value.trim() ||" in keeps[: keeps.index("\n  }\n")]
 

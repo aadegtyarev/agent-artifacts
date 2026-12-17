@@ -42,10 +42,10 @@ def test_the_page_says_so_and_its_owner_restores_it_there(account, kind):  # noq
 def test_a_file_in_the_archive_takes_no_comments(account):  # noqa: F811
     browser, public, store, _ = account
     item = put(store, name="report.md").id
-    assert 'data-act="comment"' in public.get(f"/a/{item}").text
+    assert " data-archived" not in public.get(f"/a/{item}").text
     put_away(browser, "archive", "file", item)
     page = public.get(f"/a/{item}").text
-    assert 'data-act="comment"' not in page and " data-archived" in page and "comment mode" not in page
+    assert " data-archived" in page and 'data-act="comments"' in page
 
 
 def test_a_file_of_an_archived_project_returns_with_it(account):  # noqa: F811

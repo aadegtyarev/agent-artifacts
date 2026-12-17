@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Comments on a file are now open or closed, with no separate mode for adding
+  them. Closed, the file has no pins and works as its author made it; open, the
+  pins show and a tap on a spot writes a comment, so **Add comment** and **Stop
+  adding comments** are gone. A tap on the file closes the one comment that is
+  open. The Comments button, the menu and the floating button in full screen show
+  how many comments need you; the C key and, on a phone, a long press on the
+  floating button open and close comments. Closing them in full screen says how many
+  drafts are not sent yet.
 - With files in Google Drive, you stay signed in while you use the site: the
   session ends after 30 days without a visit, not 72 hours after sign-in. Once a
   day the service asks Google whether the account still has access, and signs the
