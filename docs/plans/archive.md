@@ -25,7 +25,7 @@ The mockup is approved; this page holds the rules and the order of work.
 
 1. The mark, the API and the refusal of every write. Done.
 2. The account: **Archive** and **Delete…** in the menus, the section with
-   **Restore**, deletion without the minute to undo.
+   **Restore**, deletion without the minute to undo. Done.
 3. The viewer and the project page: the line "In the archive: read only" with
    **Restore** for the owner, comments without a form.
 4. Files whose lifetime has ended, on servers without Google Drive.

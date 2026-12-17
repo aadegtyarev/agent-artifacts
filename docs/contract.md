@@ -865,15 +865,23 @@ project routes still work without signing in.
   device codes, and connects this browser without changing agent keys or files.
   An agent key or an expired device cannot restore the account. If there is
   no connected device or saved recovery code, there is no self-service recovery.
-- **Delete** hides a file or project from its existing links and agent API.
-  A project action carries the name and file set from the account view as a
-  fingerprint. If either changed, the action refreshes the account with a
-  notice and does not delete anything. The toast counts the files actually
-  hidden. **Undo** restores the same links and metadata within one minute.
-  It does not undo earlier separate file deletions inside that project. When the minute is over, the deletion is
-  for good; files in Google Drive are erased there as `DELETE` does. Retained bytes count towards quotas until
-  cleanup. A permanent agent-API project deletion returns `409 deletion_pending`
-  if it would remove a file that can still be restored.
+- **Archive** puts a file or a project in the [archive](#archive) at once, with
+  **Undo** in a message for ten seconds. The section **Archive · N** at the end of
+  the lists has what was put away, projects first, the newest first, each with
+  **Restore**. A file of an archived project has no **Restore** of its own.
+- **Delete…** asks once and deletes for good, at once, as the agent's `DELETE`
+  does: in Google Drive too, with nothing to undo. The question names the item
+  and, for a project, the number of its files, those in the archive included. The
+  answer carries a fingerprint of the name and the set of files it was asked
+  about; if they are different now, nothing is deleted and the question is asked
+  again (`409`). Without scripts the question is a page.
+- The forms are `POST /account/archive`, `/account/restore` and
+  `/account/delete` with `kind` (`file` or `project`) and `target`, same-origin;
+  `/account/delete` without `confirm` answers with the question. `404` for what
+  is not of this account, `409` with a page that says why when it is being saved
+  or moved, or when its project is in the archive.
+- Deletions that waited for their minute to undo when an older version was
+  updated are carried out by the cleanup.
 
 ### Connecting an agent from the browser (optional)
 

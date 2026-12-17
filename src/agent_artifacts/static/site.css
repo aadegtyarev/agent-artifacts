@@ -851,6 +851,12 @@ body.commenting .fan-item[data-act="comment"] .fan-sq { color: var(--on-color); 
 /* Only the enhanced view hides the original Share and Delete actions. */
 .account-menus .account-row > .account-row-actions { display: none; }
 .account-menus .account-work .account-row { flex-wrap: nowrap; }
+/* Without scripts a row shows its actions as buttons: they go under the name when it gets too little room. */
+:root:not([data-text-size]) .account-row:has(> .account-row-actions) > :is(h3, .pf) { flex-basis: 260px; }
+@media (max-width: 640px) {
+  :root:not([data-text-size]) .account-row:has(> .account-row-actions) > :is(h3, .pf) { flex-basis: 200px; }
+}
+:root:not([data-text-size]) .account-row-actions { flex-wrap: wrap; padding-block: 6px; }
 /* The round icon button of the sheet (‹ ›): muted, filled only when pressed,
    hovered or open, so a long list is not a column of grey squares. */
 .account-workspace .account-row-trigger { width: 32px; min-width: 32px; padding: 0; margin-inline-end: 3px;

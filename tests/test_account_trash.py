@@ -125,7 +125,7 @@ def put_away(browser, action, kind, item, follow=True):
 def section(page):
     """The text of the archive on the account page, None when there is none."""
     found = re.search(r'<details id="account-archive".*?</details>', page.text, re.S)
-    return found and re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", found[0]))
+    return found and re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", found[0]))
 
 
 def test_a_file_goes_to_the_archive_and_back(account):
@@ -156,7 +156,7 @@ def test_the_archive_lists_projects_first_and_the_newest_first(account):
     notes = put(store, name="notes.md")
     for kind, item in (("file", single), ("file", screen), ("project", old), ("file", notes)):
         assert put_away(browser, "archive", kind, item.id).status_code == 200
-        now[0] += 3 * 86400
+        now[0] += 10 * 3600
     text = section(browser.get("/account"))
     assert "Archive · 4" in text and "Old onboarding Archived" in text and "1 file" in text
     order = [text.index(t) for t in ("Old onboarding", "inside.md", "notes.md", "screen.md", "single.md")]

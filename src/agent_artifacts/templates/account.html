@@ -16,7 +16,7 @@
     <button type="submit" class="btn" aria-label="Delete {{ scope.title }}…" aria-haspopup="dialog">Delete…</button>
   </form>
 {% endmacro %}
-{% macro put_away(action, kind, id, title, class='') %}
+{% macro archiving(action, kind, id, title, class='') %}
   <form method="post" action="/account/{{ action }}"{% if class %} class="{{ class }}"{% endif %}>
     <input type="hidden" name="kind" value="{{ kind }}">
     <input type="hidden" name="target" value="{{ id }}">
@@ -35,11 +35,11 @@
     is in the menu on a phone), or inside, a file of an archived project, which
     returns with it. -#}
 {% macro row_actions(kind, item, origin, access, scope, drive, place=none, files=1, state='active') %}
-  {% if state == 'archived' %}{{ put_away('restore', kind, item.id, item.title, 'account-restore') }}{% endif %}
+  {% if state == 'archived' %}{{ archiving('restore', kind, item.id, item.title, 'account-restore') }}{% endif %}
   <button type="button" class="btn account-row-trigger" data-account-menu data-row-title="{{ item.title }}"
       aria-label="Actions for {{ item.title }}" aria-haspopup="dialog" aria-controls="account-row-menu" aria-expanded="false" hidden>{{ icon.dots() }}</button>
   <div class="account-row-actions">
-    {{ share('p' if kind == 'project' else 'a', item.id, item.title, origin, access.get(item.id)) }}{% if place %}{{ moving(kind, item.id, item.title, place, files) }}{% endif %}{% if state == 'active' %}{{ put_away('archive', kind, item.id, item.title) }}{% elif state == 'archived' %}{{ put_away('restore', kind, item.id, item.title, 'account-restore-menu') }}{% endif %}{{ deletion(kind, item.id, scope, drive) }}
+    {{ share('p' if kind == 'project' else 'a', item.id, item.title, origin, access.get(item.id)) }}{% if place %}{{ moving(kind, item.id, item.title, place, files) }}{% endif %}{% if state == 'active' %}{{ archiving('archive', kind, item.id, item.title) }}{% elif state == 'archived' %}{{ archiving('restore', kind, item.id, item.title, 'account-restore-menu') }}{% endif %}{{ deletion(kind, item.id, scope, drive) }}
   </div>
 {% endmacro %}
 {% macro file_row(row, origin, access, scope, drive, place=none, goes_to=none, state='active', meta=none) %}
