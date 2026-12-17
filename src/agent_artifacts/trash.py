@@ -1,6 +1,6 @@
 """Deletion for good, on the same SQLite transaction as ownership.
 
-Up to and including 0.13.1 the account's Delete could be undone for a minute. What was deleted
+Up to and including 0.13.2 the account's Delete could be undone for a minute. What was deleted
 that way right before the update still waits here: the views hide it, and
 cleanup finishes it when its time is over.
 """

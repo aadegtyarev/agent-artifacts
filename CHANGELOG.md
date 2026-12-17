@@ -2,10 +2,6 @@
 
 ## [Unreleased]
 
-- Security: with files in Google Drive, a signed-in person who had the link but
-  no access to the file could read and write its comments, and read a project's
-  counters, by adding an encoded line break to the address. Such addresses are
-  now not found. Versions 0.10.0 to 0.13.1 are affected.
 - With files in Google Drive, you stay signed in while you use the site: the
   session ends after 30 days without a visit, not 72 hours after sign-in. Once a
   day the service asks Google whether the account still has access, and signs the
@@ -46,6 +42,15 @@
   package by hand: the extension is in the Chrome Web Store. Set
   `AA_EXTENSION_URL` to `https://aadegtyarev.github.io/agent-artifacts/`, where
   people choose their browser.
+
+## [0.13.2] - 2026-12-17
+
+- Security: with files in Google Drive, a signed-in person who had the link but
+  no access to the file could read and write its comments by adding an encoded
+  line break to the address. Such addresses are now not found. Versions 0.10.0 to
+  0.13.1 are affected.
+- Nothing else changes in the service, the command line or the browser extension.
+  The database stays at version 27.
 
 ## [0.13.1] - 2026-12-16
 
