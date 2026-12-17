@@ -459,6 +459,13 @@ def _migrate_to_v29(db: sqlite3.Connection) -> None:
         db.execute(statement)
 
 
+def _migrate_to_v30(db: sqlite3.Connection) -> None:
+    from .own_folder import SCHEMA
+
+    for statement in _statements(SCHEMA):
+        db.execute(statement)
+
+
 # _MIGRATIONS[i] takes a database from version i (PRAGMA user_version) to
 # i + 1. Append only: each runs once, in one transaction with its version bump,
 # so a start cut short leaves a version the next start goes on from.
@@ -492,6 +499,7 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v27,
     _migrate_to_v28,
     _migrate_to_v29,
+    _migrate_to_v30,
 )
 
 
@@ -1705,16 +1713,16 @@ class Store:
 
     # Projects; their files go with them (ON DELETE CASCADE).
 
-    def add_project(self, owner: str, title: str) -> Project:
-        """Raises TooMany past MAX_PROJECTS."""
+    def add_project(self, owner: str, title: str, *, drive_root: str | None = None) -> Project:
+        """``drive_root``: a person's own folder, None for the shared one. Raises TooMany past MAX_PROJECTS."""
         project = Project(secrets.token_urlsafe(16), owner, title, self.clock(), 0, 0)
         with self._conn(write=True) as db:
             sql = "SELECT COUNT(*) FROM projects WHERE owner = ?"
             if db.execute(sql, (owner,)).fetchone()[0] >= MAX_PROJECTS:
                 raise TooMany(f"an agent has at most {MAX_PROJECTS} projects")
             db.execute(
-                "INSERT INTO projects (id, owner, title, created_at) VALUES (?, ?, ?, ?)",
-                (project.id, owner, title, project.created_at),
+                "INSERT INTO projects (id, owner, title, created_at, drive_root) VALUES (?, ?, ?, ?, ?)",
+                (project.id, owner, title, project.created_at, drive_root),
             )
         return project
 

@@ -140,6 +140,7 @@ def test_migration_keeps_folders_names_and_renames(tmp_path):
         DROP TABLE drive_folders;
         ALTER TABLE f RENAME TO drive_folders;
         ALTER TABLE projects DROP COLUMN drive_root;
+        DROP TABLE account_places;
         PRAGMA user_version = 28;
     """
     with closing(sqlite3.connect(tmp_path / "meta.sqlite")) as db:

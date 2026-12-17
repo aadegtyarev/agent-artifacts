@@ -88,7 +88,7 @@ owner's own key.
 
 | Call | Purpose | Answer |
 | --- | --- | --- |
-| `POST /api/v1/artifacts` | upload; multipart field `file`, optional fields `name`, `title`, `project` and `section`; optional `Idempotency-Key` header | `201` + artifact JSON, `409 idempotency_key_reused` or `idempotency_in_progress` |
+| `POST /api/v1/artifacts` | upload; multipart field `file`, optional fields `name`, `title`, `project`, `section` and `place`; optional `Idempotency-Key` header | `201` + artifact JSON, `409 idempotency_key_reused` or `idempotency_in_progress` |
 | `PUT /api/v1/artifacts/{id}` | replace the file, same fields; starts its lifetime again, if it has one; the type may change | `200` + artifact JSON |
 | `GET /api/v1/artifacts/{id}/content` | the exact current file with its original name and `X-Artifact-Revision` | `200` + original bytes |
 | `PUT /api/v1/artifacts/{id}/content` | replace with the same multipart fields and a quoted `If-Match` revision from the download | `200` + artifact JSON, `412 revision_conflict` if the revision changed |
@@ -96,6 +96,7 @@ owner's own key.
 | `DELETE /api/v1/artifacts/{id}` | delete now | `204` |
 | `GET /api/v1/artifacts` | the live artifacts of the calling agent and its peers, those in projects too | `200` + list |
 | `GET /api/v1/me` | the calling agent's name, space and role, and the limits its uploads are held to now | `200` + user JSON, see [Admin calls](#admin-calls), with `limits` |
+| `PATCH /api/v1/me` | `{"default_place": "shared", "own" or "ask"}`: where new files of the agent's account go, see [Places](#places) | `200` + user JSON with `limits` |
 | `POST /api/v1/me/key` | a new key for the calling agent; the old one stops working, the files stay | `200` + `{"name", "key"}` |
 | `GET /api/v1/account/agents` | account key only: the agents linked to its account, most recent upload first | `200` + `[{"name", "active"}]` |
 
@@ -137,10 +138,11 @@ original replace endpoint remains available to earlier CLI versions.
 
 `name` defaults to the uploaded file name. It is reduced to a safe base name
 (no directories, no control characters, at most 200 characters) and must keep
-an allowed extension. The form holds one file and at most four other fields,
+an allowed extension. The form holds one file and at most five other fields,
 each at most 4 KB; more answers `400 bad_request`. Fields other than `file`,
-`name`, `title`, `project` and `section` are read and ignored. `project` and
-`section` are described in [Projects](#projects).
+`name`, `title`, `project`, `section` and `place` are read and ignored.
+`project` and `section` are described in [Projects](#projects), `place` in
+[Places](#places).
 
 `title` is what pages show for the file. It is stored at upload, from the
 `title` field or else from `name`, and changes only when a `title` is given
@@ -247,7 +249,7 @@ their total size.
 
 | Call | Purpose | Answer |
 | --- | --- | --- |
-| `POST /api/v1/projects` | `{"title"}` | `201` + project JSON |
+| `POST /api/v1/projects` | `{"title"}`, optional `"place"` | `201` + project JSON |
 | `GET /api/v1/projects` | the projects of the calling agent and its peers | `200` + list of project JSON |
 | `GET /api/v1/projects/{id}` | one project with its files | `200` + project JSON with `"artifacts"`: a list of artifact JSON |
 | `PATCH /api/v1/projects/{id}` | `{"title"}` | `200` + project JSON |
@@ -335,6 +337,38 @@ trimming, so "Mockups" and "mockups" are two sections.
 | Projects per agent | 100 |
 | Files per project | 500 |
 | Sections per project | 50 |
+
+### Places
+
+With a Google account behind the agents and files in Google Drive, a person may
+have a folder of their own besides the shared one: a folder of their My Drive
+that the service made at their request, or that they chose. New files go to
+either. The service sets no access: who may open a file is decided in Google
+Drive, as for the shared folder, and it asks Google each time.
+
+- `place` is `shared` or `own`. The artifact JSON of a file in Google Drive and
+  the JSON of a project have it; elsewhere there is no such field.
+- A new file takes `place` in the form, a new project in the body. Without it
+  they go where the account's `default_place` says. A file of a project is
+  always in the project's place.
+- `GET /api/v1/me` adds `"places": {"default": "shared", "own_folder_url":
+  null}`; the URL is the person's own folder, `null` without one. The default is
+  `shared` until it is changed, in the account or with `PATCH /api/v1/me`, which
+  also takes an agent's record of the person's answer. Only the person adds,
+  changes or removes the folder, in the account, the latter two while nothing of
+  the service is in it.
+- With `ask`, a new file or project without a `place` is refused, for the agent
+  to ask the person first.
+
+| Case | Answer |
+| --- | --- |
+| `default_place` is `ask` and there is no `place` | `409 place_required` |
+| `own`, as a place or as the default, or `ask`, and no own folder | `409 no_own_folder` |
+| `place` contradicts the project of a new file | `409 place_mismatch` |
+| any other `place`, one for a replacement, or no files in Google Drive | `400 bad_request` |
+
+`place_required` and `no_own_folder` carry `account_url`, the account page where
+the person sets this.
 
 ### Admin calls
 

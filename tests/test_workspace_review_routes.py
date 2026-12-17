@@ -459,6 +459,7 @@ def test_upgrade_from_v12_keeps_existing_exact_project_version(tmp_path):
     )
     before = old.get_drive_version(old_artifact.id, old_artifact.version_id)
     with old._conn(write=True) as db:
+        db.execute("DROP TABLE account_places")
         db.execute("ALTER TABLE projects DROP COLUMN drive_root")
         db.execute("DROP TABLE drive_erasures")
         db.execute("DROP TABLE project_section_order")
@@ -487,7 +488,7 @@ def test_upgrade_from_v12_keeps_existing_exact_project_version(tmp_path):
     new = Store(tmp_path, max_total_bytes=1000)
     assert new.get_drive_version(old_artifact.id, old_artifact.version_id) == before
     with new._conn() as db:
-        assert db.execute("PRAGMA user_version").fetchone() == (29,)
+        assert db.execute("PRAGMA user_version").fetchone() == (30,)
         assert db.execute("SELECT count(*) FROM review_documents").fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM drive_destination").fetchone() == (0,)
 

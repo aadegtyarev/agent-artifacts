@@ -86,7 +86,11 @@ class LayoutDrive:
             self.folder_posts += 1
             assert parts[-1] == "files" and kw["params"]["supportsAllDrives"] == "true"
             meta = kw["json"]
-            assert meta["id"] not in self.entries and meta["parents"] in ([self.root], [self.own_root])
+            assert meta["id"] not in self.entries
+            if "parents" not in meta:  # Google puts it right into the person's My Drive
+                meta["parents"] = ["my-drive"]
+                self.own_root = meta["id"]
+            assert meta["parents"] in ([self.root], [self.own_root], ["my-drive"])
             assert meta["mimeType"] == FOLDER
             self.entries[meta["id"]] = meta
             if self.lose_folder_response:
@@ -130,6 +134,7 @@ class LayoutDrive:
                     "canTrash": True,
                     "canRename": True,
                 },
+                "ownedByMe": True,
                 **self.entries[file_id],
             }
         )

@@ -7,6 +7,7 @@ in each.
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from collections.abc import Callable
@@ -188,6 +189,18 @@ class DriveLayout:
                 (project_id,),
             ).fetchone()
         return row or (None, None, None)
+
+    def roots(self, kind: str, ids: list[str]) -> dict[str, str | None]:
+        """The root of each of these files or projects that is in Drive or will be; none for the shared folder's
+        projects and its oldest files."""
+        sql = (
+            "SELECT id, drive_root FROM projects WHERE id IN (SELECT value FROM json_each(?))"
+            if kind == "project"
+            else "SELECT r.artifact_id, f.root_id FROM drive_refs r LEFT JOIN drive_names n USING (artifact_id) "
+            "LEFT JOIN drive_folders f USING (folder_id) WHERE r.artifact_id IN (SELECT value FROM json_each(?))"
+        )
+        with self._conn() as db:
+            return dict(db.execute(sql, (json.dumps(ids),)).fetchall())
 
     def root_of_file(self, artifact_id: str) -> str | None:
         """The root a file in Drive is under; none for the shared folder's oldest files, kept right in it."""
