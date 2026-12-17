@@ -127,7 +127,7 @@ def test_a_project_file_never_expires_until_taken_out(env):
         assert client.get(f"/a/{art['id']}{path}").status_code == 200, path
     # The header names the project instead of an expiry.
     page = client.get(f"/a/{art['id']}").text
-    assert 'id="files-button"' in page and "expires" not in page
+    assert 'id="files-button"' in page and "goes to the archive" not in page
     assert store.agent_info("alice").files == 2
     # Taken out: a new lifetime of the current ttl from then. The clock stands
     # still, so a second boundary cannot fall between the move and the check.
@@ -552,7 +552,7 @@ def test_a_project_files_header_lists_the_project(env):
     # The second line: the project's title as the list's button, no expiry.
     assert 'aria-controls="files-drop"' in header and 'aria-expanded="false"' in header
     assert ">Landing &lt;b&gt;</span>" in header and "<b>" not in page and "<i>" not in page
-    assert "expires" not in header and "kept until deleted" not in header
+    assert "goes to the archive" not in header and "kept until deleted" not in header
     drop = page[page.index('id="files-drop"') : page.index('<div class="stage')]
     order = [
         drop.index(x)
@@ -581,7 +581,7 @@ def test_a_file_outside_a_project_has_no_list(env):
     page = client.get(f"/a/{art}").text
     assert "files-button" not in page and "files-drop" not in page
     assert 'data-act="files"' not in page and "project.js" not in page
-    assert "expires " in page
+    assert "goes to the archive <time" in page
 
 
 def _menu(page):

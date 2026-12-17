@@ -66,12 +66,31 @@ it.
 
 The service calculates a standalone file's `expires_at` from its last
 upload or replacement. Project files and files kept in Google Drive have none
-(`expires_at` is `null`).
+(`expires_at` is `null`). When it ends, the file goes to the archive by itself.
+
+## The archive, and deletion
+
+When a person asks to remove, hide or clean up something, put it in the archive:
+`archive <id>`, or `project-archive <pid>` for a project with its files. It leaves
+the lists and becomes read only; the link keeps opening for the same people, and
+versions and comments stay. Say what you put away, and that the links still work
+and it can be brought back. `restore <id>` and `project-restore <pid>` do that,
+when the person asks; a file returns to its project. `list --archived` and
+`projects --archived` show what is there.
+
+- Never put away or bring back what the person did not name or describe.
+- `archived` as an error: the file or its project is in the archive, so it takes
+  no version, comment or reply. Do not upload a copy instead: ask whether to
+  bring it back. `project_archived`: the same, and only the project as a whole can
+  be brought back.
+- The archive frees no space on a server without Google Drive.
+- "this service has no archive", or `bad_request` from `archive`: the service is
+  older. Say so, and do not delete instead.
 
 `delete` and `project-delete` are for good: the link, the comments and the
 versions go, and a file kept in Google Drive is erased there too, past Google's
-trash. Nobody can bring it back. Delete only what the person named in so many
-words; when the request could mean hiding or replacing a file, ask first.
+trash. Nobody can bring it back. Delete only what the person asked to delete in
+so many words; when the request could mean the archive, use the archive.
 
 ## The shared folder and the person's own
 

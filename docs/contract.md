@@ -1663,7 +1663,10 @@ alone (`none` clears). `move ID shared|own` and `project-move ID shared|own`
 shared|own|ask` records where the person wants new files. Projects get
 `project-new TITLE [--place shared|own]`, `projects`,
 `project ID`, `project-rename ID TITLE`, `project-section-order ID SECTION INTEGER|none`
-and `project-delete ID`. Comments
+and `project-delete ID`. `archive ID`, `restore ID`, `project-archive ID` and
+`project-restore ID` put a file or a project in the [archive](#archive) and bring
+it back; `list --archived` and `projects --archived` show what is there, and say
+so when the service is from before the archive. Comments
 get the commands `comments ID`, `comment ID TEXT [--anchor JSON]`, `take ID`,
 `reply ID N TEXT [--wrote|--asked]`,
 `resolve ID N`, `reopen ID N` and `delete-comment ID N`, and `drop-drafts ID`
@@ -1697,6 +1700,14 @@ agent tends to forget:
 on this computer covers the file or its project; a `wait` that reaches its
 `--timeout` says to start it again.
 
+When the watched file or project is put in the archive, the watch prints
+`{"event": "archived"}` once and goes on. Threads waiting there are not reported,
+since nothing can be taken or answered; after the return they are reported as
+new. A file of a watched project that is put away alone just leaves the project.
+The service says it with `"archived": true` in the answers of
+`GET /api/v1/artifacts/{id}/comments?watch=1` and
+`GET /api/v1/projects/{id}/summary`.
+
 The subscription ends on `gone` (404), Ctrl+C, an error, or `timeout` if
 an overall duration was given (default 0, no limit). An in-flight HTTP
 request may finish after this best-effort deadline. Network errors, 429,
@@ -1706,8 +1717,9 @@ and counts, and a default timeout of 6 hours. `list` shows each file's
 open comments. The skill
 teaches:
 
-- upload, replace and delete with `artifacts_cli.py`, and how to give the
-  person the link;
+- upload and replace with `artifacts_cli.py`, and how to give the person the link;
+- "remove", "clean up" or "hide" means the archive; deletion only when the person
+  asks for deletion in so many words, because nobody can bring the file back;
 - one link per piece of work: keep the id and replace the file at that id
   for every later revision, instead of uploading a new file for each edit;
   upload a new file (in a project, with the version in its title) only when

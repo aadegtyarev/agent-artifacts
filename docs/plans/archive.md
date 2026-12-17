@@ -29,4 +29,4 @@ The mockup is approved; this page holds the rules and the order of work.
 3. The viewer and the project page: the line "In the archive: read only" with
    **Restore** for the owner, comments without a form. Done.
 4. Files whose lifetime has ended, on servers without Google Drive. Done.
-5. The command line, the watcher and the skill.
+5. The command line, the watcher and the skill. Done.

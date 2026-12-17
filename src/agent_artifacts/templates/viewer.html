@@ -13,7 +13,7 @@
     {#- In a project: its title, which opens the list of its files below. #}
     <div class="meta pm"><button type="button" id="files-button" class="pmeta" aria-expanded="false" aria-controls="files-drop" title="{{ in_project.title }}"><span class="pt">{{ in_project.title }}</span>{{ icon.chevron() }}</button>{{ version_label }}</div>
     {%- else %}
-    <div class="meta deadline-meta">{{ size }} · {% if archived %}{{ archive.since(archived) }}{% elif expires %}expires <time datetime="{{ expires_iso }}" data-local-deadline>{{ expires }}</time>{% else %}kept until deleted{% endif %}{{ version_label }}</div>
+    <div class="meta deadline-meta">{{ size }} · {% if archived %}{{ archive.since(archived) }}{% elif expires %}goes to the archive <time datetime="{{ expires_iso }}" data-local-deadline>{{ expires }}</time>{% else %}kept until deleted{% endif %}{{ version_label }}</div>
     {%- endif %}
   </div>
   <div class="actions">
