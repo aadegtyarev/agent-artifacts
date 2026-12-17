@@ -254,11 +254,11 @@ docker compose exec app agent-artifacts agent remove ci-bot   # also deletes its
 | `AA_PORT` | `8090` | host port on `127.0.0.1` |
 
 Point `AA_EXTENSION_URL` at `https://aadegtyarev.github.io/agent-artifacts/`, the extension's page: its
-buttons lead to the packages for Chrome and Firefox. The latest release is not enough: this repository
-submits its Firefox versions to the catalogue of addons.mozilla.org, and their releases hold no `.xpi`.
-For a build of your own, point it at the latest release of your fork: `.github/workflows/extension.yml`
-builds the packages on a release tag and attaches them to the tag's release: the Chrome zip, the zip for
-the Chrome Web Store and the Firefox `.xpi`.
+buttons lead to the Chrome Web Store and to the package for Firefox. The latest release is not enough:
+this repository submits its Firefox versions to the catalogue of addons.mozilla.org, and their releases
+hold no `.xpi`. For a build of your own, point it at the latest release of your fork:
+`.github/workflows/extension.yml` builds the packages on a release tag and attaches them to the tag's
+release: the Chrome zip, the zip for the Chrome Web Store and the Firefox `.xpi`.
 
 A fork builds an extension of its own: addons.mozilla.org signs an add-on ID only for the account
 that first signed it, so the fork's build needs IDs of its own, and the server must accept them.
