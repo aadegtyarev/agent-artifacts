@@ -96,7 +96,7 @@ def test_a_deletion_waits_for_google_and_is_never_lost(space, monkeypatch):
     assert client.delete(f"/api/v1/projects/{project}", headers=key).status_code == 204
     for failure in (DriveTransientError("down"), DriveGrantRequired("revoked")):
 
-        def refuse(subject, failure=failure):
+        def refuse(subject, root=None, failure=failure):
             raise failure
 
         assert DriveErasures(store, refuse).run_due() == 0
@@ -273,13 +273,16 @@ def test_without_the_right_to_erase_the_file_goes_to_the_trash(space):
     assert erasures.run_due() == 1 and folder.erased == [] and folder.trashed == [file_id]
 
 
-def test_an_object_of_another_root_is_left_for_later(space):
-    client, store, folder, key, erasures, *_ = space
+def test_nothing_is_erased_when_a_persons_own_folder_is_gone(space):
+    client, store, folder, key, erasures, now, _ = space
     item = upload(client, key, "a.txt", DATA).json()["id"]
     client.delete(f"/api/v1/artifacts/{item}", headers=key)
     with store._conn(write=True) as db:
         db.execute("UPDATE drive_erasures SET root_id = 'another-root'")
-    assert erasures.run_due() == 0 and folder.erased == [] and len(queue(store)) == 1
+    for _ in range(6):  # one "not found" proves little
+        assert erasures.run_due() == 0 and len(queue(store)) == 1
+        now[0] += 90_000
+    assert erasures.run_due() == 1 and folder.erased == folder.trashed == queue(store) == []
 
 
 def test_failures_do_not_count_as_looking_for_an_unconfirmed_document(space):
@@ -290,7 +293,7 @@ def test_failures_do_not_count_as_looking_for_an_unconfirmed_document(space):
     home = folder.entries[drive_id(store, item)]["parents"]
     client.delete(f"/api/v1/artifacts/{item}", headers=key)
 
-    def refuse(subject):
+    def refuse(subject, root=None):
         raise DriveTransientError("down")
 
     for _ in range(4):
@@ -344,10 +347,10 @@ def test_an_unexpected_failure_for_one_person_does_not_stop_the_next(space):
         )
     real = erasures._open
 
-    def open_drive(subject):
+    def open_drive(subject, root=None):
         if subject == "aaa":
             raise RuntimeError("broken")
-        return real(subject)
+        return real(subject, root=root)
 
     assert DriveErasures(store, open_drive).run_due() == 1 and len(folder.erased) == 1
     assert queue(store) == [("file", "other", "aaa", 1)]

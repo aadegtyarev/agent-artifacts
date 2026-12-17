@@ -110,7 +110,23 @@ def env(tmp_path, monkeypatch):
                 )
             if self.who == "viewer":
                 assert method == "GET"
+                return self.seen_by_viewer(method, url, **kwargs)
             return folder.request(method, url, **kwargs)
+
+        def seen_by_viewer(self, method, url, **kwargs):
+            """Nothing of somebody's own folder, except the project folders shared with this person."""
+            parts = urlsplit(url).path.split("/")
+            entry = folder.entries.get(parts[parts.index("files") + 1], {})
+            chain = [entry.get("id"), *entry.get("parents", [])]
+            chain += folder.entries.get(chain[-1], {}).get("parents", [])
+            if folder.own_root in chain and not folder.shared & set(chain):
+                return Response(status=404)
+            found = folder.request(method, url, **kwargs)
+            if entry.get("parents") == [folder.own_root]:
+                data = dict(found.data)
+                del data["parents"]  # Google does not name a parent the person cannot open
+                return Response(data=data)
+            return found
 
     monkeypatch.setattr(GoogleOIDC, "_exchange", exchange)
     monkeypatch.setattr("agent_artifacts.workspace_drive.requests.post", refresh)

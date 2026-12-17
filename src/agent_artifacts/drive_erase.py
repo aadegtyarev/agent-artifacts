@@ -55,6 +55,7 @@ CREATE INDEX drive_erasures_due ON drive_erasures(next_at);
 _UPLOAD_SECONDS = 3600
 _LOOKUPS = 3  # for a report whose creation Drive never confirmed
 _BATCH = 100
+_GONE_TRIES = 6  # about an hour of Google saying that a person's own folder does not exist
 _ALARM = 10  # tries, about a day: from here on the log says error
 _ERASE_FIELDS = _FIELDS.replace("canRename)", "canRename,canDelete,canTrash)")
 
@@ -261,7 +262,13 @@ def erase(drive: DriveStorage, item: Erasure) -> bool:
     still holds something."""
     if drive.folder_id != item.root_id:
         raise DriveAccessError("the object belongs to another Drive root")
-    drive_id = drive.validate_folder(write=False)
+    try:
+        drive_id = drive.validate_folder(write=False)
+    except DriveAccessError as exc:
+        if drive.personal and exc.status == 404 and item.tries >= _GONE_TRIES:
+            log.warning("a deleted %s counts as erased: its owner's own folder is gone", item.kind)
+            return True
+        raise
     object_id = item.object_id
     if object_id is None:
         query = (
@@ -278,7 +285,7 @@ def erase(drive: DriveStorage, item: Erasure) -> bool:
             return True
         raise
     if not _ours(drive, item, data, drive_id):
-        log.info("a deleted %s stays in Drive: it is no longer where the service put it", item.kind)
+        log.warning("a deleted %s stays in Drive: it is no longer where the service put it", item.kind)
         return True
     if item.kind == "folder" and _has_children(drive, object_id, drive_id):
         log.info("the folder of a deleted project stays in Drive: it is not empty")
@@ -297,7 +304,7 @@ def erase(drive: DriveStorage, item: Erasure) -> bool:
 
 
 class DriveErasures:
-    def __init__(self, store, open_drive: Callable[[str], AbstractContextManager[DriveStorage]]) -> None:  # noqa: ANN001
+    def __init__(self, store, open_drive: Callable[..., AbstractContextManager[DriveStorage]]) -> None:  # noqa: ANN001
         self._store, self._open = store, open_drive
 
     def run_due(self) -> int:
@@ -309,21 +316,22 @@ class DriveErasures:
                 Erasure(*row)
                 for row in db.execute(
                     "SELECT sequence, kind, object_id, marker, folder_id, root_id, subject, tries, lookups "
-                    "FROM drive_erasures WHERE next_at <= ? ORDER BY subject, kind = 'folder', sequence LIMIT ?",
+                    "FROM drive_erasures WHERE next_at <= ? "
+                    "ORDER BY subject, root_id, kind = 'folder', sequence LIMIT ?",
                     (now, _BATCH),
                 )
             ]
         done = 0
-        for subject, items in groupby(rows, key=lambda row: row.subject):
+        for (subject, root), items in groupby(rows, key=lambda row: (row.subject, row.root_id)):
             items = list(items)
             try:
-                with self._open(subject) as drive:
+                with self._open(subject, root=root) as drive:
                     while items:
                         done += self._one(drive, items[0])
                         items.pop(0)
             except Exception as exc:
-                # No grant or no Google: the same for the rest of this person's
-                # objects, and no reason to keep the next person's waiting.
+                # No grant or no Google: the same for the rest of these objects,
+                # and no reason to keep the next person's waiting.
                 log.warning("erasing in Drive failed: %s", type(exc).__name__)
                 for item in items:
                     self._postpone(item)

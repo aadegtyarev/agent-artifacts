@@ -237,6 +237,8 @@ class DriveRenames:
                 raise DriveConflict("Drive revision changed during rename")
             return data
 
+        if self.store.drive_layout.root_of_file(operation.artifact_id) != drive.folder_id:
+            raise DriveConflict("the file has moved to another Drive folder")
         with self.store._conn() as db:
             active = self._check(db, operation, owner)
 

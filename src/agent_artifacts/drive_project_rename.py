@@ -107,10 +107,13 @@ class DriveProjectRenames:
                 return (
                     key == _key(UNFILED_NAME)
                     or db.execute(
-                        "SELECT 1 FROM drive_folders WHERE name_key=? AND folder_id!=?", (key, folder_id)
+                        "SELECT 1 FROM drive_folders WHERE root_id=? AND name_key=? AND folder_id!=?",
+                        (root_id, key, folder_id),
                     ).fetchone()
                     is not None
-                    or db.execute("SELECT 1 FROM drive_project_renames WHERE new_name_key=?", (key,)).fetchone()
+                    or db.execute(
+                        "SELECT 1 FROM drive_project_renames WHERE root_id=? AND new_name_key=?", (root_id, key)
+                    ).fetchone()
                     is not None
                 )
 

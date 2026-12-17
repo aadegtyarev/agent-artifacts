@@ -26,6 +26,7 @@ from .credentials import NAME_RE as NAME_RE
 from .credentials import hash_key as hash_key
 from .credentials import new_key as _new_key
 from .drive_erase import EraseBlocked, forget_files, forget_project
+from .drive_layout import ROOTS_SCHEMA as DRIVE_ROOTS_SCHEMA
 from .drive_layout import SCHEMA as DRIVE_LAYOUT_SCHEMA
 from .drive_layout import DriveLayout, display_name, project_scope
 from .drive_storage import DriveError, DriveRevision, DriveStorage
@@ -451,6 +452,13 @@ def _migrate_to_v28(db: sqlite3.Connection) -> None:
         db.execute(statement)
 
 
+def _migrate_to_v29(db: sqlite3.Connection) -> None:
+    """More than one root in Drive. Foreign keys are off while migrating, so the
+    files' names keep pointing at the folders by ID."""
+    for statement in _statements(DRIVE_ROOTS_SCHEMA):
+        db.execute(statement)
+
+
 # _MIGRATIONS[i] takes a database from version i (PRAGMA user_version) to
 # i + 1. Append only: each runs once, in one transaction with its version bump,
 # so a start cut short leaves a version the next start goes on from.
@@ -483,6 +491,7 @@ _MIGRATIONS: tuple[Callable[[sqlite3.Connection], None], ...] = (
     _migrate_to_v26,
     _migrate_to_v27,
     _migrate_to_v28,
+    _migrate_to_v29,
 )
 
 
@@ -1378,8 +1387,18 @@ class Store:
             )
             if placed is None:
                 raise _DrivePreflightMissing
+            if expected is None and placed[0] is not None and drive.project_layout:
+                [root] = db.execute("SELECT drive_root FROM projects WHERE id = ?", (placed[0],)).fetchone()
+                if root != (drive.folder_id if drive.personal else None):
+                    raise DriveConflict("the project has moved to another Drive folder")
             if old_artifact is not None:
-                managed = db.execute("SELECT preferred FROM drive_names WHERE artifact_id = ?", (new_id,)).fetchone()
+                managed = db.execute(
+                    "SELECT n.preferred, f.root_id FROM drive_names n "
+                    "JOIN drive_folders f ON f.folder_id = n.folder_id WHERE n.artifact_id = ?",
+                    (new_id,),
+                ).fetchone()
+                if managed and managed[1] != drive.folder_id:
+                    raise DriveConflict("the file has moved to another Drive folder")
                 if managed and (
                     placed[0] != old_artifact.project or display_name(title or old_artifact.title, name) != managed[0]
                 ):

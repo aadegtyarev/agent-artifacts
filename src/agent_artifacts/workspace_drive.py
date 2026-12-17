@@ -91,7 +91,11 @@ class WorkspaceDrive:
         return True
 
     @contextmanager
-    def open(self, subject: str | None, *, control: DriveReadControl | None = None) -> Iterator[DriveStorage]:
+    def open(
+        self, subject: str | None, *, root: str | None = None, control: DriveReadControl | None = None
+    ) -> Iterator[DriveStorage]:
+        """Drive with this person's own grant, for what is under ``root``: the shared
+        folder by default, or the recorded folder of some person."""
         if self._check_destination is not None:
             self._check_destination()
         if subject is None:
@@ -108,7 +112,13 @@ class WorkspaceDrive:
             control.check()
         # The bearer is held for this operation only. This session never retries a
         # write after expiry, refreshes itself, or follows a redirect.
+        personal = root is not None and root != self._folder_id
         with DriveAuthorizedSession(Credentials(access)) as session:
             yield DriveStorage(
-                session, self._folder_id, folder_kind=self._folder_kind, max_bytes=self._max_bytes, project_layout=True
+                session,
+                root if personal else self._folder_id,
+                folder_kind="my-drive" if personal else self._folder_kind,
+                max_bytes=self._max_bytes,
+                project_layout=True,
+                personal=personal,
             )

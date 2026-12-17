@@ -149,6 +149,7 @@ class DriveStorage:
         timeout: float = 30,
         project_layout: bool = False,
         folder_kind: str = "shared-drive",
+        personal: bool = False,
     ) -> None:
         self._session = session
         self._folder_id = _reference(folder_id)
@@ -156,6 +157,9 @@ class DriveStorage:
         if folder_kind not in ("my-drive", "shared-drive"):
             raise ValueError("Drive folder_kind must be my-drive or shared-drive")
         self._folder_kind = folder_kind
+        if personal and (folder_kind != "my-drive" or not project_layout):
+            raise ValueError("a person's own folder is on My Drive and has project folders")
+        self.personal = personal
         if max_bytes <= 0 or timeout <= 0:
             raise ValueError("max_bytes and timeout must be positive")
         self._max_bytes = max_bytes
@@ -297,18 +301,33 @@ class DriveStorage:
         self._drive_id = drive_id
         return drive_id
 
+    def _root_for_reader(self, control: DriveReadControl | None) -> str | None:
+        """The owner of an own folder may let people into one project and not into the
+        folder itself. What they open is checked by its ID and the service's mark."""
+        return None if self.personal else self.validate_folder(write=False, control=control)
+
     def _validate_child(
-        self, data: dict, folder_id: str, drive_id: str | None, *, scope: str | None = None, write: bool = False
+        self,
+        data: dict,
+        folder_id: str,
+        drive_id: str | None,
+        *,
+        scope: str | None = None,
+        write: bool = False,
+        reader: bool = False,
     ) -> None:
+        """``reader``: only for showing it to a person, whoever they are; never before a write."""
         props, caps = data.get("appProperties"), data.get("capabilities")
         marker = props.get(_FOLDER_MARKER) if isinstance(props, dict) else None
+        # Google does not name a parent that this person cannot open.
+        hidden_root = self.personal and reader and not write and data.get("parents") is None
         if (
             not self.project_layout
             or data.get("id") != folder_id
             or data.get("driveId") != drive_id
             or data.get("mimeType") != _FOLDER
             or data.get("trashed") is not False
-            or data.get("parents") != [self._folder_id]
+            or (data.get("parents") != [self._folder_id] and not hidden_root)
             or not isinstance(marker, str)
             or not _FOLDER_SCOPE.fullmatch(marker)
             or (scope is not None and marker != scope)
@@ -318,9 +337,9 @@ class DriveStorage:
 
     def check_folder_access(self, folder_id: str, scope: str, *, control: DriveReadControl | None = None) -> None:
         """Check before serving names of the files in a managed folder."""
-        drive_id = self.validate_folder(write=False, control=control)
+        drive_id = self._root_for_reader(control)
         data = self._metadata(folder_id, control=control)
-        self._validate_child(data, folder_id, drive_id, scope=scope)
+        self._validate_child(data, folder_id, drive_id, scope=scope, reader=True)
         capabilities = data.get("capabilities")
         if not isinstance(capabilities, dict) or capabilities.get("canListChildren") is not True:
             raise DriveAccessError("this user cannot list the Drive folder")
@@ -358,6 +377,7 @@ class DriveStorage:
         edit: bool,
         control: DriveReadControl | None = None,
         expected_parent: tuple[str, str] | None = None,
+        reader: bool = False,
     ) -> dict:
         data = self._metadata(file_id, control=control)
         caps, parents = data.get("capabilities"), data.get("parents")
@@ -385,6 +405,7 @@ class DriveStorage:
                 parent,
                 drive_id,
                 scope=expected_parent[1] if expected_parent is not None else None,
+                reader=reader,
             )
         return data
 
@@ -543,8 +564,8 @@ class DriveStorage:
 
     def check_read_access(self, file_id: str, *, control: DriveReadControl | None = None) -> None:
         """Check before serving review metadata derived from Drive-backed bytes."""
-        drive_id = self.validate_folder(write=False, control=control)
-        data = self._validate_file(file_id, drive_id, edit=False, control=control)
+        drive_id = self._root_for_reader(control)
+        data = self._validate_file(file_id, drive_id, edit=False, control=control, reader=True)
         capabilities = data.get("capabilities")
         if not isinstance(capabilities, dict) or capabilities.get("canDownload") is not True:
             raise DriveAccessError("this user cannot download the Drive file")
@@ -614,8 +635,8 @@ class DriveStorage:
     def open_revision(
         self, revision: DriveRevision, *, control: DriveReadControl | None = None
     ) -> Iterator[Iterator[bytes]]:
-        drive_id = self.validate_folder(write=False, control=control)
-        self._validate_file(revision.file_id, drive_id, edit=False, control=control)
+        drive_id = self._root_for_reader(control)
+        self._validate_file(revision.file_id, drive_id, edit=False, control=control, reader=True)
         response = self._request(
             "GET",
             _revision_url(revision),

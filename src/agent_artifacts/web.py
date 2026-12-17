@@ -229,9 +229,22 @@ def create_app(
             account_url=config.public_url + "/account",
         )
 
+    def file_root(artifact_id: str) -> str | None:
+        return store.drive_layout.root_of_file(artifact_id)
+
     def put_delegated(source, *, owner: str, credential_hash: str, agent: str, **fields):
         assert delegated is not None and destination is not None
-        with delegated.open(linked_subject(agent, credential_hash)) as storage:
+        subject = linked_subject(agent, credential_hash)
+        if fields.get("artifact_id") is not None:
+            root = file_root(fields["artifact_id"])
+        else:
+            project = fields.get("project")
+            root = store.drive_layout.root_of_project(project) if project is not None else None
+        if root is not None and not destination_store.check(destination):
+            with delegated.open(subject) as shared:
+                shared.validate_folder()
+            destination_store.pin(destination)
+        with delegated.open(subject, root=root) as storage:
             if not destination_store.check(destination):
                 storage.validate_folder()
                 destination_store.pin(destination)
@@ -246,7 +259,7 @@ def create_app(
         artifact_id: str, owner: str, credential_hash: str, changes: dict, agent: str
     ) -> Artifact | None:
         assert delegated is not None
-        with delegated.open(linked_subject(agent, credential_hash)) as storage:
+        with delegated.open(linked_subject(agent, credential_hash), root=file_root(artifact_id)) as storage:
             return moves.move(storage, artifact_id, owner, changes)
 
     def rename_delegated(artifact_id: str, owner: str, credential_hash: str, title: str, agent: str) -> Artifact | None:
@@ -256,7 +269,7 @@ def create_app(
         if not isinstance(operation, Rename):
             return operation
         try:
-            with delegated.open(subject) as drive_storage:
+            with delegated.open(subject, root=file_root(artifact_id)) as drive_storage:
                 return renames.execute(drive_storage, operation, owner)
         except (DriveConflict, DriveError):
             renames.discard_unsent(operation)
@@ -272,7 +285,7 @@ def create_app(
         try:
             if config.drive_read_only:
                 raise ApiError(503, "drive_read_only", "Google Drive writes are paused.")
-            with delegated.open(linked_subject(agent, credential_hash)) as storage:
+            with delegated.open(linked_subject(agent, credential_hash), root=operation.root_id) as storage:
                 return project_renames.execute(storage, operation, owner)
         except (ApiError, DriveConflict, DriveError):
             project_renames.discard_unsent(operation)
@@ -607,13 +620,14 @@ def create_app(
             else:
                 key = request.headers["authorization"].partition(" ")[2].strip()
                 subject = await run_in_threadpool(linked_subject, agent, hash_key(key))
+                root = await run_in_threadpool(file_root, artifact.id)
                 temp = await _materialize_async(
                     request,
                     None,
                     content,
                     artifact.size,
                     config.max_file_bytes,
-                    opener=lambda control: delegated.open(subject, control=control),
+                    opener=lambda control: delegated.open(subject, root=root, control=control),
                 )
         except _ClientDisconnected:
             return _DisconnectedResponse()
@@ -891,13 +905,14 @@ def create_app(
             if delegated is not None:
                 identity = getattr(request.state, "workspace_identity", None)
                 subject = identity.subject if identity is not None else None
+                root = await run_in_threadpool(file_root, a.id)
                 return await _materialize_async(
                     request,
                     None,
                     revision,
                     a.size,
                     config.max_file_bytes,
-                    opener=lambda control: delegated.open(subject, control=control),
+                    opener=lambda control: delegated.open(subject, root=root, control=control),
                 )
             if drive is None:
                 raise DriveError("Drive transport unavailable")
@@ -1014,7 +1029,8 @@ def create_app(
         def dates() -> dict:
             file_id = revision.file_id
             control = DriveReadControl(time.monotonic() + _DRIVE_READ_BUDGET_SECONDS)
-            with delegated.open(request.state.workspace_identity.subject, control=control) as storage:
+            subject = request.state.workspace_identity.subject
+            with delegated.open(subject, root=file_root(a.id), control=control) as storage:
                 storage.check_read_access(file_id, control=control)
                 versions, _ = read_version_index(store, a.id, authorized_file_id=file_id)
                 if any(version.saved_at is None for version in versions):
@@ -1042,7 +1058,7 @@ def create_app(
         def check_revision() -> None:
             subject = request.state.workspace_identity.subject
             control = DriveReadControl(time.monotonic() + _DRIVE_READ_BUDGET_SECONDS)
-            with delegated.open(subject, control=control) as storage:
+            with delegated.open(subject, root=file_root(a.id), control=control) as storage:
                 storage.check_revision_access(revision, control=control)
 
         try:
@@ -1139,7 +1155,7 @@ def create_app(
         if snapshot is None or snapshot[1] is None:
             return  # missing and disk-backed items retain the existing review rules
         control = DriveReadControl(time.monotonic() + _DRIVE_READ_BUDGET_SECONDS)
-        with delegated.open(subject, control=control) as storage:
+        with delegated.open(subject, root=file_root(artifact_id), control=control) as storage:
             storage.check_read_access(snapshot[1].file_id, control=control)
 
     allowed_projects: dict[tuple[str, str], float] = {}
@@ -1148,15 +1164,17 @@ def create_app(
         """Whether this person can open the project's folder. Google's yes holds for a minute, unless
         ``fresh``: the page's counters ask every eight seconds."""
         assert delegated is not None
-        folder = store.drive_layout.project_folder(project_id)
+        folder, root, owner = store.drive_layout.project_access(project_id)
         if folder is None:
+            if owner is not None and owner != subject:
+                raise DriveAccessError("a project of an own folder is its owner's until Google can be asked")
             return  # nothing of it is in Drive
         key, now = (subject, folder), time.monotonic()
         if not fresh and allowed_projects.get(key, 0) > now:
             return
         allowed_projects.pop(key, None)
         control = DriveReadControl(now + _DRIVE_READ_BUDGET_SECONDS)
-        with delegated.open(subject, control=control) as storage:
+        with delegated.open(subject, root=root, control=control) as storage:
             storage.check_folder_access(folder, project_scope(project_id), control=control)
         if len(allowed_projects) >= 10_000:
             allowed_projects.clear()
