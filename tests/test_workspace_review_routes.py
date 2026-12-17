@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import pytest
 import requests
 from starlette.testclient import TestClient
+from test_archive import without_archive
 from test_drive_layout import LayoutDrive
 from test_drive_web import upload
 from test_report_compaction_dispatch import AtomicDocs
@@ -459,6 +460,7 @@ def test_upgrade_from_v12_keeps_existing_exact_project_version(tmp_path):
     )
     before = old.get_drive_version(old_artifact.id, old_artifact.version_id)
     with old._conn(write=True) as db:
+        without_archive(db)
         db.execute("DROP TABLE account_places")
         db.execute("ALTER TABLE projects DROP COLUMN drive_root")
         db.execute("DROP TABLE drive_project_moves")

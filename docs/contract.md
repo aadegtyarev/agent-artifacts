@@ -218,7 +218,8 @@ Errors are `{"error": "<code>", "message": "<text>"}` with codes
 `bad_request`, `unauthorized`, `not_found`, `too_large`, `unsupported_type`,
 `type_mismatch`, `quota_exceeded`, `storage_full`, `too_many` (a limit of
 [Projects](#projects)), `too_many_comments`, `too_many_drafts`,
-`too_many_replies`, `archived` (read only, see [Archive](#archive)), and
+`too_many_replies`, `archived` and
+`project_archived` (see [Archive](#archive)), and
 `forbidden` for admin calls. `quota_exceeded` also
 carries `used_bytes` and `quota_bytes`, and `agent` when the full space is a
 [peer's](#accounts-and-devices-optional) (its file, or an upload into its
