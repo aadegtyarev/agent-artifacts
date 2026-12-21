@@ -754,6 +754,12 @@ def _anchor(v: object, pin: str | None) -> str | None:
             or box[2] == 0
         ):
             raise ApiError(400, "bad_request", f"anchor.box must be [left, top, side], whole numbers up to {MAX_BOX}")
+        # Where the spot is in the picture: with them, and inside it.
+        if "spot" not in anchor or "pic" not in anchor:
+            raise ApiError(400, "bad_request", "anchor.box comes with anchor.spot and anchor.pic")
+        w, h = (int(n) for n in anchor["pic"].split(":")[0].split("x"))
+        if box[0] + box[2] > w or box[1] + box[2] > h:
+            raise ApiError(400, "bad_request", "anchor.box must be inside the picture of anchor.pic")
         anchor["box"] = box
     return json.dumps(anchor)
 

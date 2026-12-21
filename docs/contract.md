@@ -1345,8 +1345,10 @@ the file was replaced while it was open.
   have none, and their square is worked out as above); and `pic` the picture's
   print, `W×H:` its size in its own pixels and 16 hex digits of its pixels at
   32×32 in 16 greys (`781x1803:0123456789abcdef`). An `svg` is drawn 800
-  pixels on its longer side, in the shape it is shown, so the window's width
-  and the zoom do not change its print.
+  pixels on its longer side, in the shape it is shown, so the zoom and another
+  width in the same shape do not change its print (one of 0.15.0, at the size
+  it was shown, is compared at that size). `box` comes only with `spot` and
+  `pic`, inside the picture.
   The server checks that the bytes are of the type the URL says. On a page the
   page's script made them, as it makes the rest of the anchor: the spot is
   what the page showed, and may be forged by the page.
@@ -1538,8 +1540,9 @@ first 200 characters) is the anchor's `text`. Otherwise, and when the selector
 matches nothing, the element of the selector's tag with that text takes its
 place (of several, the one nearest to the selector's element); else one whose
 text reads alike (the same start or half of the words: a counter or a label the
-script changes), or the same text but its numbers (a value, a clock, a date
-the script updates), the selector's element itself. A picture (`img`, `svg`,
+script changes), or the same text but its numbers when it has no words (a
+value, a clock, a date in numbers the script updates), the selector's element
+itself. A picture (`img`, `svg`,
 `canvas`, `video`, `picture`, `iframe`, `object`) is known by its label (alt, aria-label, title): another
 label is another picture, however alike. A numbered title ("Step 8: Rooms",
 "3. Plan") also matches under another number: as it was, or, at 8 characters or

@@ -434,6 +434,11 @@ def test_public_list_leaves_resolved_comments_out(env):
         ("a.html", b"<p>", ELEMENT | SPOT | {"box": [10, True, 20]}, False),
         ("a.html", b"<p>", ELEMENT | SPOT | {"box": [-1, 0, 20]}, False),
         ("a.html", b"<p>", ELEMENT | SPOT | {"box": [100000, 0, 20]}, False),
+        # With its spot and print, inside the picture (390×844).
+        ("a.html", b"<p>", ELEMENT | {"box": [10, 20, 200]}, False),
+        ("a.html", b"<p>", ELEMENT | SPOT | {"box": [190, 644, 200]}, True),
+        ("a.html", b"<p>", ELEMENT | SPOT | {"box": [191, 0, 200]}, False),
+        ("a.html", b"<p>", ELEMENT | SPOT | {"box": [0, 645, 200]}, False),
     ],
 )
 def test_draft_anchor_follows_the_file_type(env, filename, data, anchor, ok):

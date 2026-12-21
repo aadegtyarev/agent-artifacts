@@ -89,8 +89,10 @@ const commentsPins = ({
   const srcNow = () => image.src;
   function pointOf(p) {
     const a = p.anchor;
+    // The sheet is told after the pins are drawn, not while.
+    const changed = () => queueMicrotask(() => onChange(true));
     if (!p.replaced || !a.spot || !a.pic || typeof spots === "undefined") {
-      if (page.unsure.delete(p.key)) onChange(true);
+      if (page.unsure.delete(p.key)) changed();
       return a;
     }
     const was = moved.get(p.key);
@@ -98,7 +100,7 @@ const commentsPins = ({
     if (was && was.of === of) return was.at || a;
     const entry = { of, at: null };
     moved.set(p.key, entry);
-    if (page.unsure.delete(p.key)) onChange(true);
+    if (page.unsure.delete(p.key)) changed();
     spots.follow(image, a).then((at) => {
       if (moved.get(p.key) !== entry || !at) return;
       if (at === "unsure") { page.unsure.add(p.key); onChange(true); return; }

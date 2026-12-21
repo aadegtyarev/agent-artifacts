@@ -10,8 +10,10 @@
   date) stays on it, as before 0.15.0.
 - An image shown again in a newer version while the viewer is open looks for
   its pins' spots again, and the note "picture changed" follows it.
-- A drawing of a page (`svg`) shown at another width or zoom is no longer
-  taken for a changed picture.
+- A drawing of a page (`svg`) shown at another zoom, or at another width in
+  the same shape, is no longer taken for a changed picture.
+- A pin on a value the page's script changes is kept only for a value without
+  words: "Order #456" is not taken for "Order #123".
 - A pin's spot keeps where its square is in the picture (`box`), so the ring
   on the card and `spot_point` for the agent stay right. Spots of 0.15.0
   work as before.

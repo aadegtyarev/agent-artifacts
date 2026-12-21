@@ -51,7 +51,9 @@ const spots = (() => {
   // longer side, its shape as shown: the window's width and the zoom do not
   // make it another picture.
   const SVG_SIDE = 800;
-  async function source(el) {
+  // `size`: another size to draw an <svg> at (the print of 0.15.0 was at its
+  // size on the screen).
+  async function source(el, size) {
     if (el instanceof HTMLImageElement) {
       if (!el.complete) await new Promise((done) => { el.addEventListener("load", done, { once: true }); el.addEventListener("error", done, { once: true }); });
       return el.naturalWidth ? { img: el, w: el.naturalWidth, h: el.naturalHeight } : null;
@@ -60,16 +62,16 @@ const spots = (() => {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) return null;
       const k = SVG_SIDE / Math.max(r.width, r.height);
-      const w = Math.max(1, Math.round((r.width * k) / 4) * 4);
-      const h = Math.max(1, Math.round((r.height * k) / 4) * 4);
+      const w = size ? size.w : Math.max(1, Math.round((r.width * k) / 4) * 4);
+      const h = size ? size.h : Math.max(1, Math.round((r.height * k) / 4) * 4);
       const copy = el.cloneNode(true);
       copy.setAttribute("width", w);
       copy.setAttribute("height", h);
       if (!copy.getAttribute("xmlns")) copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-      // Its drawing scaled as a whole: in its own units, as on the page.
+      // Its drawing scaled as a whole. Without a viewBox the page draws it a
+      // unit to a pixel in its box: that box, before any zoom of the page.
       if (!copy.getAttribute("viewBox")) {
-        const own = (name, shown) => parseFloat(el.getAttribute(name)) || shown;
-        copy.setAttribute("viewBox", `0 0 ${own("width", r.width)} ${own("height", r.height)}`);
+        copy.setAttribute("viewBox", `0 0 ${el.clientWidth || r.width} ${el.clientHeight || r.height}`);
         copy.setAttribute("preserveAspectRatio", "none");
       }
       const img = new Image();
@@ -141,7 +143,15 @@ const spots = (() => {
   async function samePicture(el, pic) {
     const s = await source(el);
     const now = s && printOf(s);
-    return now ? now === pic : null;
+    if (!now) return null;
+    if (now === pic) return true;
+    // An <svg> pinned in 0.15.0: its print was at the size it was shown.
+    const was = parse(pic);
+    if (el instanceof SVGSVGElement && was && (was.w !== s.w || was.h !== s.h)) {
+      const then = await source(el, was);
+      if (then && printOf(then) === pic) return true;
+    }
+    return false;
   }
 
   // Where the anchor's spot is in `el` now, as fractions; null when it is not

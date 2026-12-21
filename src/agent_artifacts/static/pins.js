@@ -273,9 +273,10 @@
   const PICTURE = "img,svg,canvas,video,picture,iframe,object";
   const same = (x, want) => textOf(x) === want || clean(x.textContent, 200) === want;
   // A value the page's script keeps changing ("1 234" to "1 250", a clock, a
-  // date): the same text but its numbers.
+  // date in numbers): the same text but its numbers, without words ("Order
+  // #123" is another order than "Order #456").
   const shape = (t) => t.replace(/\d+(?:[.,:/\s-]\d+)*/g, "0");
-  const sameShape = (text, want) => /\d/.test(want) && shape(text) === shape(want);
+  const sameShape = (text, want) => /\d/.test(want) && !/\p{L}{2,}/u.test(want) && shape(text) === shape(want);
   // "Step 8: Rooms", "Экран 2б: Двери", "3. Plan": a numbered title, its
   // number dropped. Steps get renumbered.
   const NUMBERED = /^\p{L}{0,12}\s*\d+\p{L}?\s*[.:)]\s*/u;
