@@ -425,6 +425,15 @@ def test_public_list_leaves_resolved_comments_out(env):
         ("a.html", b"<p>", ELEMENT | {"spot": "data:image/webp;base64," + base64.b64encode(PNG).decode()}, False),
         ("a.html", b"<p>", ELEMENT | {"spot": "data:image/png;base64,%%%"}, False),
         ("a.html", b"<p>", ELEMENT | {"spot": "data:image/png;base64,iVBOR"}, False),
+        # Where the spot is in the picture: three whole numbers, a side not 0.
+        ("a.png", PNG, {"type": "point", "x": 0, "y": 0} | SPOT | {"box": [0, 10, 97]}, True),
+        ("a.html", b"<p>", ELEMENT | SPOT | {"box": [10, 20, 200]}, True),
+        ("a.html", b"<p>", ELEMENT | SPOT | {"box": [10, 20, 0]}, False),
+        ("a.html", b"<p>", ELEMENT | SPOT | {"box": [10, 20]}, False),
+        ("a.html", b"<p>", ELEMENT | SPOT | {"box": [10, 20, 1.5]}, False),
+        ("a.html", b"<p>", ELEMENT | SPOT | {"box": [10, True, 20]}, False),
+        ("a.html", b"<p>", ELEMENT | SPOT | {"box": [-1, 0, 20]}, False),
+        ("a.html", b"<p>", ELEMENT | SPOT | {"box": [100000, 0, 20]}, False),
     ],
 )
 def test_draft_anchor_follows_the_file_type(env, filename, data, anchor, ok):

@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-21
+
+- Two drafts on a replaced page no longer swap places: once one is sent or
+  deleted, the next one no longer goes to where the first was found.
+- A pin on a value the page's script keeps changing (a number, a clock, a
+  date) stays on it, as before 0.15.0.
+- An image shown again in a newer version while the viewer is open looks for
+  its pins' spots again, and the note "picture changed" follows it.
+- A drawing of a page (`svg`) shown at another width or zoom is no longer
+  taken for a changed picture.
+- A pin's spot keeps where its square is in the picture (`box`), so the ring
+  on the card and `spot_point` for the agent stay right. Spots of 0.15.0
+  work as before.
+
 ## [0.15.0] - 2026-12-21
 
 - A comment on a picture shows what was under its pin when it was written, once
