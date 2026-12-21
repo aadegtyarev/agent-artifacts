@@ -8,9 +8,6 @@
   in a changed picture: the pin stays at its point with the note that the
   picture changed, the card rings the middle of the spot, and `comments
   --spots` gives no `spot_point` for it.
-- Shorter code for spots: the viewer and the page share how a pin follows its
-  spot, and the browser tests share their test screen. The HTML pin test no
-  longer misses the page's first report.
 
 ## [0.15.1] - 2026-12-21
 

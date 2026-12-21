@@ -96,6 +96,10 @@ const doc = (src) => `<!doctype html><html><head><meta charset="utf-8"><title>Sc
     const hall = { ...plain, x: 0.1, y: 0.05 };
     now = await pinAt(hall, 'd0');
     assert.ok(Math.hypot(now.x - 60, now.y - 65) < 4, `another draft as d0: ${JSON.stringify(now)}`);
+    // A spot without its square (0.15.0) is not looked for: at its point, unsure.
+    now = await pinAt({ ...plain, spot, pic }, 'c9');
+    assert.ok(Math.hypot(now.x - 420, now.y - 675) < 4, `without box: ${JSON.stringify(now)}`);
+    assert.deepEqual(await page.evaluate(() => window.placed.unsure), ['c9']);
     // The socket gone: the pin stays at its point, the same fractions of the
     // taller picture, not on something else that looks a little alike.
     await load(shots.gone);
@@ -127,6 +131,15 @@ const doc = (src) => `<!doctype html><html><head><meta charset="utf-8"><title>Sc
     await frame().evaluate(() => { document.querySelector('svg').setAttribute('width', 600); document.querySelector('svg').setAttribute('height', 450); });
     await page.evaluate(() => { window.placed = { unsure: [] }; });
     await send({ type: 'pins', pins: [{ key: 'c2', label: '2', anchor: drawing, replaced: true }] });
+    await page.waitForTimeout(1500);
+    assert.deepEqual(await page.evaluate(() => window.placed.unsure), []);
+    // In another shape (stretched to the frame's width) too: compared at the
+    // size of its print.
+    await frame().evaluate(() => {
+      const svg = document.querySelector('svg');
+      for (const [k, v] of [['width', '100%'], ['height', 300], ['preserveAspectRatio', 'none']]) svg.setAttribute(k, v);
+    });
+    await send({ type: 'pins', pins: [{ key: 'c3', label: '3', anchor: drawing, replaced: true }] });
     await page.waitForTimeout(1500);
     assert.deepEqual(await page.evaluate(() => window.placed.unsure), []);
 

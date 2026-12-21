@@ -84,14 +84,14 @@ const commentsPins = ({
   // A pin made before the image was replaced goes to where its spot is in
   // the new one (spots.js), once found; until then and without it, to its
   // old point. Another version shown in place looks again.
-  const moved = new Map();
+  const moved = spots.follower(() => drawPins());
   function pointOf(p) {
     const a = p.anchor;
     const follows = Boolean(p.replaced && a.spot && a.pic);
-    if (!follows) moved.delete(p.key);
-    const at = follows ? spots.place(moved, p.key, image, a, `${image.src} ${a.x} ${a.y} ${a.pic}`, drawPins) : a;
+    if (!follows) moved.drop(p.key);
+    const at = follows ? moved.place(p.key, image, a, `${image.src} ${a.x} ${a.y} ${a.pic}`) : a;
     // The sheet is told after the pins are drawn, not while.
-    const unsure = Boolean(moved.get(p.key)?.unsure);
+    const unsure = moved.unsure(p.key);
     if (unsure !== page.unsure.has(p.key)) {
       page.unsure[unsure ? "add" : "delete"](p.key);
       queueMicrotask(() => onChange(true));

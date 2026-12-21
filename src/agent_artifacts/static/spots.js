@@ -49,7 +49,9 @@ const spots = (() => {
   // longer side, its shape as shown: the window's width and the zoom do not
   // make it another picture.
   const SVG_SIDE = 800;
-  async function source(el) {
+  // `size`: another size to draw an <svg> at, the size of a print made when
+  // it was shown in another shape.
+  async function source(el, size) {
     if (el instanceof HTMLImageElement) {
       if (!el.complete) await new Promise((done) => { el.addEventListener("load", done, { once: true }); el.addEventListener("error", done, { once: true }); });
       return el.naturalWidth ? { img: el, w: el.naturalWidth, h: el.naturalHeight } : null;
@@ -58,8 +60,8 @@ const spots = (() => {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) return null;
       const k = SVG_SIDE / Math.max(r.width, r.height);
-      const w = Math.max(1, Math.round((r.width * k) / 4) * 4);
-      const h = Math.max(1, Math.round((r.height * k) / 4) * 4);
+      const w = size ? size.w : Math.max(1, Math.round((r.width * k) / 4) * 4);
+      const h = size ? size.h : Math.max(1, Math.round((r.height * k) / 4) * 4);
       const copy = el.cloneNode(true);
       copy.setAttribute("width", w);
       copy.setAttribute("height", h);
@@ -134,24 +136,15 @@ const spots = (() => {
     } catch { return {}; }
   }
 
-  // Whether `el` is still the picture the anchor was taken on: true, false, or
-  // null when that cannot be told.
-  async function samePicture(el, pic) {
-    const s = await source(el);
-    const now = s && printOf(s);
-    return now ? now === pic : null;
-  }
-
-  // Where the anchor's spot is in `el` now, as fractions; null when it is not
-  // found for sure. The square is looked for at the old scale of the picture's
+  // Where the anchor's spot is in the picture `s` now, as fractions; null
+  // when it is not found for sure. The square is looked for at the old scale of the picture's
   // pixels and at the scale of its new size, made about 24 pixels wide;
   // the best match (normalized correlation) must be close and stand out.
-  async function find(el, anchor) {
+  async function find(s, anchor) {
     try {
       const was = parse(anchor.pic);
       const old = squareOf(anchor);
-      const s = was && old && await source(el);
-      if (!s) return null;
+      if (!was || !old) return null;
       const shot = await bitmapOf(anchor.spot);
       const T = 24;
       const t = canvas(T, T);
@@ -221,26 +214,42 @@ const spots = (() => {
   // spot is found, "unsure" when the picture changed and the spot is not
   // found, null when it is the same picture or that cannot be told.
   async function follow(el, anchor) {
-    if ((await samePicture(el, anchor.pic)) !== false) return null;
-    return (await find(el, anchor)) || "unsure";
+    const s = await source(el);
+    const now = s && printOf(s);
+    if (!now || now === anchor.pic) return null;
+    // An <svg> shown in another shape since: compared at its print's size.
+    const was = parse(anchor.pic);
+    if (el instanceof SVGSVGElement && was && (was.w !== s.w || was.h !== s.h)) {
+      const then = await source(el, was);
+      if (then && printOf(then) === anchor.pic) return null;
+    }
+    return (await find(s, anchor)) || "unsure";
   }
 
-  // Where to draw a pin made on another picture: its old point until its
-  // spot is found in `el`. `moved` keeps by pin what was looked for (`of`:
-  // the picture's source, the anchor) and what was found, {x, y} or
-  // `unsure` (not found); another `el` or `of` looks again. `then()` once a
-  // look ends.
-  function place(moved, key, el, anchor, of, then) {
-    const was = moved.get(key);
-    if (was && was.el === el && was.of === of) return was.at || anchor;
-    const entry = { el, of, at: null, unsure: false };
-    moved.set(key, entry);
-    follow(el, anchor).then((at) => {
-      if (moved.get(key) !== entry || !at) return;
-      if (at === "unsure") entry.unsure = true; else entry.at = at;
-      then();
-    });
-    return anchor;
+  // Pins made on another picture, for one set of pins: the viewer's and an
+  // older version shown in place each have their own, as their keys overlap.
+  // place() gives where to draw a pin in `el` now: its old point until its
+  // spot is found there; another `el` or `of` (what was looked for: the
+  // picture's source, the anchor) looks again. `then()` once the spot is
+  // found or not found in a changed picture, and then unsure(key) says which.
+  function follower(then) {
+    const looked = new Map();
+    return {
+      place(key, el, anchor, of) {
+        const was = looked.get(key);
+        if (was && was.el === el && was.of === of) return was.at || anchor;
+        const entry = { el, of, at: null, unsure: false };
+        looked.set(key, entry);
+        follow(el, anchor).then((at) => {
+          if (looked.get(key) !== entry || !at) return;
+          if (at === "unsure") entry.unsure = true; else entry.at = at;
+          then();
+        });
+        return anchor;
+      },
+      unsure: (key) => Boolean(looked.get(key)?.unsure),
+      drop: (key) => looked.delete(key),
+    };
   }
 
   // Where the anchor's point is in its spot, as fractions of the square.
@@ -265,14 +274,12 @@ const spots = (() => {
       const x = at.x * c.width;
       const y = at.y * c.height;
       // The pins' blue (--blue-fill) inside a white ring: seen on any picture.
-      for (const [width, colour] of [[3, "#fff"], [1.5, "#0a64d8"]]) {
-        g.lineWidth = width * scale;
-        g.strokeStyle = colour;
-        g.beginPath(); g.arc(x, y, 9 * scale, 0, 2 * Math.PI); g.stroke();
-      }
+      g.beginPath(); g.arc(x, y, 9 * scale, 0, 2 * Math.PI);
+      g.lineWidth = 3 * scale; g.strokeStyle = "#fff"; g.stroke();
+      g.lineWidth = 1.5 * scale; g.strokeStyle = "#0a64d8"; g.stroke();
     }, () => {});
     return c;
   }
 
-  return { take, place, draw, square, squareOf, pointIn };
+  return { take, follower, draw, square, squareOf, pointIn };
 })();

@@ -45,7 +45,7 @@ from typing import NoReturn
 
 # The date of the last change to this script or the skill; bump it with
 # every such change. `version` prints it.
-VERSION = "2026-12-17"
+VERSION = "2026-12-21"
 
 USAGE = """usage: artifacts_cli.py <command> [args]
 
