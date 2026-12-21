@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright-core');
+const drawScreen = require('./pin-screen.cjs');
 
 const repo = path.resolve(__dirname, '..', '..');
 const pins = execFileSync('uv', ['run', '--quiet', '--locked', 'python', '-c',
@@ -15,31 +16,6 @@ const pins = execFileSync('uv', ['run', '--quiet', '--locked', 'python', '-c',
 const openShadow = '<script>Element.prototype.attachShadow = ((o) => function (x) {' +
   ' return o.call(this, { ...x, mode: "open" }); })(Element.prototype.attachShadow);</scr' + 'ipt>';
 
-// A screen of an app, drawn: rooms, labels, and a socket near the middle;
-// `shift` pushes it all down under a new header, `socket` keeps the socket.
-function drawScreen({ shift, socket }) {
-  const c = document.createElement('canvas');
-  c.width = 600;
-  c.height = 1200 + shift;
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff';
-  g.fillRect(0, 0, c.width, c.height);
-  if (shift) { g.fillStyle = '#234'; g.fillRect(0, 0, 600, shift); }
-  g.translate(0, shift);
-  g.font = '28px sans-serif';
-  const rooms = [['Hall', 20, 40, 260, 300], ['Kitchen', 300, 40, 280, 300], ['Bedroom', 20, 380, 560, 420], ['Bath', 20, 840, 270, 320]];
-  for (const [name, x, y, w, h] of rooms) {
-    g.strokeStyle = '#333'; g.lineWidth = 6; g.strokeRect(x, y, w, h);
-    g.fillStyle = '#555'; g.fillText(name, x + 16, y + 40);
-  }
-  for (let i = 0; i < 12; i++) { g.fillStyle = `hsl(${i * 30},60%,60%)`; g.fillRect(40 + (i % 6) * 90, 200 + Math.floor(i / 6) * 60, 30, 30); }
-  if (socket) {
-    g.fillStyle = '#c33'; g.beginPath(); g.arc(420, 600, 26, 0, 7); g.fill();
-    g.fillStyle = '#fff'; g.fillRect(410, 590, 6, 20); g.fillRect(424, 590, 6, 20);
-    g.fillStyle = '#c33'; g.fillText('Socket 7', 370, 660);
-  }
-  return c.toDataURL('image/png');
-}
 const doc = (src) => `<!doctype html><html><head><meta charset="utf-8"><title>Screens</title>
 <style>img{display:block;width:300px}</style></head><body><h1>Screens</h1>
 <section id="plan"><h2>Plan</h2><img alt="Plan screen" src="${src}"></section>${pins}</body></html>`;

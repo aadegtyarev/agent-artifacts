@@ -1341,14 +1341,13 @@ the file was replaced while it was open.
   (a square around the point, a quarter of the picture's shorter side from 48
   to 400 of its pixels, inside the picture at its edges, drawn at most 160
   pixels wide); `box` where that square is, `[left, top, side]` in the
-  picture's pixels (whole numbers up to 99999, the side not 0; spots of 0.15.0
-  have none, and their square is worked out as above); and `pic` the picture's
+  picture's pixels (whole numbers up to 99999, the side not 0; a spot without
+  one is not looked for and has no `spot_point`); and `pic` the picture's
   print, `W×H:` its size in its own pixels and 16 hex digits of its pixels at
   32×32 in 16 greys (`781x1803:0123456789abcdef`). An `svg` is drawn 800
   pixels on its longer side, in the shape it is shown, so the zoom and another
-  width in the same shape do not change its print (one of 0.15.0, at the size
-  it was shown, is compared at that size). `box` comes only with `spot` and
-  `pic`, inside the picture.
+  width in the same shape do not change its print. `box` comes only with
+  `spot` and `pic`, inside the picture.
   The server checks that the bytes are of the type the URL says. On a page the
   page's script made them, as it makes the rest of the anchor: the spot is
   what the page showed, and may be forged by the page.
